@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="app-version" content="{{ app_version }}">
+  <title>{% block title %}Studio Video AI{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css', v=app_version) }}">
+</head>
+<body>
+  <header class="topbar">
+    <a href="{{ url_for('index') }}" class="logo">🎬 Studio Video AI</a>
+    <div class="keys">
+      <span class="chip {{ 'ok' if keys.claude.ok else 'bad' }}" title="Agent naskah · model: {{ claude_model }}">
+        {{ keys.claude.label }}</span>
+      <span class="chip {{ 'ok' if keys.elevenlabs else 'bad' }}" title="Suara (ElevenLabs)">
+        ElevenLabs {{ '✓' if keys.elevenlabs else '✗ key belum diisi' }}</span>
+      <span class="chip {{ 'ok' if keys.openai else 'bad' }}" title="Ilustrasi: {{ image_model }} · Suara cadangan: {{ tts_model }}">
+        OpenAI {{ '✓' if keys.openai else '✗ key belum diisi' }}</span>
+    </div>
+  </header>
+  <main>{% block content %}{% endblock %}</main>
+  <script>
+    // Tampilkan hanya pengaturan suara milik sumber suara yang dipilih.
+    document.querySelectorAll('select.voice-provider').forEach((sel) => {
+      const form = sel.closest('form');
+      const apply = () => form.querySelectorAll('[data-provider]').forEach((el) => { el.hidden = el.dataset.provider !== sel.value; });
+      sel.addEventListener('change', apply);
+      apply();
+    });
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

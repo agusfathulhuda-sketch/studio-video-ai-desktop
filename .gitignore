@@ -1,0 +1,33 @@
+# Rahasia (API key) — JANGAN pernah di-commit
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Node / Remotion
+node_modules/
+remotion/out/
+
+# FFmpeg (binari 250+ MB, unduh sendiri — lihat README)
+ffmpeg/
+
+# Hasil & data proyek (video, suara, aset pribadi)
+projects/
+*.mp4
+*.mov
+*.webm
+assets/*
+!assets/.gitkeep
+
+# Editor & sistem
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
+*.log

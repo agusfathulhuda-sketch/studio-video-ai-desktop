@@ -1,0 +1,108 @@
+{# Field pengaturan yang dipakai di halaman "video baru" dan panel pengaturan proyek. #}
+{% macro settings_fields(s, bgms, show_brief=True) %}
+  {% if show_brief %}
+  <label class="full">Naskah cerita / product knowledge *
+    <textarea name="content" rows="9" required placeholder="Tempel di sini: naskah cerita, deskripsi produk, fitur & manfaat, harga, promo, testimoni, cara pakai, dll. Claude yang menyusun scene dan visualnya.">{{ s.content or s.details or '' }}</textarea>
+  </label>
+  <div class="full radio-group">
+    <span class="group-label">Narasi</span>
+    <label class="radio"><input type="radio" name="narration_mode" value="rewrite" {{ 'checked' if (s.narration_mode or 'rewrite') == 'rewrite' }}>
+      Claude menulis narasi dari materiku (diringkas sesuai durasi)</label>
+    <label class="radio"><input type="radio" name="narration_mode" value="verbatim" {{ 'checked' if s.narration_mode == 'verbatim' }}>
+      Pakai naskahku apa adanya (Claude hanya membagi scene &amp; visual)</label>
+  </div>
+  <label>Judul / topik (opsional)
+    <input name="topic" value="{{ s.topic or '' }}" placeholder="kosongkan = diambil dari baris pertama">
+  </label>
+  <label>Durasi target <span class="muted small">(mode "Claude menulis")</span>
+    <select name="duration">
+      {% for d in durations %}<option value="{{ d }}" {{ 'selected' if (s.duration or 45)|int == d }}>{{ d }} detik</option>{% endfor %}
+    </select>
+  </label>
+  <label>Bahasa narasi
+    <select name="language">
+      {% for l in languages %}<option {{ 'selected' if (s.language or 'Bahasa Indonesia') == l }}>{{ l }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Gaya bahasa
+    <input name="style" value="{{ s.style or 'santai, pakai aku-kamu, to the point' }}">
+  </label>
+  <label class="full">Jenis visual
+    <select name="visual_mode">
+      {% set vm = s.visual_mode or 'animation' %}
+      <option value="animation" {{ 'selected' if vm == 'animation' }}>🎬 Animasi 2D: karakter &amp; benda bergerak (dianimasikan FFmpeg)</option>
+      <option value="mixed" {{ 'selected' if vm == 'mixed' }}>🎞️ Campuran: animasi 2D + ilustrasi diam (Claude memilih per scene)</option>
+      <option value="illustration" {{ 'selected' if vm == 'illustration' }}>🖼️ Ilustrasi diam dengan gerak kamera</option>
+    </select>
+  </label>
+  <label>Gaya ilustrasi
+    <select name="art_style">
+      {% for key, val in art_styles.items() %}<option value="{{ key }}" {{ 'selected' if (s.art_style or 'auto') == key }}>{{ val[0] }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Kualitas &amp; biaya gambar AI
+    <select name="image_quality">
+      {% for q in image_qualities %}<option value="{{ q }}" {{ 'selected' if (s.image_quality or default_image_quality) == q }}>{{ {
+        'hemat': '💰 Hemat — latar low, pemeran medium (±$0,20–0,35 / video 60 dtk)',
+        'low': 'Termurah — semua low (±$0,10–0,15)',
+        'medium': 'Medium — semua medium (±$0,60–1)',
+        'high': 'High — paling detail (±$2–4)'}[q] }}</option>{% endfor %}
+    </select>
+  </label>
+  <label class="full">Catatan gaya visual (opsional)
+    <input name="art_notes" value="{{ s.art_notes or '' }}" placeholder="contoh: nuansa hangat sore hari, warna oranye-krem, karakter wanita berhijab usia 25-an">
+  </label>
+  {% endif %}
+
+  {% set vp = s.voice_provider or default_voice_provider %}
+  <label>Sumber suara
+    <select name="voice_provider" class="voice-provider">
+      <option value="elevenlabs" {{ 'selected' if vp == 'elevenlabs' }}>ElevenLabs{{ '' if keys.elevenlabs else ' (isi ELEVENLABS_API_KEY dulu)' }}</option>
+      <option value="openai" {{ 'selected' if vp == 'openai' }}>OpenAI TTS</option>
+      <option value="windows" {{ 'selected' if vp == 'windows' }}>Suara Windows (tes gratis, offline)</option>
+    </select>
+  </label>
+  <label data-provider="elevenlabs">Suara ElevenLabs
+    {% if el_voices %}
+    <select name="el_voice">
+      {% for v in el_voices %}<option value="{{ v.voice_id }}" {{ 'selected' if s.el_voice == v.voice_id }}>{{ '🇮🇩 ' if v.indo }}{{ v.name }} ({{ v.tag }}){{ ' — ' ~ v.desc if v.desc }}</option>{% endfor %}
+      {% if s.el_voice and s.el_voice not in el_voices|map(attribute='voice_id')|list %}<option value="{{ s.el_voice }}" selected>{{ s.el_voice }}</option>{% endif %}
+    </select>
+    <span class="hint small">Paket gratis hanya bisa memakai suara bertanda <b>gratis</b>. Mau suara Indonesia gratis? Buat lewat
+      <b>Voice Design</b> di elevenlabs.io (Voices → Create a voice → Voice Design), simpan, lalu muat ulang halaman ini.</span>
+    {% else %}
+    <input name="el_voice" value="{{ s.el_voice or '' }}" placeholder="tempel voice ID di sini, mis. JBFqnCBsd6RMkjVDRZzb">
+    <span class="hint small">{% if el_voices_error %}⚠️ {{ el_voices_error }}{% elif not keys.elevenlabs %}Isi ELEVENLABS_API_KEY di .env dulu.{% endif %}
+      Voice ID ada di elevenlabs.io → Voices → klik suara → ikon "ID" (salin).</span>
+    {% endif %}
+  </label>
+  <label data-provider="elevenlabs">Model ElevenLabs
+    <select name="el_model">
+      {% for key, label in el_models.items() %}<option value="{{ key }}" {{ 'selected' if (s.el_model or default_el_model) == key }}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label data-provider="openai">Suara OpenAI
+    <select name="voice">
+      {% for v in voices %}<option {{ 'selected' if (s.voice or default_voice) == v }}>{{ v }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Kecepatan bicara <span class="muted small">(ElevenLabs: 0.7–1.2)</span>
+    <input name="speed" type="number" step="0.05" min="0.5" max="2" value="{{ s.speed or 1.0 }}">
+  </label>
+  <label data-provider="openai">Arahan suara tambahan
+    <input name="voice_notes" value="{{ s.voice_notes or '' }}" placeholder="contoh: lebih semangat, logat Jakarta">
+  </label>
+
+  <label>Nama akun / brand (tampil di video)
+    <input name="brand" value="{{ s.brand or '' }}" placeholder="@namakamu">
+  </label>
+  <label>Musik latar (file di folder <code>assets/</code>)
+    <select name="bgm">
+      <option value="">— tanpa musik —</option>
+      {% for b in bgms %}<option {{ 'selected' if s.bgm == b }}>{{ b }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Volume musik
+    <input name="bgm_volume" type="number" step="0.01" min="0" max="1" value="{{ s.bgm_volume or 0.12 }}">
+  </label>
+{% endmacro %}

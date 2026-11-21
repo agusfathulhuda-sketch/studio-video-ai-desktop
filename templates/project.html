@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% from "_settings.html" import settings_fields with context %}
+{% block title %}{{ settings.topic }} · Studio Video AI{% endblock %}
+{% block content %}
+<div class="project" data-pid="{{ pid }}">
+  <section class="panel status-panel">
+    <div class="status-head">
+      <h1 id="title">{{ settings.topic }}</h1>
+      <div class="pipeline">
+        <button class="btn" data-run="script" title="Claude menyusun scene, narasi, ilustrasi & penempatan aset">1 · ✍️ Naskah</button>
+        <button class="btn" data-run="images" title="OpenAI menggambar ilustrasi yang belum ada">2 · 🎨 Ilustrasi</button>
+        <button class="btn" data-run="voice" title="OpenAI membuat voiceover per scene">3 · 🎙️ Suara</button>
+        <button class="btn" data-run="render" title="Whisper + Remotion + FFmpeg">4 · 🎬 Render</button>
+        <button class="btn primary" data-run="all" title="Jalankan langkah yang belum/perlu diulang">⚡ Semua</button>
+      </div>
+    </div>
+    <div class="progress"><div id="bar"></div></div>
+    <div class="status-line"><span id="state" class="chip">idle</span> <span id="message"></span></div>
+    <details class="log"><summary>Log</summary><pre id="log"></pre></details>
+  </section>
+
+  <div class="layout wide">
+    <div class="main-col">
+      <section class="panel">
+        <div class="row-between">
+          <h2>Aset <span class="muted small">(foto produk, screenshot, logo, video)</span></h2>
+        </div>
+        <div id="assets" class="assets"></div>
+        <form id="asset-upload" class="upload-row">
+          <input type="file" name="assets" multiple accept="image/*,video/mp4,video/quicktime,video/webm">
+          <button class="btn small">⬆️ Upload</button>
+        </form>
+        <p class="hint small">Claude melihat aset-aset ini dan memutuskan di scene mana masing-masing dipakai. Catatan singkat
+          (mis. "botol produk utama", "logo") membuat penempatannya lebih tepat. Setelah menambah aset, klik <b>1 · Naskah</b>
+          atau minta revisi, atau pilih asetnya langsung di scene.</p>
+      </section>
+
+      <section class="panel">
+        <div class="row-between">
+          <h2>Naskah &amp; scene <span class="muted small">(Agent Claude)</span></h2>
+          <button class="btn primary" id="save-script">💾 Simpan naskah</button>
+        </div>
+        <div id="stale" class="notice" hidden>Narasi berubah sejak suara dibuat. Buat suara lagi sebelum render.</div>
+        <div id="no-script" class="hint">Naskah belum ada. Klik <b>1 · Naskah</b> untuk meminta Claude menyusunnya.</div>
+        <div id="script-meta" hidden>
+          <label>Judul <input id="s-title"></label>
+          <label>Arahan suara untuk OpenAI <input id="s-voice"></label>
+          <label class="full">Gaya ilustrasi (dipakai untuk semua gambar; bahasa Inggris)
+            <textarea id="s-art" rows="3"></textarea></label>
+          <div class="full palette">
+            <label>Warna dasar <input type="color" id="p-bg"></label>
+            <label>Warna aksen <input type="color" id="p-accent"></label>
+            <label>Warna kata penting <input type="color" id="p-highlight"></label>
+          </div>
+          <div class="full cast-box">
+            <div class="row-between">
+              <span class="group-label">🎭 Pemeran &amp; benda untuk animasi 2D <span class="muted small">(digambar AI sekali, dipakai ulang di banyak scene)</span></span>
+              <button type="button" class="btn small" id="add-cast">+ Pemeran</button>
+            </div>
+            <div id="cast"></div>
+          </div>
+        </div>
+        <div id="scenes"></div>
+        <button class="btn small" id="add-scene" hidden>+ Tambah scene</button>
+
+        <div class="revise" id="revise-box" hidden>
+          <h3>Minta Claude merevisi</h3>
+          <textarea id="feedback" rows="2" placeholder="contoh: hook-nya kurang nendang, tampilkan produk lebih awal, ganti gaya jadi lebih ceria, tambah 1 scene testimoni"></textarea>
+          <button class="btn" id="revise">🔁 Revisi naskah</button>
+        </div>
+
+        <div id="caption-box" hidden>
+          <h3>Caption Instagram <button class="btn small" id="copy-caption">Salin</button></h3>
+          <textarea id="s-caption" rows="6"></textarea>
+        </div>
+      </section>
+    </div>
+
+    <aside class="side">
+      <section class="panel">
+        <h2>Hasil</h2>
+        <div class="phone"><video id="video" controls playsinline hidden></video><div id="no-video" class="hint">Video belum dirender.</div></div>
+        <a id="download" class="btn primary block" hidden>⬇️ Download MP4</a>
+        <h3>Voiceover</h3>
+        <audio id="audio" controls hidden></audio>
+        <div id="no-audio" class="hint">Suara belum dibuat.</div>
+      </section>
+
+      <section class="panel">
+        <details>
+          <summary><h2 class="inline">⚙️ Pengaturan &amp; materi</h2></summary>
+          <form id="settings-form" class="grid one">
+            {{ settings_fields(settings, bgms) }}
+            <button class="btn primary">Simpan pengaturan</button>
+            <p class="hint">Materi, durasi, dan gaya baru berlaku saat klik <b>1 · Naskah</b>. Suara berlaku saat Suara berikutnya.</p>
+          </form>
+        </details>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<template id="scene-tpl">
+  <div class="scene">
+    <div class="scene-head">
+      <span class="num"></span>
+      <select class="f-layout">
+        <option value="animation">🎬 Animasi 2D (FFmpeg)</option>
+        <option value="illustration">🖼️ Ilustrasi AI layar penuh</option>
+        <option value="asset">📦 Aset kamu</option>
+        <option value="statement">🔤 Kalimat besar</option>
+        <option value="list">📋 Daftar poin</option>
+        <option value="stat">🔢 Angka</option>
+        <option value="cta">📣 Penutup / ajakan</option>
+      </select>
+      <span class="spacer"></span>
+      <button class="icon up" title="Naik">↑</button>
+      <button class="icon down" title="Turun">↓</button>
+      <button class="icon del" title="Hapus">✕</button>
+    </div>
+    <div class="scene-body">
+      <div class="scene-visual">
+        <div class="thumb">
+          <img class="t-img" alt="" hidden>
+          <div class="t-ph"></div>
+          <img class="t-asset" alt="" hidden>
+        </div>
+        <button class="btn small regen" title="Buat variasi gambar baru untuk scene ini">🎨 Gambar ulang</button>
+      </div>
+      <div class="scene-fields">
+        <label>Narasi (diucapkan)<textarea class="f-narration" rows="2"></textarea></label>
+        <label>Kata yang ditonjolkan (pisahkan dengan koma)<input class="f-highlight"></label>
+        <label>Prompt ilustrasi AI <span class="muted small">(bahasa Inggris; kosongkan = tanpa gambar)</span>
+          <textarea class="f-prompt" rows="2"></textarea></label>
+        <div class="row3">
+          <label>Gerak kamera
+            <select class="f-motion">
+              <option value="zoom_in">zoom masuk</option>
+              <option value="zoom_out">zoom keluar</option>
+              <option value="pan_left">geser ke kiri</option>
+              <option value="pan_right">geser ke kanan</option>
+              <option value="pan_up">geser ke atas</option>
+              <option value="pan_down">geser ke bawah</option>
+            </select>
+          </label>
+          <label data-for="asset cta">Aset <select class="f-asset"></select></label>
+          <label data-for="asset">Tampilan aset
+            <select class="f-astyle">
+              <option value="hero">produk melayang</option>
+              <option value="phone">di layar HP</option>
+              <option value="full">layar penuh</option>
+              <option value="card">kartu foto</option>
+              <option value="logo">logo</option>
+            </select>
+          </label>
+        </div>
+        <label><span class="l-text">Teks</span><input class="f-text"></label>
+        <label data-for="asset statement stat cta"><span class="l-sub">Subteks</span><input class="f-subtext"></label>
+        <label data-for="list">Item daftar (satu per baris: emoji lalu label)<textarea class="f-items" rows="3"></textarea></label>
+        <div data-for="animation" class="actors-box">
+          <span class="group-label">Aktor yang bergerak di atas latar (latar = prompt ilustrasi, tanpa orang)</span>
+          <div class="actors"></div>
+          <button type="button" class="btn small add-actor">+ Aktor</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<template id="cast-tpl">
+  <div class="cast">
+    <div class="c-thumb"><img alt="" hidden><span class="c-ph">belum digambar</span></div>
+    <div class="c-fields">
+      <input class="c-name" placeholder="nama singkat (mis. sari, balon)">
+      <textarea class="c-desc" rows="2" placeholder="deskripsi visual dalam bahasa Inggris, mis. young Indonesian woman, mustard hoodie, smiling"></textarea>
+    </div>
+    <div class="c-actions">
+      <button type="button" class="btn small c-regen" title="Gambar ulang pemeran ini">🎨</button>
+      <button type="button" class="icon c-del" title="Hapus pemeran">✕</button>
+    </div>
+  </div>
+</template>
+
+<template id="actor-tpl">
+  <div class="actor">
+    <select class="ac-name" title="Siapa"></select>
+    <select class="ac-action" title="Gerakan">
+      <option value="walk_in">berjalan masuk</option>
+      <option value="walk_across">berjalan melintas</option>
+      <option value="pop_in">muncul (melompat kecil)</option>
+      <option value="bounce">melompat-lompat</option>
+      <option value="wobble">bergoyang (bicara/melambai)</option>
+      <option value="shake">gemetar / kaget</option>
+      <option value="drop_in">jatuh lalu memantul</option>
+      <option value="float">melayang</option>
+      <option value="rise">naik ke atas</option>
+      <option value="fly_across">terbang melintas</option>
+      <option value="spin">berputar</option>
+    </select>
+    <select class="ac-pos" title="Posisi"><option value="left">kiri</option><option value="center">tengah</option><option value="right">kanan</option></select>
+    <select class="ac-size" title="Ukuran"><option value="small">kecil</option><option value="medium">sedang</option><option value="large">besar</option></select>
+    <select class="ac-facing" title="Menghadap"><option value="right">→ kanan</option><option value="left">← kiri</option></select>
+    <input class="ac-cue" placeholder="muncul saat kata… (opsional)">
+    <button type="button" class="icon ac-del" title="Hapus aktor">✕</button>
+  </div>
+</template>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='project.js', v=app_version) }}"></script>{% endblock %}
