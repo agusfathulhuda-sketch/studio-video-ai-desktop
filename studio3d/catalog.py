@@ -1,0 +1,215 @@
+"""Katalog pilihan mesin 3D: dipakai Blender (build.py) DAN Claude (saat mendesain tokoh/adegan).
+
+Menambah pilihan baru = tambahkan di sini + buat bentuknya di build.py.
+File ini sengaja tanpa `bpy` supaya bisa di-import dari aplikasi biasa.
+"""
+
+# ------------------------------------------------------------------ tokoh
+# (KELAMIN, RAS, BAJU_MODEL, PANJANG_BAJU, ALAS_KAKI hanya dipakai gaya tokoh "realistis"; tokoh kartun mengabaikannya)
+KELAMIN = {"pria": "laki-laki", "wanita": "perempuan"}
+RAS = {
+    "asia": "wajah Asia/Melayu (Indonesia, Jawa, Tionghoa, Jepang, Asia Tenggara)",
+    "eropa": "wajah Eropa/Arab/India (Belanda, Inggris, Amerika, Timur Tengah, Asia Selatan)",
+    "afrika": "wajah Afrika/Papua/Melanesia",
+}
+USIA = {
+    "anak": "anak-anak (sekitar 8-11 tahun)",
+    "remaja": "remaja",
+    "dewasa": "dewasa",
+    "lansia": "lansia (badan sedikit membungkuk)",
+}
+BADAN = {"kurus": "ramping", "sedang": "sedang", "gemuk": "gemuk/berisi"}
+RAMBUT = {
+    "pendek": "rambut pendek biasa",
+    "cepak": "cepak, sangat pendek",
+    "panjang": "panjang terurai sampai bahu",
+    "kuncir": "dikuncir kuda di belakang",
+    "sanggul": "disanggul (konde) di belakang kepala",
+    "keriting": "keriting mengembang",
+    "botak_tepi": "botak di atas, sisa rambut di samping & belakang",
+    "botak": "botak licin",
+    "bob": "bob sebahu (wanita)",
+    "kepang": "dikepang panjang di belakang",
+}
+PENUTUP_KEPALA = {
+    "tidak_ada": "tanpa penutup kepala",
+    "peci": "peci/kopiah",
+    "caping": "caping petani (topi kerucut lebar)",
+    "topi": "topi pet/baseball",
+    "hijab": "hijab/kerudung (menutup rambut)",
+    "blangkon": "blangkon Jawa",
+}
+LENGAN = {"pendek": "lengan pendek", "panjang": "lengan panjang", "tanpa": "tanpa lengan"}
+BAJU_MODEL = {"baju": "memakai baju", "tanpa": "bertelanjang dada (HANYA pria: kuli, petani, nelayan zaman dulu)"}
+PANJANG_BAJU = {
+    "pinggul": "baju biasa sampai pinggul (kaus, kemeja, blus)",
+    "paha": "jas / beskap / kebaya / seragam sampai paha, bersabuk di pinggang",
+    "lutut": "jubah / mantel / gamis pria sampai lutut",
+}
+ALAS_KAKI = {
+    "sepatu": "sepatu kulit tertutup",
+    "bot": "sepatu bot tinggi (tentara, penunggang kuda, pekerja tambang)",
+    "sandal": "sandal sederhana",
+    "tanpa": "tanpa alas kaki (petani, nelayan, orang desa zaman dulu)",
+}
+BAWAHAN = {
+    "celana": "celana panjang",
+    "celana_pendek": "celana pendek",
+    "rok": "rok selutut",
+    "rok_panjang": "rok panjang / gamis",
+    "sarung": "sarung",
+}
+
+# ------------------------------------------------------------------ lokasi
+WAKTU = {
+    "pagi": "pagi cerah, cahaya hangat lembut",
+    "siang": "siang terik, langit biru",
+    "senja": "senja keemasan, bayangan panjang",
+    "malam": "malam, cahaya bulan kebiruan",
+    "mendung": "mendung, cahaya rata keabu-abuan",
+}
+TANAH = {
+    "retak": "tanah kering retak-retak (kemarau, dasar waduk/danau surut)",
+    "tanah": "tanah biasa",
+    "rumput": "padang rumput",
+    "pasir": "pasir/pantai/gurun",
+    "batu": "lantai batu/jalan berbatu",
+    "salju": "salju",
+    "laut": "seluruh permukaan adalah air (laut lepas, danau): HANYA untuk adegan tanpa tokoh yang berdiri, mis. kapal "
+            "di tengah laut. Untuk pantai/dermaga pakai tanah lain lalu taruh benda air di kejauhan",
+    "angkasa": "luar angkasa: TANPA tanah, langit hitam penuh bintang, tanpa cuaca, tanpa orang. Semua benda melayang "
+               "(tiap benda diberi titik [x, y, z]). Untuk planet, bintang, bulan, asteroid, komet, satelit, wahana",
+}
+
+# ------------------------------------------------------------------ benda (properti)
+PROPERTI = {
+    "batu": "bebatuan kecil-sedang",
+    "tiang": "tiang listrik/telegraf kayu",
+    "pohon": "pohon rindang",
+    "pohon_mati": "pohon mati/kering tanpa daun",
+    "semak": "semak hijau",
+    "fondasi": "sisa fondasi/tembok rumah yang runtuh",
+    "rumah": "rumah sederhana beratap pelana",
+    "pagar": "pagar kayu",
+    "bukit": "bukit besar di kejauhan",
+    "gunung": "gunung tinggi di kejauhan (taruh di y 180-260; puncaknya bersalju bila skala >= 1.35 atau lokasinya salju)",
+    "pinus": "pohon pinus/cemara (pegunungan, daerah dingin, Eropa, Amerika, Asia Timur)",
+    "kelapa": "pohon kelapa/palem (pantai, desa tropis)",
+    "ilalang": "rumpun ilalang/rumput tinggi 1 m (tepi sungai, padang, ladang)",
+    "gedung": "gedung kota bertingkat 3-7 lantai, jendelanya menyala saat malam (kota modern; depannya menghadap kamera)",
+    "sungai": "sungai/kanal lurus sepanjang sumbu X, lebar 6 m x skala, panjang 90 m (putar 90 = menjauhi kamera)",
+    "jalan": "jalan tanah lurus sepanjang sumbu X, lebar 5 m x skala, panjang 90 m (putar 90 = menjauhi kamera)",
+    "jalan_aspal": "jalan aspal bermarka sepanjang sumbu X, lebar 5 m x skala, panjang 90 m (kota modern)",
+    "bintang": "bintang/matahari yang berpijar dengan pendar di sekelilingnya, garis tengah 6 m x skala. Planet bawaan "
+               "di set yang sama diterangi dari bintang ini. `warna` = warna cahayanya (bawaan kuning; merah, biru-putih)",
+    "planet_gas": "planet raksasa gas bergaris-garis awan (Jupiter, planet luar tata surya yang panas), garis tengah "
+                  "8 m x skala, berputar sendiri. `warna` = warna utamanya",
+    "planet_cincin": "planet gas bercincin (Saturnus): bola 7 m dengan cincin selebar 16 m, x skala. `warna` = warna utamanya",
+    "planet_batu": "planet/bulan berbatu penuh kawah (Bulan, Merkurius, Mars, asteroid besar), garis tengah 5 m x skala. "
+                   "`warna` = warna utamanya (bawaan abu-abu; \"#b5553a\" = Mars)",
+    "planet_bumi": "planet mirip Bumi: laut biru, daratan, awan putih, kutub es, garis tengah 6 m x skala",
+}
+
+# ------------------------------------------------------------------ cuaca & efek bergerak (dibuat mesin, bukan benda)
+CUACA = {
+    "cerah": "cuaca biasa (awan berarak pelan, pohon bergoyang pelan)",
+    "berangin": "angin kencang: daun/debu beterbangan, pohon bergoyang kuat, awan berarak cepat",
+    "hujan": "hujan: langit tertutup awan, cahaya redup, garis-garis hujan",
+    "badai": "badai: hujan deras miring, gelap, kilat menyambar",
+    "salju": "salju turun (pakai bersama tanah \"salju\")",
+}
+EFEK = {
+    "asap": "kolom asap gelap yang terus membubung (kebakaran, cerobong, reruntuhan, kendaraan rusak). skala 1 = api "
+            "unggun, 3 = rumah terbakar, 6+ = gedung/kapal/medan perang di kejauhan",
+    "uap": "uap/asap putih (lokomotif uap, air panas, dapur, mesin). skala seperti asap",
+    "api": "api menyala dengan cahaya berkedip, bunga api dan asap tipis. skala 1 = api unggun/obor besar, 3 = rumah "
+           "terbakar, 6+ = kebakaran besar",
+    "ledakan": "ledakan pada saat `mulai`: kilat, bola api, serpihan, debu, asap hitam, kamera terguncang. skala 1 = "
+               "granat, 2-3 = peluru meriam/bom, 5+ = ledakan besar",
+    "debu": "kepulan debu rendah di tanah (pasukan berbaris, kendaraan/hewan lewat, bangunan runtuh, penggalian). "
+            "skala = jari-jari kepulan dalam meter",
+    "percikan": "cipratan air pada saat `mulai` (benda jatuh ke air, ombak menghantam, kapal tenggelam). skala 1 = "
+                "batu, 3 = perahu, 6+ = kapal",
+    "burung": "kawanan burung terbang melintasi langit mulai dari `di` [x, y, z] (z = ketinggian 8-20) ke sisi "
+              "seberang layar. skala 1 = 5 ekor",
+}
+
+# bahan permukaan benda (menentukan kilap, tekstur, dan tonjolan halusnya)
+BAHAN = {
+    "cat": "permukaan dicat / polos (tembok bercat, badan kendaraan, perabot bercat)",
+    "kayu": "kayu utuh (balok, tiang, gagang, perabot)", "papan": "papan kayu kasar (lantai, dinding, peti, perahu)",
+    "bambu": "bambu", "jerami": "jerami / ilalang / anyaman (atap rumbia, topi, keranjang)",
+    "logam": "logam mengilap (baja, rel, mesin, senjata)", "besi": "besi tua kusam / berkarat",
+    "emas": "emas / kuningan / perunggu", "batu": "batu alam (candi, arca, karang, fondasi)",
+    "bata": "pasangan bata", "tembok": "tembok plester", "genteng": "atap genteng",
+    "kain": "kain (layar, bendera, tenda, karung)", "tali": "tali / tambang / jaring", "kulit": "kulit (pelana, tas)",
+    "kertas": "kertas / peta / buku", "karet": "karet (ban)", "plastik": "plastik / porselen mengilap",
+    "kaca": "kaca (jendela, lensa)", "air": "air", "daun": "dedaunan / tanaman", "tanah": "tanah / lumpur",
+    "salju": "salju / es",
+}
+
+MOTIF = {"polos": "polos", "garis": "garis-garis", "kotak": "kotak-kotak", "bintik": "bintik/polkadot",
+         "batik": "motif batik"}
+AKSESORI = {"dasi": "dasi", "syal": "syal di leher", "tas": "tas selempang", "ransel": "ransel di punggung",
+            "epolet": "tanda pangkat emas di bahu (seragam)", "celemek": "celemek", "selempang": "selempang emas"}
+
+# ------------------------------------------------------------------ aksi tokoh & kamera
+AKSI = {
+    "jalan": "berjalan ke titik `ke` [x, y]",
+    "lari": "berlari ke titik `ke` [x, y] (cepat, untuk hal mendesak/bersemangat)",
+    "hadap": "berbalik menghadap `ke_hadap` (id tokoh/benda, \"kamera\", atau derajat)",
+    "bicara": "berbicara: mulut bergerak mengikuti suara, tangan ikut bergerak",
+    "lambai": "melambaikan tangan", "tunjuk": "menunjuk ke depan", "angguk": "mengangguk", "geleng": "menggeleng",
+    "hormat": "memberi hormat", "membungkuk": "membungkuk hormat", "tepuk_tangan": "bertepuk tangan",
+    "sorak": "bersorak, dua tangan ke atas sambil melompat kecil", "kaget": "terkejut", "tertawa": "tertawa",
+    "sedih": "menunduk sedih", "marah": "marah, tangan mengepal", "berpikir": "berpikir, tangan di dagu",
+    "melihat_jauh": "memandang jauh, tangan di atas mata",
+    "menebang": "mengayun kapak/parang berulang (menebang, memukul, memalu)",
+    "menggali": "menggali/mencangkul berulang", "membawa": "membawa barang dengan dua tangan",
+    "mendorong": "mendorong sesuatu", "memegang": "mengacungkan benda yang dipegang ke depan",
+    "mengangkat_tinggi": "mengangkat benda yang dipegang tinggi-tinggi", "melempar": "melempar",
+    "menulis": "menulis/membaca sesuatu di tangan", "lompat": "melompat-lompat", "menari": "menari",
+    "duduk": "duduk", "jongkok": "berjongkok", "jatuh": "jatuh terjengkang (tetap tergeletak)",
+    "menembak": "membidik lalu menembak berulang dengan senjata yang dipegang (senapan, pistol, busur): senjata "
+                "mengarah ke depan, ada hentakan tiap letusan",
+    "berlindung": "meringkuk rendah sambil menutupi kepala dengan kedua tangan (ledakan, tembakan, gempa, benda jatuh)",
+    "memukul": "memukul/berkelahi: tinju kanan dan kiri bergantian",
+    # --- aksi merawat diri, makan-minum, mengolah (tangan benar-benar sampai ke wajah / mulut / benda)
+    "cuci_muka": "membasuh/mengusap wajah dengan kedua telapak tangan (mencuci muka, memakai sabun/masker/bedak)",
+    "gosok_tangan": "menggosok kedua tangan di depan perut (membusakan sabun, mencuci tangan, mengusap krim)",
+    "minum": "mengangkat tangan kanan (gelas/botol yang dipegang) ke mulut lalu mendongak sedikit",
+    "makan": "menyuap ke mulut berulang dengan tangan kanan, tangan kiri memegang piring/mangkuk",
+    "mencium": "mendekatkan tangan kanan (benda yang dipegang) ke hidung dan menghirup aromanya, mata terpejam",
+    "mengoles": "mengoleskan/mengusapkan sesuatu ke pipi dengan tangan kanan (krim, sabun, bedak, obat)",
+    "menuang": "menuangkan isi benda di tangan kanan ke depan (teko, botol, ember kecil), tangan kiri menadah",
+    "mengaduk": "mengaduk berputar dengan tangan kanan di depan perut (adonan, minuman, masakan)",
+    "memetik": "meraih ke atas-depan lalu menarik turun berulang (memetik buah, daun, bunga)",
+    "mengelus": "mengusap benda/hewan di depan setinggi pinggang maju-mundur (mengelus hewan, mengelap meja, meraba kain)",
+}
+EKSPRESI = {"netral": "biasa", "senang": "senang", "sedih": "sedih", "marah": "marah", "kaget": "kaget",
+            "takut": "takut", "serius": "serius"}
+AKSI_BENDA = {
+    "gerak": "berpindah ke `ke` [x, y, z] (z = ketinggian; untuk kendaraan, kapal, pesawat, benda jatuh/terbang)",
+    "putar": "berputar `derajat` mengelilingi sumbu tegak",
+    "keliling": "mengorbit: mengitari titik `ke` [x, y] sejauh `derajat` (360 = satu putaran penuh) pada ketinggiannya "
+                "sendiri (planet mengitari bintang, bulan mengitari planet, satelit)",
+    "tumbang": "roboh ke tanah (pohon ditebang, tiang jatuh)",
+    "goyang": "bergoyang-goyang di tempat",
+    "muncul": "muncul membesar dari nol",
+    "hilang": "mengecil sampai hilang",
+}
+KAMERA = {
+    "ikuti": "kamera mengikuti target yang bergerak",
+    "dorong": "kamera maju perlahan ke target (target dikunci di posisi awal shot)",
+    "putar": "kamera mengitari target (sudut -> sudut_akhir)",
+    "naik": "kamera derek: naik dari dekat tanah sampai `ketinggian` sambil sedikit mundur (membuka tempat baru, "
+            "memperlihatkan luasnya; pakai dengan ketinggian \"tinggi\" atau \"burung\")",
+    "turun": "kebalikan naik: dari `ketinggian` turun mendekat ke tokoh/benda",
+    "genggam": "kamera dipanggul mengikuti target dengan goyangan yang terasa (kejar-kejaran, pertempuran, kepanikan)",
+}
+BIDIKAN = {"closeup": "paling dekat: kepala sampai lutut, tetap utuh (puncak emosi; jarang dipakai)",
+           "medium": "seluruh badan, rapat (percakapan, aksi tangan) — bidikan utama",
+           "full": "seluruh badan + sedikit lingkungan (berjalan, berlari, aksi badan) — bidikan utama",
+           "lebar": "target + lingkungan luas (pembuka, kerumunan, benda besar)"}
+KETINGGIAN = {"rendah": "dari bawah (megah, mengancam)", "normal": "setinggi mata",
+              "tinggi": "dari atas (kerumunan, situasi)", "burung": "dari langit, hampir tegak lurus"}

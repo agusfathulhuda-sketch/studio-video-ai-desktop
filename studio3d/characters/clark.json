@@ -1,0 +1,38 @@
+{
+  "id": "clark",
+  "nama": "Jenderal Mark W. Clark",
+  "deskripsi": "Panglima pasukan PBB yang tinggi kurus, berseragam khaki berdasi, yang akhirnya menyetujui operasi.",
+  "usia": "dewasa",
+  "badan": "kurus",
+  "tinggi": 1.12,
+  "kulit": "#ecc9a6",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#5a4a3a"
+  },
+  "penutup_kepala": {
+    "model": "topi",
+    "warna": "#8f7c52"
+  },
+  "baju": {
+    "warna": "#b59f6e",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "epolet",
+    "dasi"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#8f7c52"
+  },
+  "sepatu": "#4a3020",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

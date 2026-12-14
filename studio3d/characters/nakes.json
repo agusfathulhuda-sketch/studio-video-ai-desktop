@@ -1,0 +1,35 @@
+{
+  "id": "nakes",
+  "nama": "Petugas Kesehatan",
+  "deskripsi": "Petugas kesehatan puskesmas berseragam hijau yang melakukan tes dan vaksinasi.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1,
+  "kulit": "#c08a60",
+  "rambut": {
+    "model": "kuncir",
+    "warna": "#151515"
+  },
+  "penutup_kepala": {
+    "model": "hijab",
+    "warna": "#ffffff"
+  },
+  "baju": {
+    "warna": "#3aa58a",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": false
+  },
+  "aksesori": [],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#3aa58a"
+  },
+  "sepatu": "#ffffff",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

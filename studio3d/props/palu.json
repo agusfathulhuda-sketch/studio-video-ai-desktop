@@ -1,0 +1,395 @@
+{
+ "id": "palu",
+ "nama": "Palu Cakar",
+ "deskripsi": "Palu cakar dengan gagang kayu berpernis sepanjang 30 cm dan kepala baja gelap; muka pemukulnya yang bulat dan mengilap menghadap ke depan, sedangkan cakarnya yang bercabang dua melengkung ke belakang.",
+ "bagian": [
+  {
+   "bentuk": "putar",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "ukuran": [
+    0.85,
+    1.2,
+    1.0
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [
+    [
+     0.0,
+     -0.045
+    ],
+    [
+     0.017,
+     -0.045
+    ],
+    [
+     0.0195,
+     -0.035
+    ],
+    [
+     0.0185,
+     -0.02
+    ],
+    [
+     0.0165,
+     0.0
+    ],
+    [
+     0.0165,
+     0.11
+    ],
+    [
+     0.014,
+     0.18
+    ],
+    [
+     0.0115,
+     0.225
+    ],
+    [
+     0.0125,
+     0.265
+    ],
+    [
+     0.0125,
+     0.306
+    ],
+    [
+     0.0,
+     0.306
+    ]
+   ],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b5733a"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    -0.047
+   ],
+   "ukuran": [
+    0.031,
+    0.044,
+    0.012
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#7a4620"
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.0,
+    0.0,
+    0.285
+   ],
+   "ukuran": [
+    0.033,
+    0.042,
+    0.05
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#3d4248"
+  },
+  {
+   "bentuk": "kerucut",
+   "pos": [
+    0.0,
+    0.0,
+    0.25
+   ],
+   "ukuran": [
+    0.031,
+    0.038,
+    0.022
+   ],
+   "rotasi": [
+    180.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0.6,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#3d4248"
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.0,
+    0.0,
+    0.311
+   ],
+   "ukuran": [
+    0.014,
+    0.03,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#7a4620"
+  },
+  {
+   "bentuk": "kerucut",
+   "pos": [
+    0.0,
+    -0.042,
+    0.285
+   ],
+   "ukuran": [
+    0.034,
+    0.034,
+    0.038
+   ],
+   "rotasi": [
+    -90.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0.7,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#3d4248"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    -0.067,
+    0.285
+   ],
+   "ukuran": [
+    0.042,
+    0.042,
+    0.016
+   ],
+   "rotasi": [
+    90.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#3d4248"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    -0.0765,
+    0.285
+   ],
+   "ukuran": [
+    0.037,
+    0.037,
+    0.01
+   ],
+   "rotasi": [
+    90.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#aab3bd"
+  },
+  {
+   "bentuk": "ekstrusi",
+   "pos": [
+    0.0085,
+    0.0,
+    0.285
+   ],
+   "ukuran": [
+    1.0,
+    0.012,
+    1.0
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    90.0
+   ],
+   "puncak": 0,
+   "profil": [
+    [
+     0.015,
+     0.024
+    ],
+    [
+     0.04,
+     0.022
+    ],
+    [
+     0.062,
+     0.013
+    ],
+    [
+     0.08,
+     -0.003
+    ],
+    [
+     0.093,
+     -0.026
+    ],
+    [
+     0.098,
+     -0.04
+    ],
+    [
+     0.089,
+     -0.042
+    ],
+    [
+     0.075,
+     -0.019
+    ],
+    [
+     0.056,
+     -0.005
+    ],
+    [
+     0.035,
+     0.0
+    ],
+    [
+     0.015,
+     -0.006
+    ]
+   ],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#3d4248"
+  },
+  {
+   "bentuk": "ekstrusi",
+   "pos": [
+    -0.0085,
+    0.0,
+    0.285
+   ],
+   "ukuran": [
+    1.0,
+    0.012,
+    1.0
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    90.0
+   ],
+   "puncak": 0,
+   "profil": [
+    [
+     0.015,
+     0.024
+    ],
+    [
+     0.04,
+     0.022
+    ],
+    [
+     0.062,
+     0.013
+    ],
+    [
+     0.08,
+     -0.003
+    ],
+    [
+     0.093,
+     -0.026
+    ],
+    [
+     0.098,
+     -0.04
+    ],
+    [
+     0.089,
+     -0.042
+    ],
+    [
+     0.075,
+     -0.019
+    ],
+    [
+     0.056,
+     -0.005
+    ],
+    [
+     0.035,
+     0.0
+    ],
+    [
+     0.015,
+     -0.006
+    ]
+   ],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#3d4248"
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.0,
+    0.017,
+    0.285
+   ],
+   "ukuran": [
+    0.03,
+    0.012,
+    0.044
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#2a2d31"
+  }
+ ]
+}

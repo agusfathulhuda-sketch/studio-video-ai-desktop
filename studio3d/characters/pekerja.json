@@ -1,0 +1,34 @@
+{
+  "id": "pekerja",
+  "nama": "Pekerja",
+  "deskripsi": "Pekerja muda bercaping dan bercelana pendek yang ikut membuka hutan.",
+  "kelamin": "pria",
+  "ras": "asia",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1,
+  "kulit": "#9c6640",
+  "rambut": {
+    "model": "cepak",
+    "warna": "#1a1a1a"
+  },
+  "penutup_kepala": {
+    "model": "caping",
+    "warna": "#d8b46a"
+  },
+  "baju": {
+    "warna": "#2e7d4f",
+    "lengan": "tanpa"
+  },
+  "bawahan": {
+    "model": "celana_pendek",
+    "warna": "#3d3d3d"
+  },
+  "sepatu": "#5a3a22",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

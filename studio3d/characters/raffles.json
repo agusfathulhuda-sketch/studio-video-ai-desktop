@@ -1,0 +1,34 @@
+{
+  "id": "raffles",
+  "nama": "Thomas Stamford Raffles",
+  "deskripsi": "Letnan Gubernur Inggris di Jawa yang ramping, berjas merah dan bercelana putih.",
+  "kelamin": "pria",
+  "ras": "eropa",
+  "usia": "dewasa",
+  "badan": "kurus",
+  "tinggi": 1.08,
+  "kulit": "#f1d2b6",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#6b4423"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#b22222",
+    "lengan": "panjang"
+  },
+  "bawahan": {
+    "model": "celana",
+    "warna": "#f2efe6"
+  },
+  "sepatu": "#1a1a1a",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}

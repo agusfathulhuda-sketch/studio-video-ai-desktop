@@ -1,0 +1,38 @@
+{
+  "id": "schmitt",
+  "nama": "Harrison Schmitt",
+  "deskripsi": "Pilot modul Bulan dan satu-satunya ahli geologi profesional yang mendarat di Bulan, berpakaian antariksa putih polos dengan tas sampel.",
+  "usia": "dewasa",
+  "badan": "kurus",
+  "tinggi": 1.05,
+  "kulit": "#efcfae",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#7a5a3a"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#ffffff"
+  },
+  "baju": {
+    "warna": "#f7f7f3",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": false
+  },
+  "aksesori": [
+    "ransel",
+    "tas"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#f0efea"
+  },
+  "sepatu": "#cfcfca",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}

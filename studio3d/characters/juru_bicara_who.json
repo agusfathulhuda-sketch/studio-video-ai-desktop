@@ -1,0 +1,37 @@
+{
+  "id": "juru_bicara_who",
+  "nama": "Juru Bicara WHO",
+  "deskripsi": "Pejabat WHO berjas biru tua yang mengumumkan nama resmi penyakit di depan wartawan.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1.03,
+  "kulit": "#c99a6e",
+  "rambut": {
+    "model": "botak_tepi",
+    "warna": "#5a5a5a"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#1f2f55",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "dasi"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#1f2f55"
+  },
+  "sepatu": "#111111",
+  "wajah": {
+    "kumis": true,
+    "jenggot": false,
+    "kacamata": true,
+    "pipi_merah": false
+  }
+}

@@ -1,0 +1,786 @@
+{
+ "id": "suar",
+ "nama": "Suar Penerang Berparasut",
+ "deskripsi": "Suar penerang yang menyala putih-kuning terang tergantung di bawah parasut putih kecil selebar 1 m, meninggalkan jejak asap putih tipis yang membubung sambil menerangi medan di bawahnya.",
+ "alas": false,
+ "bagian": [
+  {
+   "bentuk": "putar",
+   "pos": [
+    0.0,
+    0.0,
+    3.0
+   ],
+   "ukuran": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [
+    [
+     0.5,
+     0.0
+    ],
+    [
+     0.49,
+     0.06
+    ],
+    [
+     0.45,
+     0.15
+    ],
+    [
+     0.36,
+     0.24
+    ],
+    [
+     0.22,
+     0.31
+    ],
+    [
+     0.07,
+     0.345
+    ],
+    [
+     0.0,
+     0.35
+    ]
+   ],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#ecebe4",
+   "bahan": "kain",
+   "sendi": "ayun_parasut"
+  },
+  {
+   "bentuk": "cincin",
+   "pos": [
+    0.0,
+    0.0,
+    3.0
+   ],
+   "ukuran": [
+    1.0,
+    1.0,
+    0.02
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#d9d7cc",
+   "bahan": "kain",
+   "sendi": "ayun_parasut"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    3.35
+   ],
+   "ukuran": [
+    0.1,
+    0.1,
+    0.02
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#d4d2c6",
+   "bahan": "kain",
+   "sendi": "ayun_parasut"
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.0,
+    0.0,
+    3.2
+   ],
+   "ukuran": [
+    0.86,
+    0.015,
+    0.012
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#cfccc0",
+   "bahan": "kain",
+   "sendi": "ayun_parasut"
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.0,
+    0.0,
+    3.2
+   ],
+   "ukuran": [
+    0.015,
+    0.86,
+    0.012
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#cfccc0",
+   "bahan": "kain",
+   "sendi": "ayun_parasut"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.245,
+    0.0,
+    2.6
+   ],
+   "ukuran": [
+    0.01,
+    0.01,
+    0.94
+   ],
+   "rotasi": [
+    0.0,
+    31.5,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#e0ddd2",
+   "bahan": "tali",
+   "sendi": "ayun_parasut"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.173,
+    0.173,
+    2.6
+   ],
+   "ukuran": [
+    0.01,
+    0.01,
+    0.94
+   ],
+   "rotasi": [
+    0.0,
+    31.5,
+    45.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#e0ddd2",
+   "bahan": "tali",
+   "sendi": "ayun_parasut"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.245,
+    2.6
+   ],
+   "ukuran": [
+    0.01,
+    0.01,
+    0.94
+   ],
+   "rotasi": [
+    0.0,
+    31.5,
+    90.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#e0ddd2",
+   "bahan": "tali",
+   "sendi": "ayun_parasut"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.173,
+    0.173,
+    2.6
+   ],
+   "ukuran": [
+    0.01,
+    0.01,
+    0.94
+   ],
+   "rotasi": [
+    0.0,
+    31.5,
+    135.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#e0ddd2",
+   "bahan": "tali",
+   "sendi": "ayun_parasut"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.245,
+    0.0,
+    2.6
+   ],
+   "ukuran": [
+    0.01,
+    0.01,
+    0.94
+   ],
+   "rotasi": [
+    0.0,
+    31.5,
+    180.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#e0ddd2",
+   "bahan": "tali",
+   "sendi": "ayun_parasut"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.173,
+    -0.173,
+    2.6
+   ],
+   "ukuran": [
+    0.01,
+    0.01,
+    0.94
+   ],
+   "rotasi": [
+    0.0,
+    31.5,
+    225.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#e0ddd2",
+   "bahan": "tali",
+   "sendi": "ayun_parasut"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    -0.245,
+    2.6
+   ],
+   "ukuran": [
+    0.01,
+    0.01,
+    0.94
+   ],
+   "rotasi": [
+    0.0,
+    31.5,
+    270.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#e0ddd2",
+   "bahan": "tali",
+   "sendi": "ayun_parasut"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.173,
+    -0.173,
+    2.6
+   ],
+   "ukuran": [
+    0.01,
+    0.01,
+    0.94
+   ],
+   "rotasi": [
+    0.0,
+    31.5,
+    315.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#e0ddd2",
+   "bahan": "tali",
+   "sendi": "ayun_parasut"
+  },
+  {
+   "bentuk": "bola",
+   "pos": [
+    0.0,
+    0.0,
+    2.2
+   ],
+   "ukuran": [
+    0.035,
+    0.035,
+    0.045
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#6e6e68",
+   "bahan": "logam",
+   "sendi": "ayun_parasut"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    2.1
+   ],
+   "ukuran": [
+    0.01,
+    0.01,
+    0.2
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#d8d4c6",
+   "bahan": "tali",
+   "sendi": "ayun_parasut"
+  },
+  {
+   "bentuk": "cincin",
+   "pos": [
+    0.0,
+    0.0,
+    1.99
+   ],
+   "ukuran": [
+    0.04,
+    0.04,
+    0.01
+   ],
+   "rotasi": [
+    90.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#77776f",
+   "bahan": "logam",
+   "sendi": "ayun_parasut"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    1.96
+   ],
+   "ukuran": [
+    0.09,
+    0.09,
+    0.03
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#5a5a50",
+   "bahan": "logam",
+   "sendi": "ayun_parasut"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    1.8
+   ],
+   "ukuran": [
+    0.08,
+    0.08,
+    0.3
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#4f5338",
+   "bahan": "cat",
+   "sendi": "ayun_parasut"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    1.88
+   ],
+   "ukuran": [
+    0.086,
+    0.086,
+    0.015
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c9b88a",
+   "bahan": "cat",
+   "sendi": "ayun_parasut"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    1.66
+   ],
+   "ukuran": [
+    0.086,
+    0.086,
+    0.02
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#2f2c26",
+   "bahan": "besi",
+   "sendi": "ayun_parasut"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    1.63
+   ],
+   "ukuran": [
+    0.075,
+    0.075,
+    0.04
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#ffffff",
+   "bahan": "plastik",
+   "sendi": "ayun_parasut"
+  },
+  {
+   "bentuk": "bola",
+   "pos": [
+    0.0,
+    0.0,
+    1.58
+   ],
+   "ukuran": [
+    0.17,
+    0.17,
+    0.15
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#fffbe6",
+   "bahan": "plastik",
+   "sendi": "ayun_parasut"
+  },
+  {
+   "bentuk": "kerucut",
+   "pos": [
+    0.0,
+    0.0,
+    1.5
+   ],
+   "ukuran": [
+    0.13,
+    0.13,
+    0.18
+   ],
+   "rotasi": [
+    180.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#fff3b8",
+   "bahan": "plastik",
+   "sendi": "ayun_parasut"
+  },
+  {
+   "bentuk": "kerucut",
+   "pos": [
+    0.0,
+    0.0,
+    1.47
+   ],
+   "ukuran": [
+    0.07,
+    0.07,
+    0.2
+   ],
+   "rotasi": [
+    180.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#ffffff",
+   "bahan": "plastik",
+   "sendi": "ayun_parasut"
+  },
+  {
+   "bentuk": "bola",
+   "pos": [
+    0.015,
+    0.01,
+    1.33
+   ],
+   "ukuran": [
+    0.022,
+    0.022,
+    0.022
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#ffe27a",
+   "bahan": "plastik",
+   "sendi": "ayun_parasut"
+  },
+  {
+   "bentuk": "bola",
+   "pos": [
+    -0.02,
+    -0.01,
+    1.25
+   ],
+   "ukuran": [
+    0.016,
+    0.016,
+    0.016
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#ffcf55",
+   "bahan": "plastik",
+   "sendi": "ayun_parasut"
+  },
+  {
+   "bentuk": "lambung",
+   "pos": [
+    0.06,
+    0.02,
+    1.55
+   ],
+   "ukuran": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "rotasi": [
+    0.0,
+    -62.0,
+    6.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [
+    [
+     0.0,
+     0.03,
+     0.03,
+     -0.015
+    ],
+    [
+     0.4,
+     0.05,
+     0.05,
+     0.0
+    ],
+    [
+     0.8,
+     0.07,
+     0.07,
+     -0.06
+    ],
+    [
+     1.2,
+     0.09,
+     0.09,
+     0.0
+    ],
+    [
+     1.6,
+     0.11,
+     0.11,
+     -0.08
+    ],
+    [
+     2.0,
+     0.13,
+     0.13,
+     -0.03
+    ],
+    [
+     2.4,
+     0.15,
+     0.15,
+     -0.1
+    ],
+    [
+     2.8,
+     0.1,
+     0.1,
+     -0.07
+    ],
+    [
+     3.0,
+     0.02,
+     0.02,
+     -0.02
+    ]
+   ],
+   "penampang_bentuk": "bulat",
+   "warna": "#e6e5e0",
+   "bahan": "kain",
+   "sendi": ""
+  }
+ ],
+ "sendi": [
+  {
+   "id": "ayun_parasut",
+   "jenis": "ayun",
+   "poros": [
+    0.0,
+    0.0,
+    3.1
+   ],
+   "sumbu": "y",
+   "radius": 0.0,
+   "fase": 0.0,
+   "derajat": 6.0,
+   "hz": 0.3,
+   "induk": "",
+   "ikut": "",
+   "ujung": []
+  }
+ ]
+}

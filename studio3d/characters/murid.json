@@ -1,0 +1,35 @@
+{
+  "id": "murid",
+  "nama": "Murid",
+  "deskripsi": "Murid sekolah dasar berseragam putih merah yang mendengarkan pelajaran.",
+  "usia": "anak",
+  "badan": "sedang",
+  "tinggi": 1,
+  "kulit": "#b98058",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#1a1612"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#ffffff",
+    "lengan": "pendek",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [],
+  "bawahan": {
+    "model": "celana_pendek",
+    "warna": "#b3202a"
+  },
+  "sepatu": "#111111",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}

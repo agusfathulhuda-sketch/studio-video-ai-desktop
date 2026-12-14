@@ -1,0 +1,35 @@
+{
+  "id": "warga_indonesia",
+  "nama": "Warga Kampung",
+  "deskripsi": "Warga kampung Indonesia yang antre vaksinasi dengan peci atau hijab.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1,
+  "kulit": "#b9845a",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#151515"
+  },
+  "penutup_kepala": {
+    "model": "peci",
+    "warna": "#151515"
+  },
+  "baju": {
+    "warna": "#e8e0c8",
+    "lengan": "pendek",
+    "motif": "batik",
+    "kancing": true
+  },
+  "aksesori": [],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#3a3a3a"
+  },
+  "sepatu": "#3a2a1a",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

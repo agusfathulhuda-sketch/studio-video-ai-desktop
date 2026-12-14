@@ -1,0 +1,37 @@
+{
+  "id": "relawan_tiongkok",
+  "nama": "Prajurit Tiongkok",
+  "deskripsi": "Prajurit Tentara Relawan Rakyat Tiongkok berseragam katun berlapis berjahit garis warna khaki kekuningan.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1,
+  "kulit": "#d8a97c",
+  "rambut": {
+    "model": "cepak",
+    "warna": "#151515"
+  },
+  "penutup_kepala": {
+    "model": "topi",
+    "warna": "#a8935a"
+  },
+  "baju": {
+    "warna": "#b09a63",
+    "lengan": "panjang",
+    "motif": "garis",
+    "kancing": true
+  },
+  "aksesori": [
+    "tas"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#a38d58"
+  },
+  "sepatu": "#3d3a30",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

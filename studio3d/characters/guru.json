@@ -1,0 +1,37 @@
+{
+  "id": "guru",
+  "nama": "Bu Guru",
+  "deskripsi": "Guru sekolah di Indonesia berhijab yang menutup gerbang sekolah.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1,
+  "kulit": "#c8946a",
+  "rambut": {
+    "model": "panjang",
+    "warna": "#1a1a1a"
+  },
+  "penutup_kepala": {
+    "model": "hijab",
+    "warna": "#2d3e6b"
+  },
+  "baju": {
+    "warna": "#8a5a2b",
+    "lengan": "panjang",
+    "motif": "batik",
+    "kancing": true
+  },
+  "aksesori": [
+    "tas"
+  ],
+  "bawahan": {
+    "model": "rok_panjang",
+    "warna": "#2d3e6b"
+  },
+  "sepatu": "#2a1a10",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

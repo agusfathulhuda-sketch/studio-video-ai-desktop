@@ -1,0 +1,35 @@
+{
+  "id": "peneliti_lab",
+  "nama": "Peneliti",
+  "deskripsi": "Peneliti laboratorium bergaun biru muda yang meneliti virus penyebab penyakit baru.",
+  "usia": "dewasa",
+  "badan": "kurus",
+  "tinggi": 1.05,
+  "kulit": "#e6c49c",
+  "rambut": {
+    "model": "cepak",
+    "warna": "#202020"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#a9d3e8",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#3d4a5c"
+  },
+  "sepatu": "#202020",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": true,
+    "pipi_merah": false
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "id": "awak",
+  "nama": "Awak Kapal",
+  "deskripsi": "Awak kapal berbaju garis putih-biru dan bertopi putih.",
+  "kelamin": "pria",
+  "ras": "eropa",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1,
+  "kulit": "#e0b48e",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#2b1d12"
+  },
+  "penutup_kepala": {
+    "model": "topi",
+    "warna": "#f2f2f2"
+  },
+  "baju": {
+    "warna": "#f2f2f2",
+    "lengan": "pendek",
+    "motif": "garis",
+    "kancing": false
+  },
+  "aksesori": [],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#23324f"
+  },
+  "sepatu": "#1a1a1a",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

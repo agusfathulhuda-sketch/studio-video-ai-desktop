@@ -1,0 +1,1092 @@
+{
+ "id": "pelampung_rs",
+ "nama": "Pelampung Cincin Merah-Putih",
+ "deskripsi": "Pelampung cincin gabus berlapis kanvas bercat putih dengan empat segmen merah, berdiameter 0,7 m, dikelilingi tali pegangan manila yang melengkung di antara empat ikatan lilitan, siap dilempar dari geladak HMHS Britannic yang tenggelam.",
+ "alas": false,
+ "bagian": [
+  {
+   "bentuk": "cincin",
+   "pos": [
+    0.0,
+    0.0,
+    0.35
+   ],
+   "ukuran": [
+    0.7,
+    0.7,
+    0.12
+   ],
+   "rotasi": [
+    90.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#e6e1d6",
+   "bahan": "cat"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.29,
+    0.0,
+    0.35
+   ],
+   "ukuran": [
+    0.13,
+    0.13,
+    0.062
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b02a22",
+   "bahan": "cat"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.2864,
+    0.0,
+    0.3954
+   ],
+   "ukuran": [
+    0.13,
+    0.13,
+    0.062
+   ],
+   "rotasi": [
+    0.0,
+    -9.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b02a22",
+   "bahan": "cat"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.2758,
+    0.0,
+    0.4396
+   ],
+   "ukuran": [
+    0.13,
+    0.13,
+    0.062
+   ],
+   "rotasi": [
+    0.0,
+    -18.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b02a22",
+   "bahan": "cat"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.2864,
+    0.0,
+    0.3046
+   ],
+   "ukuran": [
+    0.13,
+    0.13,
+    0.062
+   ],
+   "rotasi": [
+    0.0,
+    9.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b02a22",
+   "bahan": "cat"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.2758,
+    0.0,
+    0.2604
+   ],
+   "ukuran": [
+    0.13,
+    0.13,
+    0.062
+   ],
+   "rotasi": [
+    0.0,
+    18.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b02a22",
+   "bahan": "cat"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    0.64
+   ],
+   "ukuran": [
+    0.13,
+    0.13,
+    0.062
+   ],
+   "rotasi": [
+    0.0,
+    -90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b02a22",
+   "bahan": "cat"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.0454,
+    0.0,
+    0.6364
+   ],
+   "ukuran": [
+    0.13,
+    0.13,
+    0.062
+   ],
+   "rotasi": [
+    0.0,
+    -99.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b02a22",
+   "bahan": "cat"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.0896,
+    0.0,
+    0.6258
+   ],
+   "ukuran": [
+    0.13,
+    0.13,
+    0.062
+   ],
+   "rotasi": [
+    0.0,
+    -108.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b02a22",
+   "bahan": "cat"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0454,
+    0.0,
+    0.6364
+   ],
+   "ukuran": [
+    0.13,
+    0.13,
+    0.062
+   ],
+   "rotasi": [
+    0.0,
+    -81.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b02a22",
+   "bahan": "cat"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0896,
+    0.0,
+    0.6258
+   ],
+   "ukuran": [
+    0.13,
+    0.13,
+    0.062
+   ],
+   "rotasi": [
+    0.0,
+    -72.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b02a22",
+   "bahan": "cat"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.29,
+    0.0,
+    0.35
+   ],
+   "ukuran": [
+    0.13,
+    0.13,
+    0.062
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b02a22",
+   "bahan": "cat"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.2864,
+    0.0,
+    0.3954
+   ],
+   "ukuran": [
+    0.13,
+    0.13,
+    0.062
+   ],
+   "rotasi": [
+    0.0,
+    9.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b02a22",
+   "bahan": "cat"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.2758,
+    0.0,
+    0.4396
+   ],
+   "ukuran": [
+    0.13,
+    0.13,
+    0.062
+   ],
+   "rotasi": [
+    0.0,
+    18.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b02a22",
+   "bahan": "cat"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.2864,
+    0.0,
+    0.3046
+   ],
+   "ukuran": [
+    0.13,
+    0.13,
+    0.062
+   ],
+   "rotasi": [
+    0.0,
+    -9.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b02a22",
+   "bahan": "cat"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.2758,
+    0.0,
+    0.2604
+   ],
+   "ukuran": [
+    0.13,
+    0.13,
+    0.062
+   ],
+   "rotasi": [
+    0.0,
+    -18.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b02a22",
+   "bahan": "cat"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    0.06
+   ],
+   "ukuran": [
+    0.13,
+    0.13,
+    0.062
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b02a22",
+   "bahan": "cat"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0454,
+    0.0,
+    0.0636
+   ],
+   "ukuran": [
+    0.13,
+    0.13,
+    0.062
+   ],
+   "rotasi": [
+    0.0,
+    81.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b02a22",
+   "bahan": "cat"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0896,
+    0.0,
+    0.0742
+   ],
+   "ukuran": [
+    0.13,
+    0.13,
+    0.062
+   ],
+   "rotasi": [
+    0.0,
+    72.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b02a22",
+   "bahan": "cat"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.0454,
+    0.0,
+    0.0636
+   ],
+   "ukuran": [
+    0.13,
+    0.13,
+    0.062
+   ],
+   "rotasi": [
+    0.0,
+    -81.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b02a22",
+   "bahan": "cat"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.0896,
+    0.0,
+    0.0742
+   ],
+   "ukuran": [
+    0.13,
+    0.13,
+    0.062
+   ],
+   "rotasi": [
+    0.0,
+    -72.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b02a22",
+   "bahan": "cat"
+  },
+  {
+   "bentuk": "ekstrusi",
+   "pos": [
+    0.0,
+    0.0,
+    0.35
+   ],
+   "ukuran": [
+    1.0,
+    0.018,
+    1.0
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [
+    [
+     0.2567,
+     -0.2567
+    ],
+    [
+     0.3161,
+     -0.2112
+    ],
+    [
+     0.3648,
+     -0.1511
+    ],
+    [
+     0.3968,
+     -0.0789
+    ],
+    [
+     0.408,
+     0.0
+    ],
+    [
+     0.3968,
+     0.0789
+    ],
+    [
+     0.3648,
+     0.1511
+    ],
+    [
+     0.3161,
+     0.2112
+    ],
+    [
+     0.2567,
+     0.2567
+    ],
+    [
+     0.2454,
+     0.2454
+    ],
+    [
+     0.3028,
+     0.2023
+    ],
+    [
+     0.35,
+     0.145
+    ],
+    [
+     0.3811,
+     0.0758
+    ],
+    [
+     0.392,
+     0.0
+    ],
+    [
+     0.3811,
+     -0.0758
+    ],
+    [
+     0.35,
+     -0.145
+    ],
+    [
+     0.3028,
+     -0.2023
+    ],
+    [
+     0.2454,
+     -0.2454
+    ]
+   ],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#a68c5a",
+   "bahan": "tali"
+  },
+  {
+   "bentuk": "ekstrusi",
+   "pos": [
+    0.0,
+    0.0,
+    0.35
+   ],
+   "ukuran": [
+    1.0,
+    0.018,
+    1.0
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [
+    [
+     0.2567,
+     0.2567
+    ],
+    [
+     0.2112,
+     0.3161
+    ],
+    [
+     0.1511,
+     0.3648
+    ],
+    [
+     0.0789,
+     0.3968
+    ],
+    [
+     0.0,
+     0.408
+    ],
+    [
+     -0.0789,
+     0.3968
+    ],
+    [
+     -0.1511,
+     0.3648
+    ],
+    [
+     -0.2112,
+     0.3161
+    ],
+    [
+     -0.2567,
+     0.2567
+    ],
+    [
+     -0.2454,
+     0.2454
+    ],
+    [
+     -0.2023,
+     0.3028
+    ],
+    [
+     -0.145,
+     0.35
+    ],
+    [
+     -0.0758,
+     0.3811
+    ],
+    [
+     0.0,
+     0.392
+    ],
+    [
+     0.0758,
+     0.3811
+    ],
+    [
+     0.145,
+     0.35
+    ],
+    [
+     0.2023,
+     0.3028
+    ],
+    [
+     0.2454,
+     0.2454
+    ]
+   ],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#a68c5a",
+   "bahan": "tali"
+  },
+  {
+   "bentuk": "ekstrusi",
+   "pos": [
+    0.0,
+    0.0,
+    0.35
+   ],
+   "ukuran": [
+    1.0,
+    0.018,
+    1.0
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [
+    [
+     -0.2567,
+     0.2567
+    ],
+    [
+     -0.3161,
+     0.2112
+    ],
+    [
+     -0.3648,
+     0.1511
+    ],
+    [
+     -0.3968,
+     0.0789
+    ],
+    [
+     -0.408,
+     0.0
+    ],
+    [
+     -0.3968,
+     -0.0789
+    ],
+    [
+     -0.3648,
+     -0.1511
+    ],
+    [
+     -0.3161,
+     -0.2112
+    ],
+    [
+     -0.2567,
+     -0.2567
+    ],
+    [
+     -0.2454,
+     -0.2454
+    ],
+    [
+     -0.3028,
+     -0.2023
+    ],
+    [
+     -0.35,
+     -0.145
+    ],
+    [
+     -0.3811,
+     -0.0758
+    ],
+    [
+     -0.392,
+     0.0
+    ],
+    [
+     -0.3811,
+     0.0758
+    ],
+    [
+     -0.35,
+     0.145
+    ],
+    [
+     -0.3028,
+     0.2023
+    ],
+    [
+     -0.2454,
+     0.2454
+    ]
+   ],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#a68c5a",
+   "bahan": "tali"
+  },
+  {
+   "bentuk": "ekstrusi",
+   "pos": [
+    0.0,
+    0.0,
+    0.35
+   ],
+   "ukuran": [
+    1.0,
+    0.018,
+    1.0
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [
+    [
+     -0.2567,
+     -0.2567
+    ],
+    [
+     -0.2112,
+     -0.3161
+    ],
+    [
+     -0.1511,
+     -0.3648
+    ],
+    [
+     -0.0789,
+     -0.3968
+    ],
+    [
+     0.0,
+     -0.408
+    ],
+    [
+     0.0789,
+     -0.3968
+    ],
+    [
+     0.1511,
+     -0.3648
+    ],
+    [
+     0.2112,
+     -0.3161
+    ],
+    [
+     0.2567,
+     -0.2567
+    ],
+    [
+     0.2454,
+     -0.2454
+    ],
+    [
+     0.2023,
+     -0.3028
+    ],
+    [
+     0.145,
+     -0.35
+    ],
+    [
+     0.0758,
+     -0.3811
+    ],
+    [
+     0.0,
+     -0.392
+    ],
+    [
+     -0.0758,
+     -0.3811
+    ],
+    [
+     -0.145,
+     -0.35
+    ],
+    [
+     -0.2023,
+     -0.3028
+    ],
+    [
+     -0.2454,
+     -0.2454
+    ]
+   ],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#a68c5a",
+   "bahan": "tali"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.2051,
+    0.0,
+    0.5551
+   ],
+   "ukuran": [
+    0.136,
+    0.136,
+    0.05
+   ],
+   "rotasi": [
+    0.0,
+    -45.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#9c8252",
+   "bahan": "tali"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.2051,
+    0.0,
+    0.5551
+   ],
+   "ukuran": [
+    0.136,
+    0.136,
+    0.05
+   ],
+   "rotasi": [
+    0.0,
+    45.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#9c8252",
+   "bahan": "tali"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.2051,
+    0.0,
+    0.1449
+   ],
+   "ukuran": [
+    0.136,
+    0.136,
+    0.05
+   ],
+   "rotasi": [
+    0.0,
+    -45.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#9c8252",
+   "bahan": "tali"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.2051,
+    0.0,
+    0.1449
+   ],
+   "ukuran": [
+    0.136,
+    0.136,
+    0.05
+   ],
+   "rotasi": [
+    0.0,
+    45.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#9c8252",
+   "bahan": "tali"
+  },
+  {
+   "bentuk": "bola",
+   "pos": [
+    0.2581,
+    0.0,
+    0.6081
+   ],
+   "ukuran": [
+    0.036,
+    0.034,
+    0.036
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#9c8252",
+   "bahan": "tali"
+  },
+  {
+   "bentuk": "bola",
+   "pos": [
+    -0.2581,
+    0.0,
+    0.6081
+   ],
+   "ukuran": [
+    0.036,
+    0.034,
+    0.036
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#9c8252",
+   "bahan": "tali"
+  },
+  {
+   "bentuk": "bola",
+   "pos": [
+    -0.2581,
+    0.0,
+    0.0919
+   ],
+   "ukuran": [
+    0.036,
+    0.034,
+    0.036
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#9c8252",
+   "bahan": "tali"
+  },
+  {
+   "bentuk": "bola",
+   "pos": [
+    0.2581,
+    0.0,
+    0.0919
+   ],
+   "ukuran": [
+    0.036,
+    0.034,
+    0.036
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#9c8252",
+   "bahan": "tali"
+  }
+ ]
+}

@@ -1,0 +1,262 @@
+{% extends "base.html" %}
+{% from "_settings.html" import settings_fields with context %}
+{% block title %}Channel Harian · Studio Video AI{% endblock %}
+{% block content %}
+<div class="channel">
+  <section class="panel">
+    <h1>📅 Channel Harian <span class="muted small">Peristiwa masa lampau yang terjadi pada tanggal ini</span></h1>
+    <p class="hint">Setiap hari program mengambil daftar peristiwa pada tanggal itu dari Wikipedia. Claude memilih yang paling menarik
+      dan menulis naskah dari artikelnya, lalu videonya dibuat (bawaan: <b>animasi 3D</b>, sama dengan menu 🧊 Film 3D) dan
+      diupload ke YouTube pada jam tayang yang kamu atur.</p>
+    <div class="ch-cards">
+      <div class="ch-card">
+        <span class="group-label">⏰ Jadwal otomatis (Windows)</span>
+        <div id="sched-text" class="ch-value">…</div>
+        <div class="row-gap"><button class="btn small" id="sched-toggle" type="button">…</button></div>
+      </div>
+      <div class="ch-card">
+        <span class="group-label">📺 YouTube</span>
+        <div id="yt-text" class="ch-value">…</div>
+        <div class="row-gap">
+          <button class="btn small" id="yt-connect" type="button">Hubungkan YouTube</button>
+          <button class="btn small" id="yt-check" type="button" hidden title="Baca channel dari YouTube dengan login yang tersimpan">↻ Periksa sambungan</button>
+          <button class="btn small" id="yt-add" type="button" hidden title="Login dengan channel lain; channel yang sekarang tetap tersimpan di daftar">＋ Channel lain</button>
+          <button class="btn small" id="yt-disconnect" type="button" hidden>Putuskan</button>
+        </div>
+        <div class="row-gap" id="yt-accounts" hidden>
+          <select id="yt-account" title="Channel di berkas token"></select>
+          <button class="btn small" id="yt-use" type="button">Pakai channel ini</button>
+        </div>
+        <div id="yt-hint" class="hint small"></div>
+        <details class="yt-files" id="yt-client-box">
+          <summary class="small">🔑 Client ID &amp; Client secret <span id="yt-client-hint" class="hint"></span></summary>
+          <form id="yt-client-form" autocomplete="off">
+            <label class="small">Client ID
+              <input type="text" id="yt-client-id" autocomplete="off" spellcheck="false"
+                     placeholder="….apps.googleusercontent.com"></label>
+            <label class="small">Client secret
+              <input type="password" id="yt-client-secret" autocomplete="new-password" spellcheck="false"></label>
+            <div class="row-gap"><button class="btn small" type="submit">Simpan &amp; hubungkan</button></div>
+            <div id="yt-client-msg" class="hint small"></div>
+          </form>
+          <p class="hint small">Cukup dua isian ini (dari Google Cloud → Clients → client bertipe <b>Desktop app</b>).
+            Setelah disimpan, halaman login Google terbuka; begitu kamu klik Izinkan, aplikasi mengambil dan menyimpan
+            refresh token-nya sendiri. Tiap channel yang pernah login tersimpan di daftar, jadi bisa berganti channel
+            tanpa login ulang. Client secret tidak pernah ditampilkan lagi.</p>
+        </details>
+        <details class="yt-files">
+          <summary class="small">📂 Punya berkas token / client secret? Unggah di sini</summary>
+          <label class="small">Berkas token (berisi daftar channel + refresh token)
+            <input type="file" id="yt-file-tokens" accept=".json,application/json"></label>
+          <label class="small">Client secret dari Google Cloud (untuk login lewat tombol Hubungkan)
+            <input type="file" id="yt-file-client" accept=".json,application/json"></label>
+          <div id="yt-file-msg" class="hint small"></div>
+          <p class="hint small">Berkas disimpan hanya di komputer ini (folder <code>channel</code>) dan isinya tidak pernah
+            ditampilkan.</p>
+        </details>
+      </div>
+      <div class="ch-card">
+        <span class="group-label">▶ Buat video sekarang</span>
+        <div class="row-gap"><input type="date" id="run-date"><button class="btn primary small" id="run-now" type="button">Buat video</button></div>
+        <div class="hint small" id="run-hint"></div>
+      </div>
+    </div>
+    <div id="ch-error" class="notice" hidden></div>
+  </section>
+
+  <div class="layout wide">
+    <div class="main-col">
+      <section class="panel" id="day-panel">
+        <div class="row-between"><h2 id="day-title">Hari ini</h2><span id="day-status" class="chip">—</span></div>
+        <div id="day-empty" class="hint">Belum ada video untuk tanggal ini. Klik <b>Buat video</b> di atas, atau tunggu jadwal otomatis.</div>
+        <div id="day-body" hidden>
+          <div class="progress" id="day-progress" hidden><div id="bar"></div></div>
+          <p id="day-step" class="hint"></p>
+          <div id="day-message" class="notice" hidden></div>
+          <div class="event" id="day-event" hidden>
+            <div class="ev-year" id="ev-year"></div>
+            <div class="ev-text">
+              <strong id="ev-headline"></strong>
+              <p id="ev-summary"></p>
+              <p class="hint small"><a id="ev-source" target="_blank" rel="noopener"></a> <span id="ev-reason"></span></p>
+            </div>
+          </div>
+          <div class="day-grid">
+            <div class="phone" id="day-phone"><video id="day-video" controls playsinline hidden></video><div id="day-novideo" class="hint">Video belum jadi.</div></div>
+            <div class="day-meta">
+              <label>Judul YouTube <span class="muted small" id="title-count"></span><input id="m-title" maxlength="100"></label>
+              <label>Deskripsi<textarea id="m-desc" rows="8"></textarea></label>
+              <label>Tag (pisahkan dengan koma)<input id="m-tags"></label>
+              <div class="actions left">
+                <button class="btn small" id="m-save" type="button">💾 Simpan judul &amp; deskripsi</button>
+                <button class="btn small" id="m-remeta" type="button" title="Isi ulang dari format di pengaturan">↺ Isi dari format</button>
+                <button class="btn small" id="m-copy" type="button" title="Salin judul + deskripsi + tag">📋 Salin</button>
+              </div>
+              <div id="yt-result" class="notice ok" hidden></div>
+              <div class="actions left">
+                <button class="btn primary" id="a-upload" type="button">📺 Upload ke YouTube</button>
+                <button class="btn" id="a-resume" type="button">▶ Lanjutkan</button>
+                <button class="btn" id="a-manual" type="button">✔ Sudah kuupload manual</button>
+                <button class="btn" id="a-skip" type="button">⏭ Lewati</button>
+                <button class="btn" id="a-redo" type="button">🔁 Buat ulang (peristiwa lain)</button>
+                <a class="btn" id="a-project" target="_blank">✏️ Buka proyek</a>
+              </div>
+              <p class="hint small" id="upload-hint"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <details {{ 'open' if films_done }}>
+          <summary><h2 class="inline">🧊 Pakai film 3D yang sudah jadi</h2> <span class="muted small">(upload / jadwalkan tayang)</span></summary>
+          {% if films_done %}
+          <div class="hist">
+            {% for f in films_done %}
+            <div class="film-row">
+              <span class="film-title" title="{{ f.judul }}">{{ f.judul }}</span>
+              <span class="muted small">{{ f.bentuk }}</span>
+              {% if f.url %}<a class="small" href="{{ f.url }}" target="_blank" rel="noopener">{{ '⏰ terjadwal' if f.terjadwal else '✓ sudah di YouTube' }}</a>{% else %}<span></span>{% endif %}
+              <a class="btn small" href="{{ url_for('film3d_film', fid=f.id) }}#yt-panel">📺 Upload / jadwalkan</a>
+            </div>
+            {% endfor %}
+          </div>
+          <p class="hint small">Tombolnya membuka film itu tepat di bagian <b>Upload ke YouTube</b>: judul, deskripsi, dan tag
+            sudah terisi; isi <b>Jadwal tayang</b> kalau videonya mau tayang pada jam tertentu.</p>
+          {% else %}
+          <p class="hint">Belum ada film 3D yang selesai. Buat dulu di menu 🧊 Film 3D.</p>
+          {% endif %}
+        </details>
+      </section>
+
+      <section class="panel">
+        <details id="cand-box">
+          <summary><h2 class="inline">🗂️ Pilih peristiwa sendiri</h2> <span class="muted small">(daftar Wikipedia untuk tanggal terpilih)</span></summary>
+          <div id="cand-list" class="cands"><p class="hint">Memuat…</p></div>
+        </details>
+      </section>
+
+      <section class="panel">
+        <h2>Riwayat</h2>
+        <div id="hist" class="hist"><p class="hint">Belum ada.</p></div>
+        <details class="log"><summary>Log proses terjadwal</summary><pre id="ch-log"></pre></details>
+      </section>
+    </div>
+
+    <aside class="side">
+      <section class="panel">
+        <details open>
+          <summary><h2 class="inline">⚙️ Pengaturan channel</h2></summary>
+          <form id="ch-form" class="grid one ch-form">
+            <h3>Jadwal &amp; mode</h3>
+            <div class="row2">
+              <label>Jam proses (video dibuat)<input name="run_time" type="time" value="{{ ch.run_time }}"></label>
+              <label>Jam tayang di YouTube<input name="publish_time" type="time" value="{{ ch.publish_time }}"></label>
+            </div>
+            <label>Mode
+              <select name="mode">{% for k, v in modes.items() %}<option value="{{ k }}" {{ 'selected' if ch.mode == k }}>{{ v }}</option>{% endfor %}</select>
+            </label>
+            <p class="hint small">Video yang diupload sebelum jam tayang dijadwalkan tayang tepat di jam itu (komputer boleh mati).
+              Lewat dari jam tayang, video langsung tayang.</p>
+
+            <h3>Format YouTube</h3>
+            <label>Format judul (maks. 100 karakter)<input name="title_template" value="{{ ch.title_template }}"></label>
+            <label>Format deskripsi<textarea name="description_template" rows="8">{{ ch.description_template }}</textarea></label>
+            <label>Tag (pisahkan dengan koma)<input name="tags" value="{{ ch.tags }}"></label>
+            <details class="ph-help"><summary class="small">📖 Kode yang bisa dipakai di format</summary>
+              <ul class="ph-list">{% for k, v in placeholders.items() %}<li><code>{{ '{' ~ k ~ '}' }}</code> {{ v }}</li>{% endfor %}</ul>
+            </details>
+            <div class="row2">
+              <label>Kategori
+                <select name="category_id">{% for k, v in yt_categories.items() %}<option value="{{ k }}" {{ 'selected' if ch.category_id == k }}>{{ v }}</option>{% endfor %}</select>
+              </label>
+              <label>Privasi
+                <select name="privacy">{% for k, v in yt_privacy.items() %}<option value="{{ k }}" {{ 'selected' if ch.privacy == k }}>{{ v }}</option>{% endfor %}</select>
+              </label>
+            </div>
+            <label>ID playlist (opsional)<input name="playlist_id" value="{{ ch.playlist_id }}" placeholder="mis. PLxxxxxxxxxxxx"></label>
+            <label class="radio"><input type="checkbox" name="synthetic" {{ 'checked' if ch.synthetic }}> Tandai berisi konten AI/sintetis (disarankan)</label>
+            <label class="radio"><input type="checkbox" name="made_for_kids" {{ 'checked' if ch.made_for_kids }}> Video untuk anak-anak</label>
+            <label class="radio"><input type="checkbox" name="notify" {{ 'checked' if ch.notify }}> Kirim notifikasi ke subscriber</label>
+
+            <h3>Pemilihan peristiwa &amp; naskah</h3>
+            <label class="radio"><input type="checkbox" name="avoid_tragedy" {{ 'checked' if ch.avoid_tragedy }}> Hindari peristiwa tragis (bencana, pembantaian, terorisme)</label>
+            <label>Arahan memilih peristiwa (opsional)
+              <input name="pick_notes" value="{{ ch.pick_notes }}" placeholder="mis. utamakan sains, penemuan, olahraga, dan yang berhubungan dengan Asia"></label>
+            <label>Arahan naskah<textarea name="script_notes" rows="3">{{ ch.script_notes }}</textarea></label>
+
+            <h3>Video &amp; suara</h3>
+            <label>Jenis video
+              <select name="engine">{% for k, v in engines.items() %}<option value="{{ k }}" {{ 'selected' if (ch.video.engine or 'film3d') == k }}>{{ v }}</option>{% endfor %}</select>
+            </label>
+            {# Isian animasi 3D: label dan urutannya SAMA dengan formulir halaman Film 3D (templates/film3d.html).
+               Isian yang hanya dipakai salah satu jenis video disembunyikan oleh applyEngine() di static/channel.js. #}
+            <label>Gaya gambar
+              <select name="film_gaya">{% for k, v in (film_styles or {}).items() %}<option value="{{ k }}" {{ 'selected' if (ch.video.film_gaya or '') == k }}>{{ v }}</option>{% endfor %}</select>
+              <span class="hint small">Contoh tiap gaya: buka 🖼 di bawah formulir.</span>
+            </label>
+            <label>Teks di layar
+              <span class="radio"><input type="checkbox" name="film_teks_layar" value="1" {{ 'checked' if ch.video.film_teks_layar }}>
+                Balon kata, label, dan kartu angka di atas gambar</span>
+            </label>
+            <label>Bentuk video
+              <select name="film_format">{% for k, v in film_formats.items() %}<option value="{{ k }}" {{ 'selected' if (ch.video.film_format or 'tegak') == k }}>{{ v }}</option>{% endfor %}</select>
+            </label>
+            <label>Durasi target
+              <select name="film_detik">{% for d, label in film_seconds %}<option value="{{ d }}" {{ 'selected' if (ch.video.film_detik or 60)|int == d }}>{{ label }}{{ ' (video panjang)' if d >= 120 }}</option>{% endfor %}</select>
+            </label>
+            <label>Jumlah latar minimal
+              <input type="number" name="film_latar_min" min="2" max="{{ sets_max }}" step="1" placeholder="otomatis" value="{{ ch.video.film_latar_min or '' }}">
+              <span class="hint small">Paling sedikit berapa tempat berbeda yang tampil di video. Kosongkan kalau terserah Claude.</span>
+            </label>
+            <label>Kualitas render
+              <select name="film_kualitas">{% for k, v in film_qualities.items() %}<option value="{{ k }}" {{ 'selected' if (ch.video.film_kualitas or 'standar') == k }}>{{ v }}</option>{% endfor %}</select>
+            </label>
+            {{ settings_fields(ch.video, bgms, show_brief=True, show_content=False) }}
+            <p class="hint small" id="ch-hint-3d">Isian <b>animasi 3D</b> di atas sama dengan formulir di halaman 🧊 Film 3D.
+              Film 3D selalu memakai suara ElevenLabs dan belum memakai musik latar, jadi sumber suara lain, kecepatan
+              bicara, dan musik hanya muncul kalau jenis videonya 2D. <b>Nama akun / brand</b> pada film 3D hanya mengisi
+              kode <code>{brand}</code> di format judul dan deskripsi. Animasi 3D satu menit dibuat ±1 jam, jadi atur jam
+              proses cukup jauh sebelum jam tayang. Filmnya juga muncul di menu 🧊 Film 3D: pada mode
+              <i>tunggu persetujuan</i> kamu bisa menatanya ulang dulu sebelum klik Upload.</p>
+            <details class="contoh-gaya" id="ch-contoh-gaya"><summary>🖼 Lihat contoh tiap gaya gambar</summary>
+              <img src="{{ url_for('static', filename='gaya_contoh.jpg', v=app_version) }}" loading="lazy"
+                   alt="Adegan yang sama digambar dengan tiap gaya: realistis, flat, clay, sinematik, anime, cat air, isometrik, komik, kertas potong">
+            </details>
+            <button class="btn primary">💾 Simpan pengaturan</button>
+            <span id="ch-saved" class="hint small"></span>
+          </form>
+        </details>
+      </section>
+
+      <section class="panel">
+        <details>
+          <summary><h2 class="inline">🔑 Cara menghubungkan YouTube</h2></summary>
+          <ol class="steps">
+            <li>Buka <b>console.cloud.google.com</b>, lalu buat proyek baru (mis. "Studio Video AI").</li>
+            <li><b>APIs &amp; Services → Library</b>, cari <b>YouTube Data API v3</b>, lalu klik <b>Enable</b>.</li>
+            <li><b>Google Auth Platform / OAuth consent screen</b>: pilih tipe <b>External</b> dan isi nama aplikasi serta email.
+              Setelah itu klik <b>Publish app</b> (status <i>In production</i>) supaya login tidak kedaluwarsa tiap 7 hari.</li>
+            <li><b>Clients → Create client</b>, pilih tipe <b>Desktop app</b>, lalu salin <b>Client ID</b> dan <b>Client secret</b>.</li>
+            <li>Ketik <b>Client ID</b> dan <b>Client secret</b>-nya di kartu YouTube (🔑), lalu klik
+              <b>Simpan &amp; hubungkan</b>: refresh token diambil dan disimpan aplikasi sendiri.</li>
+            <li>Cara lama (masih bisa): isi di file <code>.env</code>: <code>YOUTUBE_CLIENT_ID=...</code> dan <code>YOUTUBE_CLIENT_SECRET=...</code>,
+              lalu jalankan ulang <code>start.bat</code>.</li>
+            <li>Atau, tanpa mengedit <code>.env</code>: unggah berkas JSON client secret-nya lewat
+              <b>📂 Sudah punya client secret / token?</b> di kartu YouTube. Kalau kamu sudah punya <b>berkas token</b>
+              (daftar channel + refresh token dari alat lain), unggah berkas itu, pilih channel-nya, lalu klik
+              <b>Pakai channel ini</b>: tidak perlu login lagi.</li>
+            <li>Klik <b>Hubungkan YouTube</b> dan login dengan akun pemilik channel. Kalau muncul "Google hasn't verified this app",
+              klik <b>Advanced → Go to … (unsafe)</b>, lalu <b>Allow</b>. Peringatan ini normal untuk aplikasi pribadi.</li>
+            <li>Supaya video bisa langsung <b>publik</b>, ajukan audit lewat formulir
+              <a href="https://support.google.com/youtube/contact/yt_api_form" target="_blank" rel="noopener">YouTube API Services</a>.
+              Sebelum lolos audit, video yang diupload lewat API dikunci privat oleh YouTube. Selama itu pakai mode
+              <b>"Hanya siapkan"</b> dan upload sendiri lewat YouTube Studio.</li>
+          </ol>
+        </details>
+      </section>
+    </aside>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='channel.js', v=app_version) }}"></script>{% endblock %}

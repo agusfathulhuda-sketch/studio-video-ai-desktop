@@ -1,0 +1,35 @@
+{
+  "id": "mandor",
+  "nama": "Mandor Pekerja",
+  "deskripsi": "Mandor pribumi berbaju batik dan berpeci yang memimpin para pekerja membangun jalur rel.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1,
+  "kulit": "#8a5a38",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#151010"
+  },
+  "penutup_kepala": {
+    "model": "peci",
+    "warna": "#1a1a1a"
+  },
+  "baju": {
+    "warna": "#6b3f1f",
+    "lengan": "panjang",
+    "motif": "batik",
+    "kancing": true
+  },
+  "aksesori": [],
+  "bawahan": {
+    "model": "sarung",
+    "warna": "#3c4a3a"
+  },
+  "sepatu": "#3a2a20",
+  "wajah": {
+    "kumis": true,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

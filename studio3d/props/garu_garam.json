@@ -1,0 +1,459 @@
+{
+ "id": "garu_garam",
+ "nama": "Garuk Garam Kayu",
+ "deskripsi": "Garuk garam dari kayu ringan dengan gagang lurus 1,6 m dan bilah papan datar selebar 0,5 m yang dipaku tegak lurus pada ujung gagang, diperkuat dua penyangga miring dan berkerak garam putih.",
+ "alas": false,
+ "bagian": [
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    0.74
+   ],
+   "ukuran": [
+    0.036,
+    0.036,
+    1.6
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c9a77a",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "bola",
+   "pos": [
+    0.0,
+    0.0,
+    -0.06
+   ],
+   "ukuran": [
+    0.04,
+    0.04,
+    0.03
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#a8865c",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    0.05
+   ],
+   "ukuran": [
+    0.039,
+    0.039,
+    0.2
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#9c7a52",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.0,
+    -0.025,
+    1.6
+   ],
+   "ukuran": [
+    0.5,
+    0.022,
+    0.14
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#cfb48a",
+   "bahan": "papan",
+   "sendi": ""
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.0,
+    0.004,
+    1.555
+   ],
+   "ukuran": [
+    0.08,
+    0.04,
+    0.11
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b8956a",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.0,
+    -0.004,
+    1.63
+   ],
+   "ukuran": [
+    0.44,
+    0.022,
+    0.03
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b39064",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.085,
+    -0.002,
+    1.49
+   ],
+   "ukuran": [
+    0.022,
+    0.018,
+    0.28
+   ],
+   "rotasi": [
+    0.0,
+    37.7,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#bf9d70",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    -0.085,
+    -0.002,
+    1.49
+   ],
+   "ukuran": [
+    0.022,
+    0.018,
+    0.28
+   ],
+   "rotasi": [
+    0.0,
+    -37.7,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#bf9d70",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    1.49
+   ],
+   "ukuran": [
+    0.044,
+    0.044,
+    0.03
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#6e6a64",
+   "bahan": "besi",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    -0.037,
+    1.56
+   ],
+   "ukuran": [
+    0.012,
+    0.012,
+    0.01
+   ],
+   "rotasi": [
+    90.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#5a5550",
+   "bahan": "besi",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.17,
+    -0.037,
+    1.585
+   ],
+   "ukuran": [
+    0.012,
+    0.012,
+    0.01
+   ],
+   "rotasi": [
+    90.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#5a5550",
+   "bahan": "besi",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.17,
+    -0.037,
+    1.585
+   ],
+   "ukuran": [
+    0.012,
+    0.012,
+    0.01
+   ],
+   "rotasi": [
+    90.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#5a5550",
+   "bahan": "besi",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.2,
+    -0.037,
+    1.63
+   ],
+   "ukuran": [
+    0.012,
+    0.012,
+    0.01
+   ],
+   "rotasi": [
+    90.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#5a5550",
+   "bahan": "besi",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.2,
+    -0.037,
+    1.63
+   ],
+   "ukuran": [
+    0.012,
+    0.012,
+    0.01
+   ],
+   "rotasi": [
+    90.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#5a5550",
+   "bahan": "besi",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.019,
+    1.38
+   ],
+   "ukuran": [
+    0.01,
+    0.01,
+    0.012
+   ],
+   "rotasi": [
+    90.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#5a5550",
+   "bahan": "besi",
+   "sendi": ""
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.0,
+    -0.025,
+    1.672
+   ],
+   "ukuran": [
+    0.48,
+    0.026,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#eeeae0",
+   "bahan": "salju",
+   "sendi": ""
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.1,
+    -0.037,
+    1.545
+   ],
+   "ukuran": [
+    0.16,
+    0.01,
+    0.03
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#e6e1d4",
+   "bahan": "salju",
+   "sendi": ""
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    -0.14,
+    -0.037,
+    1.54
+   ],
+   "ukuran": [
+    0.1,
+    0.01,
+    0.02
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#e6e1d4",
+   "bahan": "salju",
+   "sendi": ""
+  }
+ ],
+ "sendi": []
+}

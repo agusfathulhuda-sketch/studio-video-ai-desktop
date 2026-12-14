@@ -33,6 +33,17 @@ Claude melihat langsung gambar asetmu (bukan cuma nama file), jadi bisa memutusk
 | `agents/elevenlabs.py` | ElevenLabs API: TTS dengan waktu per huruf (caption pas tanpa Whisper), daftar suara |
 | `agents/timeline.py` | faster-whisper + penyelarasan kata, menyusun data untuk Remotion |
 | `agents/renderer.py` | Menjalankan Remotion dan FFmpeg |
+| `agents/history_agent.py` | Channel Harian: peristiwa pada tanggal ini dari Wikipedia, Claude memilih yang paling menarik |
+| `agents/youtube_agent.py` | YouTube Data API: login OAuth, upload (bisa dijadwalkan), playlist, label konten AI |
+| `channel.py` | Koordinator Channel Harian: alur harian, format judul/deskripsi, riwayat, jadwal Windows |
+| `daily.py` | Dijalankan Windows Task Scheduler setiap hari (log: `channel/daily.log`) |
+| `studio3d/` | Mesin 3D Blender: `build.py` (pembangun adegan), `catalog.py` (pilihan), `characters/` (tokoh), `props/` (benda), `orang.py` + `human.py` (pilihan: tokoh manusia realistis) |
+| `siapkan_manusia.py` | Hanya untuk pilihan tokoh manusia realistis: mengunduh datanya (±330 MB) ke `studio3d/manusia/` |
+| `agents/blender_agent.py` | Menjalankan Blender, merangkai MP4, Claude mendesain tokoh baru |
+| `uji3d.py` | Perintah uji coba mesin 3D |
+| `agents/director3d.py`, `film3d.py` | Sutradara 3D: cerita → naskah → storyboard → suara → render → video jadi |
+| `films.py` | Halaman **🧊 Film 3D** di aplikasi: daftar film, proses di latar belakang, tata ulang dari catatanmu, riwayat |
+| `channel/` | Pengaturan channel, riwayat, dan login YouTube (tidak di-commit) |
 | `remotion/src/` | Desain video (React): `Main.tsx` (transisi, caption, brand), `visuals/Layouts.tsx` (6 layout), `visuals/Backdrop.tsx` |
 | `projects/<id>/` | Semua hasil per proyek (`media/assets` = asetmu, `media/images` = ilustrasi AI) |
 
@@ -54,28 +65,74 @@ copy .env.example .env
 - unduh build Windows "shared" (mis. dari https://www.gyan.dev/ffmpeg/builds/) lalu ekstrak ke folder `ffmpeg/`
   sehingga ada `ffmpeg\bin\ffmpeg.exe`.
 
-File `.env` (berisi API key), folder `projects/` (hasil video & asetmu), dan `ffmpeg/` sengaja tidak di-commit
-(lihat `.gitignore`).
+File `.env` (berisi API key), folder `projects/` (hasil video & asetmu), `channel/` (login YouTube & riwayat), dan
+`ffmpeg/` sengaja tidak di-commit (lihat `.gitignore`).
 
 ## Persiapan (sekali saja)
 
-1. **Claude (naskah):** memakai langganan **Claude Max** kamu lewat Claude Code (`SCRIPT_PROVIDER=claude_max`).
-   Tidak perlu API key, cukup pastikan Claude Code di VS Code sudah login dengan akun Max.
+Semua kunci diisi di halaman **⚙️ Pengaturan API** (lihat bagian di bawah). Kunci yang sudah ada di `.env` disalin
+ke sana satu kali saat halaman itu pertama dipakai; setelah itu `.env` tidak dibaca lagi untuk kunci.
+
+1. **Claude (naskah):** memakai langganan **Claude Max** kamu lewat Claude Code.
+   Tidak perlu API key, cukup pastikan Claude Code sudah login dengan akun Max.
    Badge di pojok kanan atas UI menunjukkan statusnya ("Claude Max ✓").
-2. **ElevenLabs (suara):** isi `ELEVENLABS_API_KEY=` di **`.env`** (dari https://elevenlabs.io/app/settings/api-keys).
-   Setelah server dijalankan ulang, daftar suaramu muncul di *Pengaturan → Suara ElevenLabs* (suara bahasa Indonesia 🇮🇩 di atas).
+2. **ElevenLabs (suara):** tambahkan API key-nya di ⚙️ Pengaturan API (dari https://elevenlabs.io/app/settings/api-keys).
+   Daftar suaramu muncul di *Pengaturan → Suara ElevenLabs* (suara bahasa Indonesia 🇮🇩 di atas).
    Paket gratis hanya bisa memakai suara bertanda **gratis** (bawaan atau buatan *Voice Design*). Suara Indonesia gratis bisa
    dibuat lewat elevenlabs.io → *Voices → Create a voice → Voice Design*. Suara dari *Voice Library* butuh paket berbayar (error 402).
    **Paket gratis**: 10.000 kredit/bulan (±10 video 60 detik dengan Eleven v4, ±20 dengan Flash), **tidak boleh untuk komersial**
    dan wajib atribusi. Untuk video jualan/promosi pakai paket **Starter** ($6/bulan, 30.000 kredit, lisensi komersial).
-3. **OpenAI (ilustrasi):** isi `OPENAI_API_KEY=` di **`.env`** (dari https://platform.openai.com/api-keys).
+3. **OpenAI (ilustrasi):** tambahkan API key-nya di ⚙️ Pengaturan API (dari https://platform.openai.com/api-keys).
    Model gambar OpenAI mewajibkan organisasi terverifikasi. Kalau muncul error soal verifikasi, buka
    platform.openai.com → Settings → Organization → General → *Verify Organization*.
 4. Dobel-klik **`start.bat`**. Browser akan terbuka ke http://127.0.0.1:5000
    (Kalau `.env` atau kode diubah saat server sedang jalan, tutup jendela server lama lalu buka `start.bat` lagi.
    Cukup jalankan satu server.)
 
-Mau pindah ke Claude API? Ubah `SCRIPT_PROVIDER=api` lalu isi `ANTHROPIC_API_KEY`.
+Mau memakai Claude API? Tambahkan API key Anthropic di ⚙️ Pengaturan API dan geser ke urutan paling atas.
+
+## ⚙️ Pengaturan API (banyak kunci per layanan)
+
+Satu halaman untuk semua kunci: Claude, ElevenLabs, OpenAI, plus status YouTube dan komponen (Blender, FFmpeg, Node).
+
+- **Lebih dari satu kunci per layanan.** Urutan diatur dengan ▲▼. Kunci paling atas dipakai dulu; kalau kuotanya
+  habis atau kuncinya ditolak, pekerjaan otomatis diulang dengan kunci berikutnya. Kunci yang gagal diistirahatkan
+  (1 jam untuk kuota, 6 jam untuk kunci ditolak) lalu dicoba lagi. Riwayatnya ada di *Perpindahan kunci terakhir*.
+- **Claude** punya dua jenis akun: *login* (Claude Code yang login dengan langganan di PC itu) dan *API key*
+  (bayar per pemakaian). Keduanya bisa dicampur dalam satu urutan, misalnya login dulu lalu API key sebagai cadangan.
+  Model dan ketelitian Claude juga dipilih di sini.
+- **Tes** memeriksa satu kunci tanpa memakai kredit.
+- **Ekspor / Impor** memindahkan semua API key ke PC lain lewat satu berkas (`kunci_impor.json`). Berkas itu berisi
+  kunci asli: kirim lewat jalur tertutup dan hapus setelah dipakai. Login Claude dan login YouTube tidak ikut.
+- Penyimpanan: `pengaturan/kunci.json` (tidak di-commit). Kunci tidak pernah ditampilkan utuh lagi di layar.
+
+**Langganan Claude untuk tim.** Ketentuan Anthropic: satu langganan Pro/Max untuk pemakaian satu orang, dan
+kredensial langganan tidak boleh dibagikan atau diteruskan lewat aplikasi lain. Karena itu aplikasi ini tidak
+menyimpan, mengekspor, atau meneruskan login Claude; token langganan (`sk-ant-oat…`) ditolak. Untuk tim: tiap orang
+login dengan akun Claude-nya sendiri di PC masing-masing (paket Team memberi kursi per orang dengan tagihan
+terpusat), atau pakai API key dari platform.claude.com.
+
+## 🖥️ Aplikasi desktop dan paket untuk tim
+
+- **Di PC ini:** klik dua kali `Studio Video AI.exe` (dibuat oleh `buat_paket.py`) atau jalankan
+  `.venv\Scripts\pythonw desktop.py`. Aplikasi tampil di jendelanya sendiri (Microsoft Edge mode aplikasi) dengan
+  server tersembunyi di port 5610 ke atas. Menutup jendela menghentikan aplikasi; kalau masih ada yang diproses,
+  muncul pilihan untuk menyelesaikannya di latar belakang. `start.bat` (mode pengembangan, port 5000) tetap ada.
+- **Membuat paket untuk tim:**
+
+  ```bat
+  .venv\Scripts\python buat_paket.py --zip
+  ```
+
+  Hasilnya `dist\Studio Video AI\` dan `dist\Studio-Video-AI-<versi>.zip` (±3 GB): kode, Python dan semua
+  pustakanya, Blender, FFmpeg, Node, Remotion. PC tim tidak perlu memasang apa pun selain Claude Code (ada tombolnya
+  di ⚙️ Pengaturan API). `.env`, `pengaturan/`, `channel/`, `projects/`, dan hasil film **tidak ikut**; sebelum
+  selesai, paket diperiksa dan dibatalkan kalau ada kunci atau token PC ini yang terbawa.
+- **Menyerahkan ke tim:** kirim zip-nya, lalu kirim berkas hasil **Ekspor API key** secara terpisah. Petunjuk untuk
+  anggota tim ada di `PANDUAN_TIM.md` (ikut di dalam paket).
+- **Memperbarui paket tim:** `.venv\Scripts\python buat_paket.py --kode` membuat `dist\Pembaruan-<versi>.zip`
+  (kecil, hanya kode). Tim mengekstraknya ke atas folder aplikasi mereka.
+- Catatan proses aplikasi desktop: `pengaturan\desktop.log`.
 
 ## Alur pemakaian
 
@@ -108,6 +165,247 @@ Gerakannya sebatas seluruh badan (tangan dan mulut tidak bergerak terpisah). **P
 dicerminkan, diputar, atau diubah**. Produk hanya digeser (muncul, jatuh memantul, melompat, melayang, naik). Pemeran yang sama dipakai ulang di banyak scene,
 jadi tampilannya konsisten dan hemat biaya. Foto produkmu (PNG transparan) juga bisa ikut jadi "aktor". Di editor kamu bisa
 mengubah deskripsi pemeran, klik 🎨 untuk menggambar ulang, dan mengatur aktor per scene.
+
+## 🧊 Film 3D (Blender)
+
+Tokoh kartun 3D dan dunianya dibangun **dengan kode di Blender**, tanpa gambar AI (biaya visual Rp0).
+**Tokoh** bergaya kartun (warna rata bergaris tepi), sedangkan **benda dan latar realistis**: bahan kayu, logam,
+batu, kain, kaca, dan air, tepi benda yang tumpul, cahaya matahari dengan bayangan lembut, langit berawan.
+Claude cukup jadi "sutradara": menulis data adegan, Blender yang membangun, menggerakkan, dan merekam.
+
+### Lewat aplikasi: menu 🧊 Film 3D
+
+1. Buka menu **🧊 Film 3D**, tempel cerita atau bahannya, pilih durasi, kualitas render, dan suara, lalu klik
+   **🎬 Buat film 3D**. Prosesnya berjalan di latar belakang (film 40 detik ±45–70 menit); progres dan log tampil di
+   halaman filmnya. Halaman boleh ditutup, tetapi jendela `start.bat` jangan. Kalau terhenti, klik **▶ Lanjutkan**:
+   naskah, suara, dan adegan yang sudah jadi tidak dibuat ulang.
+2. Setelah selesai, videonya tampil di panel **Hasil**. Klik gambar kecil sebuah adegan untuk memutar adegan itu saja.
+3. **🔁 Tata ulang**: tulis yang perlu dibenahi di kotak adegannya (atau di *Catatan umum*), lalu klik **Tata ulang**.
+   Claude membaca catatanmu dan mengubah hanya yang kamu minta: posisi, gerakan, jumlah orang, kamera, tampilan
+   tokoh, lokasi, juga bentuk benda (benda itu dirancang ulang). Mesin memeriksa hasilnya, lalu **hanya adegan yang
+   berubah** yang dirender ulang. Narasi dan suara tetap, jadi tidak ada biaya ElevenLabs. Kalau kamu memang ingin
+   narasinya diganti, centang *Izinkan narasi diubah* (suara adegan itu dibuat ulang dan memakai kredit).
+4. Panel **Riwayat tata ulang** menyimpan catatanmu, ringkasan perubahan dari Claude, dan video sebelum tiap tata
+   ulang (`versi_01.mp4`, ...) supaya bisa dibandingkan lewat pilihan *Versi yang ditonton*.
+5. **Render ulang semua adegan** (di *Info & render ulang*) memakai naskah dan suara yang sama, misalnya untuk
+   menaikkan kualitas dari *cepat* ke *tinggi*.
+
+Hanya satu film yang diproses dalam satu waktu. Film yang dibuat lewat terminal (`film3d.py`) ikut tampil di halaman
+ini karena foldernya sama: `studio3d/out/film_NAMA/`.
+
+### Bentuk layar dan video panjang (YouTube)
+
+- **Bentuk video**: *Tegak 9:16* (Shorts/Reels/TikTok) atau *Mendatar 16:9* (video YouTube biasa). Pada layar
+  mendatar Claude menata tokoh berdampingan dan mengisi latar selebar layar, teksnya lebih kecil di tepi bawah.
+- **Durasi target** 20 detik sampai 10 menit. Mulai **2 menit** film dianggap *video panjang* dan naskahnya dikerjakan
+  per bab: (1) Claude menulis kerangka (semua tokoh, benda, lokasi, dan narasi seluruh adegan), (2) tiap bab ditata
+  sendiri, beberapa bab sekaligus, (3) tiap bab dirender cuplikannya lalu dikoreksi, (4) mesin memeriksa semua adegan.
+  Kalau terhenti di tengah (kuota Claude habis, listrik mati), **▶ Lanjutkan** meneruskan dari bab terakhir.
+- **Bahan cerita** untuk video panjang perlu lebih lengkap (±1 halaman untuk 5 menit): Claude hanya memakai fakta
+  yang kamu tulis, jadi bahan yang tipis menghasilkan video yang lebih pendek daripada targetnya.
+- **Perkiraan** dengan kualitas standar di komputer tanpa kartu grafis terpisah: 3 menit ±3 jam, 5 menit ±4,5 jam,
+  10 menit ±8 jam (hampir semuanya waktu render). Suara ElevenLabs ±700 karakter per menit video.
+- **Tata ulang video panjang**: Claude memilah catatanmu dulu (perubahan tampilan tokoh, benda, dan lokasi dikerjakan
+  di langkah ini), lalu hanya bab yang adegannya kamu sebut yang ditata ulang dan dirender ulang. Sebutkan nomor
+  adegan atau menitnya supaya tepat sasaran.
+- Terminal: `film3d.py NAMA "bahan" --detik 300 --mendatar`.
+
+### Mesin dan perintah terminal
+
+- **Pasang Blender** (sekali): unduh *Blender 4.5 LTS* versi **zip portable** dari blender.org, ekstrak, lalu ganti nama
+  foldernya menjadi `blender` di folder proyek (harus ada `blender\blender.exe`). Tidak perlu diinstal ke Windows.
+- **Tokoh** = file JSON di `studio3d/characters/` (bentuk & warna: usia, badan, kulit, rambut, penutup kepala, baju,
+  bawahan, sepatu, kumis/kacamata). Tambah tokoh dengan menyalin file yang ada, atau minta Claude:
+  `.venv\Scripts\python uji3d.py --karakter "nenek penjual jamu berkebaya ungu"`.
+- **Benda tanpa batas**: benda bawaan ada di `studio3d/catalog.py`. Benda lain yang disebut adegan (mis. `"jenis": "sumur_batu"`)
+  otomatis **dirancang Claude dari bentuk dasar** (14–90 bagian, tiap bagian punya `bahan`: kayu, papan, logam, besi,
+  batu, bata, tembok, genteng, kain, kaca, air, ...) saat render, diperiksa dari hasil rendernya, lalu disimpan di
+  `studio3d/props/` untuk dipakai ulang. Manual: `.venv\Scripts\python uji3d.py --benda "kapal layar kayu"`.
+  Hasil yang kurang bagus bisa dihapus filenya lalu dirancang ulang.
+- **Adegan** = naskah sutradara JSON di `studio3d/scenes/` (lokasi & waktu, benda, tokoh + aksinya, shot kamera).
+  Pilihan yang tersedia ada di `studio3d/catalog.py`.
+- **Uji coba**: `.venv\Scripts\python uji3d.py` (atau `--preview` untuk versi cepat). Hasil: `studio3d/out/`.
+
+- **Film lengkap dari satu cerita** (naskah + suara ElevenLabs + render + teks):
+  `.venv\Scripts\python film3d.py NAMA "bahan cerita" --detik 40`. Hasil di `studio3d/out/film_NAMA/`.
+  Menjalankan ulang perintah yang sama melanjutkan dari tahap terakhir (suara tidak dibuat ulang).
+  - `film3d.py NAMA --render-ulang`: render ulang semua adegan (naskah dan suara tetap).
+  - `film3d.py NAMA --tata-ulang`: Claude memeriksa dan menata ulang adegan film yang sudah ada dengan mesin terbaru
+    (posisi, figuran, kamera). Narasi dan suara tidak berubah, jadi tidak ada biaya suara baru.
+
+Cara sutradara (`agents/director3d.py`) menjaga kualitas untuk naskah apa pun:
+1. **Lima aturan** untuk Claude: tampilkan apa yang diucapkan (termasuk jumlah orang → kerumunan/figuran),
+   bingkai yang pas (tidak terlalu jauh, tidak terlalu dekat, tokoh berdiri rapat), terus bergerak, jelas
+   (tidak ada yang bertumpuk, wajah tidak tertutup, benda bergerak tidak menabrak orang), dan **gambar terus berubah**:
+   lokasi berganti-ganti (paling banyak 2 adegan berturut-turut di tempat, waktu, dan cuaca yang sama), selalu ada
+   yang bergerak di latar, dan jenis bidikan kamera bervariasi. Mesin ikut menghitungnya ("pemeriksaan variasi":
+   deretan adegan berlatar sama, kamera yang itu-itu saja, adegan tanpa kehidupan) dan mengirim temuannya ke Claude.
+2. **Pemeriksaan storyboard**: tiap adegan dirender 2 gambar cepat, lalu Claude melihatnya dan mengoreksi arahannya sendiri.
+3. **Pemeriksaan otomatis oleh mesin** (bukan oleh Claude, jadi tidak bisa "lupa"): setiap adegan disusun lalu diukur.
+   Apakah semua figuran yang diminta naskah benar-benar ditempatkan? Apakah tiap tokoh dan kerumunan terlihat di layar?
+   Apakah wajahnya terlihat? Seberapa besar tokoh di layar? Apakah benda bergerak menabrak orang? Hasilnya ada di
+   `laporan.json` tiap adegan dan `pemeriksaan.json` film. Masalah serius diperbaiki otomatis atau dikirim balik ke Claude,
+   dan yang tersisa ditulis di log.
+4. Mesin mengurus sisanya secara otomatis: jarak kamera dari jenis bidikan (closeup/medium/full/lebar), pindah sudut
+   kalau pandangan terhalang, benda tidak saling menimpa, rumput/bunga/kerikil/awan pengisi latar, kecepatan jalan minimum.
+   - **Figuran tidak pernah hilang**: kalau areanya penuh atau tertutup benda, area diperluas sampai semua orang muat.
+   - **Benda panjang** (rel, kereta, pagar) dihitung sesuai bentuknya, sehingga orang bisa berdiri tepat di sampingnya.
+     Alas datar (rel, jalan, lantai; tanda `"alas": true` di file bendanya) boleh diinjak dan ditumpangi benda lain.
+   - Kalau naskah punya kerumunan tetapi tidak ada shot yang membidiknya, mesin menjadikan satu shot sebagai shot lebar.
+   - **Shot kerumunan** diambil dari atas dan kamera memilih sudut yang memandang sepanjang kerumunan, sehingga orang
+     mengisi layar tegak dari bawah ke atas (bukan barisan kecil di tengah tanah kosong).
+   - **Wajah tetap terlihat**: benda genggam yang lebar (peta, buku besar, papan) dipegang setinggi perut dan dimiringkan;
+     tokoh bercaping tidak direkam dari atas pada bidikan dekat.
+
+**Dunia yang hidup** (semuanya dibuat mesin, tanpa biaya tambahan):
+- **Cuaca per adegan**: cerah, berangin (daun/debu beterbangan), hujan, badai (hujan deras + kilat), salju. Langit dan
+  cahaya ikut berubah; awan selalu berarak dan pepohonan bergoyang.
+- **Waktu per adegan**: lokasi yang sama bisa tampil pagi, siang, senja, malam, atau mendung.
+- **Efek bergerak**: asap, uap, api (dengan cahaya berkedip), ledakan (kilat, bola api, serpihan, asap hitam, kamera
+  terguncang), debu, cipratan air, kawanan burung. Efek bisa menempel pada benda bergerak (asap cerobong kereta).
+- **Latar bawaan**: gunung, bukit, pinus, kelapa, ilalang, gedung kota (jendelanya menyala saat malam), sungai,
+  jalan tanah, jalan aspal, selain pohon, semak, rumah, pagar, batu, dan tiang.
+- **Gerak kamera**: ikuti, dorong, putar, naik (derek), turun, genggam (kamera dipanggul yang bergoyang).
+- **Jumlah latar minimal**: isi di formulir film baru (atau di pengaturan Channel Harian, atau `--latar 6` di
+  terminal) kalau kamu ingin sedikitnya sekian tempat berbeda. Claude wajib memenuhinya, mesin menghitungnya lagi, dan
+  kalau masih kurang Claude diminta menambah. Kosong = Claude yang menentukan (3–5 latar untuk video pendek, ±1 latar
+  tiap 3–4 adegan untuk video panjang). Untuk film yang sudah jadi, tulis di catatan **Tata ulang**, misalnya
+  "pakai minimal 6 latar yang berbeda".
+- **Adegan tidak wajib berisi orang**: sutradara memutuskan dulu narasi adegan itu tentang apa. Tentang orang
+  (siapa menemukan, mengumumkan, bersorak) -> tokoh memerankannya. Tentang benda, tempat atau peristiwa alam
+  (planet, gunung api, mesin, hewan) -> bendanya sendiri yang ditampilkan, besar dan bergerak, tanpa orang.
+- **Latar luar angkasa** (`tanah: "angkasa"`): tanpa tanah, langit hitam berbintang, semua benda melayang.
+  Benda langit bawaan: `bintang`, `planet_gas`, `planet_cincin`, `planet_batu`, `planet_bumi` (warnanya bisa
+  diatur lewat `warna`), dan gerak `keliling` untuk mengorbit. Satelit, roket atau komet dirancang Claude seperti
+  benda lain. Contoh gambar: `studio3d/out/contoh_luar_angkasa/`.
+- Di catatan **Tata ulang** kamu bisa memintanya langsung, misalnya "adegan 4 jadikan malam hujan" atau "tambahkan
+  ledakan dan asap di bukit belakang".
+- **Gerak tokoh yang halus** (`studio3d/gerak.py`, berlaku untuk semua film yang dirender mulai versi 2.12):
+  telapak kaki yang menapak dikunci di tanah (tidak meluncur), lutut dan pinggul mengikuti pijakannya; tokoh yang
+  berbalik di tempat ikut melangkah; berdiri santai dengan berat badan di satu kaki dan lengan menggantung lemas;
+  setiap sendi badan atas mengejar sasarannya lewat peredam pegas (tidak berangkat/berhenti mendadak); bahu dan dada
+  ikut bergerak saat lengan terangkat; tangan orang yang bicara menekan pada tiap kata; pendengar menoleh ke yang
+  bicara. Geraknya dihitung 4 kali per frame. Pembanding cara lama: tambahkan `"gerak": "lama"` di `scene.json`.
+  Contoh 5 detik (kiri cara lama, kanan cara baru): `studio3d/out/contoh_gerak_halus/`.
+- **Benda rinci (generasi 2, versi 2.13)**: benda yang disebut narasi (buah mangga, kuda, kunyit, toples madu, ...)
+  tidak lagi disusun dari kotak-bola-silinder. Claude menulis **kode pemahat** pendek (`studio3d/pahat.py`): bentuk
+  organik yang halus (benda putar, tabung melengkung, daun, beberapa bentuk dilebur jadi satu badan), warna per titik
+  (gradasi matang-mentah, noda, semburat merah di satu sisi, bintik pori), bahan baru (kulit buah, bulu, cairan, kaca
+  bening, keramik, busa), dan **bagian yang hidup**: daun bergoyang (`goyang`), permukaan cairan beriak (`riak`), kaki
+  melangkah, ekor mengibas, telinga berkedut, roda berputar. Hasilnya dirender dari dekat lalu diperlihatkan ke Claude
+  dua kali untuk diperbaiki; kode yang gagal dijalankan dikembalikan bersama pesan kesalahannya. Kodenya dibatasi
+  `studio3d/kode_aman.py` (tanpa import, tanpa akses berkas/sistem, tanpa putaran tak berujung). Film BARU merancang
+  ulang benda lama yang masih generasi 1 (rancangan lama dicadangkan di `studio3d/props/lama/`); untuk film yang
+  sudah jadi, minta lewat **Tata ulang** ("rancang ulang kuda dan kunyit supaya lebih rinci").
+- **Benda yang disebut tampil besar**: tiap benda yang disebut narasi mendapat bidikan sendiri yang memenuhi layar;
+  kalau narasi menyebut beberapa benda, ditampilkan satu per satu. Benda kecil (buah, botol, bahan) dipamerkan
+  melayang dan berputar pelan, tidak lagi jadi titik kecil di tanah.
+- **Aksi tokoh yang spesifik** (tangan dihitung supaya benar-benar sampai ke sasaran): `cuci_muka`, `gosok_tangan`,
+  `minum`, `makan`, `mencium`, `mengoles`, `menuang`, `mengaduk`, `memetik`, `mengelus`. Daftar lengkap di
+  `studio3d/catalog.py` (`AKSI`).
+- **Gaya gambar** (pilihan di formulir film baru dan di Channel Harian; daftarnya sama dengan gaya ilustrasi video
+  2D): *Realistis* (bawaan), *Biar Claude yang pilih* (Claude memilih satu gaya dari isi bahannya sebelum menulis
+  naskah), *Ilustrasi flat modern* (warna rata tanpa tekstur), *3D lembut (clay)*, *Foto sinematik* (warna film,
+  latar kabur, tepi meredup), *Anime* (warna bertingkat + garis tepi), *Cat air* (lukisan di atas kertas),
+  *Isometrik* (kamera sejajar dari atas-samping: langit dan latar jauh tidak tampak), *Komik / pop art* (garis
+  tebal, bayangan titik-titik), dan *Kertas potong*. Gaya hanya mengubah cara dunia dan benda digambar: tokohnya
+  tetap kartun yang sama, foto produk tetap tampil apa adanya, dan adegan luar angkasa tetap realistis. Semuanya
+  dikerjakan mesin render sendiri (`GAYA_ATUR` di `studio3d/build.py`), tanpa gambar AI dan tanpa biaya tambahan;
+  waktu rendernya setara gaya bawaan.
+- **Teks di layar** (centang di formulir): sutradara menulis balon kata di atas kepala tokoh, label yang menunjuk
+  benda, kartu angka besar, dan pita judul/ajakan. Teks digambar FFmpeg di atas video pada ukuran akhir (tajam) dan
+  menempel pada tokoh/benda yang bergerak (`jangkar.json` tiap adegan). Mengubah teks lewat **Tata ulang** tidak
+  merender ulang adegannya, hanya menggabung ulang videonya.
+- **Video promosi + gambar produk**: pilih jenis *Promosi produk / jasa* dan unggah foto produk, logo, atau
+  tangkapan layar (paling banyak 8, beri keterangan singkat tiap gambar). Claude melihat gambarnya sebelum menulis,
+  hanya memakai nama, klaim, harga, dan ajakan yang kamu tulis, dan menampilkan gambar itu di sedikitnya separuh
+  adegan termasuk adegan penutup. **Gambarmu tampil apa adanya**: di papan yang selalu menghadap kamera, tidak
+  dicerminkan, tidak diwarnai ulang, tidak dipotong atau ditarik, dan tidak pernah dibuat ulang jadi benda 3D tiruan
+  (PNG berlatar tembus pandang tampil sebagai guntingan bendanya). Berkasnya disimpan di `aset/` folder film.
+
+**Tokoh** berbentuk orang kartun sekitar 3 kepala tingginya (±1,45 m): kepala lonjong, leher, bahu, pinggang, lengan
+dan kaki panjang dengan siku dan lutut, telapak tangan, sepatu, berwarna rata dengan garis tepi. Badan melengkung saat
+membungkuk, pinggul dan dada berputar berlawanan saat berjalan, dan telapak kaki selalu menapak tanah (jalan, jongkok,
+duduk, menggali). **Benda dan latar** di sekelilingnya realistis: tiap bagian benda punya bahan (kayu, papan, logam,
+besi, batu, bata, tembok, genteng, kain, kaca, air, ...), pohon berdaun helai demi helai, rumah berkusen dan beratap
+genteng, tanah bertekstur.
+
+*Pilihan (belum ada tombolnya di aplikasi):* tokoh **manusia realistis** dari data MakeHuman (lisensi CC0). Pasang
+datanya dengan `.venv\Scripts\python siapkan_manusia.py` (±330 MB, tanpa pengaya Blender), lalu isi
+`"gaya_tokoh": "realistis"` di file adegan (untuk `uji3d.py`) atau jalankan aplikasi dengan variabel lingkungan
+`STUDIO3D_TOKOH=realistis`. Tanpa itu semua film memakai tokoh kartun.
+Tokoh buatan sebuah film disimpan di naskah film itu; tokoh di `studio3d/characters/` tidak pernah ditimpa.
+
+Yang tersedia: 31 aksi tokoh (berlari, menebang, menggali, bersorak, kaget, ...), 7 ekspresi, benda genggam, benda
+bergerak (terbang, roboh, berputar), kerumunan sampai 40 figuran, 7 jenis tanah (termasuk `laut`). Daftarnya di
+`studio3d/catalog.py`.
+
+Film lama bisa diberi tampilan baru lewat **Render ulang semua adegan**: tokohnya tetap sama, sedangkan bahan,
+cahaya, tanah, pohon, dan rumah langsung realistis (bentuk benda rancangan lama tetap). Supaya benda lama ikut
+dirancang ulang lebih detail, pakai **Tata ulang** dan sebut bendanya di catatan (mis. "rancang ulang kapalnya
+supaya lebih detail").
+
+**Upload film ke YouTube:** di halaman film, panel **📺 Upload ke YouTube** mengisi judul, deskripsi (dari narasi), dan
+tag; isi *Jadwal tayang* kalau videonya ingin tayang pada jam tertentu (disimpan privat di YouTube lalu tayang sendiri;
+komputer boleh mati). Film mendatar atau lebih dari 3 menit diunggah sebagai video biasa, bukan Shorts.
+
+Channel Harian memakai mesin Film 3D ini sebagai bawaan (lihat di bawah).
+
+## 📅 Channel Harian (YouTube otomatis)
+
+Konsep: **"Peristiwa masa lampau yang terjadi pada tanggal ini"**. Buka menu **📅 Channel Harian** di bagian atas.
+Pembuatan video satuan tetap berjalan seperti biasa.
+
+**Jenis video** (di *Pengaturan channel → Video & suara*):
+- **🧊 Animasi 3D** (bawaan): videonya dibuat mesin Film 3D. Isiannya sama dengan formulir di halaman 🧊 Film 3D
+  (gaya gambar, teks di layar, bentuk, durasi, jumlah latar minimal, kualitas render, bahasa, suara dan model
+  ElevenLabs). Sumber suara lain, kecepatan bicara, dan musik latar hanya dipakai jenis 2D, jadi baru muncul kalau
+  jenis videonya 2D. Filmnya ikut tampil di menu 🧊 Film 3D, jadi pada mode *Tunggu persetujuan* kamu bisa menontonnya,
+  menata ulang dari catatanmu, baru klik **Upload** di halaman Channel Harian (yang diunggah selalu video terbaru).
+  Animasi 3D satu menit dibuat ±1 jam: atur *jam proses* cukup jauh sebelum *jam tayang*.
+- **🖼️ Ilustrasi / animasi 2D**: proyek video biasa (bertanda 📅 harian), perlu kunci OpenAI untuk gambarnya.
+
+```
+Jam proses (mis. 06:00, Windows Task Scheduler — aplikasi tidak perlu dibuka)
+ → daftar peristiwa tanggal ini dari Wikipedia → Claude memilih 1 yang paling menarik & belum pernah dipakai
+ → naskah dari artikel Wikipedia-nya (fakta tidak dikarang) → animasi 3D (atau ilustrasi 2D) → suara → render
+ → judul/deskripsi/tag dari formatmu → upload ke YouTube (dijadwalkan tayang di jam tayang)
+```
+
+- **Mode:** *Tunggu persetujuan* (default: video jadi, kamu cek lalu klik Upload), *Otomatis penuh*, atau
+  *Hanya siapkan* (kamu upload sendiri lewat YouTube Studio).
+- **Format judul/deskripsi/tag** memakai kode seperti `{tanggal} {bulan} {tahun}: {judul} #shorts`. Daftar lengkapnya
+  ada di halaman pengaturan channel.
+- **🗂️ Pilih peristiwa sendiri**: lihat semua kandidat tanggal itu, lalu klik *Pakai ini*.
+- Kalau proses gagal di tengah jalan (mis. kredit suara habis), klik **▶ Lanjutkan**. Proyek yang sama diteruskan, peristiwanya tidak diganti.
+- Komputer harus menyala dan kamu login di Windows pada jam proses. Kalau komputer mati saat itu, proses dijalankan begitu
+  komputer menyala (atau dibangunkan dari sleep).
+- Manual lewat terminal: `.venv\Scripts\python daily.py` (opsi `--date 2026-11-22`, `--force`). Log proses terjadwal ada di `channel/daily.log`.
+
+**Menghubungkan YouTube (sekali saja):**
+1. Di https://console.cloud.google.com buat proyek, lalu aktifkan **YouTube Data API v3** (APIs & Services → Library).
+2. **OAuth consent screen / Google Auth Platform**: tipe *External*, lalu klik **Publish app** (*In production*). Tanpa ini
+   login kedaluwarsa setiap 7 hari.
+3. **Clients → Create client → Desktop app**. Di halaman Channel Harian, kartu YouTube → **🔑 Client ID & Client
+   secret**: ketik keduanya lalu klik **Simpan & hubungkan**. Halaman login Google terbuka; setelah kamu klik Izinkan,
+   aplikasi mengambil dan menyimpan refresh token-nya sendiri (tidak ada yang perlu disalin). Tiap channel yang pernah
+   login tersimpan di daftar channel, jadi bisa berganti channel tanpa login ulang (**＋ Channel lain** untuk menambah).
+   Cara lama masih jalan: `YOUTUBE_CLIENT_ID` dan `YOUTUBE_CLIENT_SECRET` di `.env`.
+4. Klik **Hubungkan YouTube** dan login dengan akun channel. Peringatan "Google hasn't verified this app" normal untuk
+   aplikasi pribadi: klik *Advanced → Go to … → Allow*.
+   - **Sudah punya berkasnya?** Di kartu YouTube buka **📂 Sudah punya client secret / token?**: unggah berkas JSON
+     client secret (tanpa perlu mengedit `.env`), atau unggah **berkas token** berbentuk
+     `{client_id, client_secret, accounts: [{channel_id, channel_title, refresh_token}]}`. Berkas token boleh berisi
+     banyak channel: pilih channel-nya lalu klik **Pakai channel ini** (tanpa login ulang, dan bisa diganti kapan saja).
+     Berkas disimpan di folder `channel/` (tidak ikut di-commit) dan isinya tidak pernah ditampilkan.
+5. **Audit API:** YouTube mengunci sebagai **privat** semua video yang diupload lewat API dari proyek yang belum diaudit.
+   Ajukan audit di https://support.google.com/youtube/contact/yt_api_form. Sambil menunggu, pakai mode *Hanya siapkan*.
+6. Kuota default 10.000 unit/hari, dan 1 upload memakai 1.600 unit, jadi maksimal sekitar 6 upload per hari.
+
+**Biaya kira-kira** (30 video × 60 detik per bulan): ilustrasi mode hemat sekitar $6–10, ElevenLabs Starter $6 (paket gratis
+tidak cukup dan tidak boleh untuk channel yang dimonetisasi). Claude memakai langganan Max.
+
+Video satuan juga bisa diupload dari halaman proyeknya (panel **📺 Upload ke YouTube**).
 
 ## Layout scene
 

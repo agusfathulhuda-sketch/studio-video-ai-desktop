@@ -1,0 +1,37 @@
+{
+  "id": "van_fleet",
+  "nama": "Jenderal James Van Fleet",
+  "deskripsi": "Komandan Angkatan Darat Kedelapan AS yang berambisi melancarkan serangan dan mengajukan Operasi Showdown.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1.05,
+  "kulit": "#e6c3a0",
+  "rambut": {
+    "model": "cepak",
+    "warna": "#9a9a9a"
+  },
+  "penutup_kepala": {
+    "model": "topi",
+    "warna": "#4f5236"
+  },
+  "baju": {
+    "warna": "#6b6a45",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "epolet"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#55573a"
+  },
+  "sepatu": "#3a2a1a",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}

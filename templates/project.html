@@ -87,6 +87,29 @@
       </section>
 
       <section class="panel">
+        <details id="yt-box">
+          <summary><h2 class="inline">📺 Upload ke YouTube</h2></summary>
+          <form id="yt-form" class="grid one yt-form">
+            <label>Judul <span class="muted small" id="yt-count"></span><input name="title" maxlength="100" required></label>
+            <label>Deskripsi<textarea name="description" rows="5"></textarea></label>
+            <label>Tag (pisahkan dengan koma)<input name="tags"></label>
+            <div class="row2">
+              <label>Privasi
+                <select name="privacy">{% for k, v in yt_privacy.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+              </label>
+              <label>Kategori
+                <select name="category_id">{% for k, v in yt_categories.items() %}<option value="{{ k }}" {{ 'selected' if k == '22' }}>{{ v }}</option>{% endfor %}</select>
+              </label>
+            </div>
+            <label class="radio"><input type="checkbox" name="synthetic" checked> Tandai berisi konten AI/sintetis</label>
+            <button class="btn primary" id="yt-submit">📺 Upload</button>
+            <div id="yt-state" class="hint small"></div>
+            <p class="hint small">Akun YouTube dihubungkan sekali lewat halaman <a href="{{ url_for('channel_page') }}">📅 Channel Harian</a>.</p>
+          </form>
+        </details>
+      </section>
+
+      <section class="panel">
         <details>
           <summary><h2 class="inline">⚙️ Pengaturan &amp; materi</h2></summary>
           <form id="settings-form" class="grid one">
@@ -205,4 +228,5 @@
   </div>
 </template>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='project.js', v=app_version) }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='project.js', v=app_version) }}"></script>
+<script src="{{ url_for('static', filename='yt_upload.js', v=app_version) }}"></script>{% endblock %}

@@ -1,0 +1,39 @@
+{
+  "id": "insinyur",
+  "nama": "Insinyur NIS",
+  "deskripsi": "Insinyur muda Belanda berjas putih yang merancang jalur dan mengawasi para pekerja.",
+  "kelamin": "pria",
+  "ras": "eropa",
+  "usia": "dewasa",
+  "badan": "kurus",
+  "tinggi": 1.05,
+  "kulit": "#f5d6bb",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#6b3f1f"
+  },
+  "penutup_kepala": {
+    "model": "topi",
+    "warna": "#c9b48a"
+  },
+  "baju": {
+    "warna": "#efe8d6",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "tas"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#e3dac3"
+  },
+  "sepatu": "#5a3a22",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "id": "vokalis",
+  "nama": "Vokalis",
+  "deskripsi": "Vokalis sekaligus gitaris band yang bernyanyi di depan mikrofon.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1.05,
+  "kulit": "#e9c3a0",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#3a2a1c"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#0f0f10",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": false
+  },
+  "aksesori": [],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#1a1a1a"
+  },
+  "sepatu": "#2a1a10",
+  "wajah": {
+    "kumis": true,
+    "jenggot": true,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

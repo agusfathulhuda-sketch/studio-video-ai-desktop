@@ -1,0 +1,468 @@
+{
+ "id": "lilin",
+ "nama": "Lilin Peringatan Genggam",
+ "deskripsi": "Lilin putih yang digenggam, dengan cangkir plastik bening penahan tetesan dan nyala api jingga kecil yang hangat, untuk doa bersama mengenang para korban.",
+ "alas": false,
+ "bagian": [
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    0.07
+   ],
+   "ukuran": [
+    0.04,
+    0.04,
+    0.2
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#f4f0e6",
+   "bahan": "cat",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    -0.031
+   ],
+   "ukuran": [
+    0.038,
+    0.038,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#ece6d8",
+   "bahan": "cat",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    0.169
+   ],
+   "ukuran": [
+    0.034,
+    0.034,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#f3e2b0",
+   "bahan": "cat",
+   "sendi": ""
+  },
+  {
+   "bentuk": "cincin",
+   "pos": [
+    0.0,
+    0.0,
+    0.17
+   ],
+   "ukuran": [
+    0.042,
+    0.042,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#f6f1e4",
+   "bahan": "cat",
+   "sendi": ""
+  },
+  {
+   "bentuk": "bola",
+   "pos": [
+    0.02,
+    -0.004,
+    0.158
+   ],
+   "ukuran": [
+    0.01,
+    0.01,
+    0.022
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#f6f1e4",
+   "bahan": "cat",
+   "sendi": ""
+  },
+  {
+   "bentuk": "bola",
+   "pos": [
+    -0.012,
+    -0.016,
+    0.161
+   ],
+   "ukuran": [
+    0.01,
+    0.01,
+    0.016
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#f6f1e4",
+   "bahan": "cat",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    0.177
+   ],
+   "ukuran": [
+    0.01,
+    0.01,
+    0.014
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#1e1a16",
+   "bahan": "tali",
+   "sendi": ""
+  },
+  {
+   "bentuk": "bola",
+   "pos": [
+    0.0,
+    0.0,
+    0.185
+   ],
+   "ukuran": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c2401a",
+   "bahan": "plastik",
+   "sendi": ""
+  },
+  {
+   "bentuk": "putar",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "ukuran": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [
+    [
+     0.0,
+     0.179
+    ],
+    [
+     0.007,
+     0.184
+    ],
+    [
+     0.0105,
+     0.195
+    ],
+    [
+     0.0095,
+     0.208
+    ],
+    [
+     0.0055,
+     0.222
+    ],
+    [
+     0.0,
+     0.24
+    ]
+   ],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#ffa133",
+   "bahan": "plastik",
+   "sendi": "api"
+  },
+  {
+   "bentuk": "bola",
+   "pos": [
+    0.0,
+    0.0,
+    0.195
+   ],
+   "ukuran": [
+    0.012,
+    0.012,
+    0.022
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#fff3c4",
+   "bahan": "plastik",
+   "sendi": "api"
+  },
+  {
+   "bentuk": "bola",
+   "pos": [
+    0.0,
+    0.0,
+    0.183
+   ],
+   "ukuran": [
+    0.011,
+    0.011,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#4a6fd0",
+   "bahan": "plastik",
+   "sendi": "api"
+  },
+  {
+   "bentuk": "putar",
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "ukuran": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [
+    [
+     0.0205,
+     0.104
+    ],
+    [
+     0.025,
+     0.11
+    ],
+    [
+     0.036,
+     0.15
+    ],
+    [
+     0.0395,
+     0.186
+    ],
+    [
+     0.0405,
+     0.19
+    ],
+    [
+     0.039,
+     0.19
+    ],
+    [
+     0.038,
+     0.186
+    ],
+    [
+     0.0345,
+     0.15
+    ],
+    [
+     0.0235,
+     0.112
+    ],
+    [
+     0.0195,
+     0.107
+    ]
+   ],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#eef4f6",
+   "bahan": "kaca",
+   "sendi": ""
+  },
+  {
+   "bentuk": "cincin",
+   "pos": [
+    0.0,
+    0.0,
+    0.19
+   ],
+   "ukuran": [
+    0.083,
+    0.083,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#e8eff2",
+   "bahan": "kaca",
+   "sendi": ""
+  },
+  {
+   "bentuk": "cincin",
+   "pos": [
+    0.0,
+    0.0,
+    0.106
+   ],
+   "ukuran": [
+    0.046,
+    0.046,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#e8eff2",
+   "bahan": "kaca",
+   "sendi": ""
+  },
+  {
+   "bentuk": "cincin",
+   "pos": [
+    0.0,
+    0.0,
+    0.148
+   ],
+   "ukuran": [
+    0.071,
+    0.071,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#e8eff2",
+   "bahan": "kaca",
+   "sendi": ""
+  }
+ ],
+ "sendi": [
+  {
+   "id": "api",
+   "jenis": "ayun",
+   "poros": [
+    0.0,
+    0.0,
+    0.181
+   ],
+   "sumbu": "x",
+   "radius": 0.0,
+   "fase": 0.0,
+   "derajat": 6.0,
+   "hz": 2.0,
+   "induk": "",
+   "ikut": "",
+   "ujung": []
+  }
+ ]
+}

@@ -1,0 +1,37 @@
+{
+  "id": "ibu",
+  "nama": "Ibu",
+  "deskripsi": "Ibu ramah yang sedang memasak di dapur rumah desa.",
+  "usia": "dewasa",
+  "badan": "gemuk",
+  "tinggi": 0.97,
+  "kulit": "#b88360",
+  "rambut": {
+    "model": "sanggul",
+    "warna": "#1c1712"
+  },
+  "penutup_kepala": {
+    "model": "hijab",
+    "warna": "#2f8f6f"
+  },
+  "baju": {
+    "warna": "#8a4b2a",
+    "lengan": "panjang",
+    "motif": "batik",
+    "kancing": false
+  },
+  "aksesori": [
+    "celemek"
+  ],
+  "bawahan": {
+    "model": "rok_panjang",
+    "warna": "#5b3a2a"
+  },
+  "sepatu": "#4a3020",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "id": "pelancong",
+  "nama": "Pelancong",
+  "deskripsi": "Penumpang pesawat dari berbagai negara yang membawa ransel dan koper.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1,
+  "kulit": "#d9b08c",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#3a2a1a"
+  },
+  "penutup_kepala": {
+    "model": "topi",
+    "warna": "#2a5a8a"
+  },
+  "baju": {
+    "warna": "#d98a3a",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": false
+  },
+  "aksesori": [
+    "ransel"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#3a4a6a"
+  },
+  "sepatu": "#444444",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

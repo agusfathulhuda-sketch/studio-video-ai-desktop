@@ -1,0 +1,40 @@
+{
+  "id": "sloet",
+  "nama": "Baron Sloet van de Beele",
+  "deskripsi": "Gubernur Jenderal Hindia Belanda berseragam biru yang mencangkul tanah pertama pembangunan rel.",
+  "kelamin": "pria",
+  "ras": "eropa",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1.08,
+  "kulit": "#f0c8a8",
+  "rambut": {
+    "model": "botak_tepi",
+    "warna": "#9e9a93"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#1d2a4d",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "epolet",
+    "selempang"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#f1eee4"
+  },
+  "sepatu": "#111111",
+  "wajah": {
+    "kumis": true,
+    "jenggot": true,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}

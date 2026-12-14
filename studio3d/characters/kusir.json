@@ -1,0 +1,37 @@
+{
+  "id": "kusir",
+  "nama": "Kusir Pedati",
+  "deskripsi": "Lelaki desa Jawa yang menuntun gerobak sapi, lalu ikut memasang rel dan akhirnya bersorak menyambut kereta.",
+  "kelamin": "pria",
+  "ras": "asia",
+  "usia": "dewasa",
+  "badan": "kurus",
+  "tinggi": 1,
+  "kulit": "#9c6b43",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#1b1410"
+  },
+  "penutup_kepala": {
+    "model": "caping",
+    "warna": "#d8b878"
+  },
+  "baju": {
+    "warna": "#5b4632",
+    "lengan": "pendek",
+    "motif": "garis",
+    "kancing": false
+  },
+  "aksesori": [],
+  "bawahan": {
+    "model": "celana_pendek",
+    "warna": "#4a3b2c"
+  },
+  "sepatu": "#7a5236",
+  "wajah": {
+    "kumis": true,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

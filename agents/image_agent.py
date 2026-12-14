@@ -13,6 +13,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
+import kunci
 from agents.assets import media_dir
 from config import DEFAULT_IMAGE_QUALITY, IMAGE_QUALITIES, OPENAI_IMAGE_MODEL, OPENAI_IMAGE_SIZE, TEXT_LAYOUTS
 
@@ -194,7 +195,26 @@ class Skip(Exception):
     """Gambar scene ini dilewati (mis. ditolak filter keamanan), proses lain jalan terus."""
 
 
-def _generate_one(client, prompt: str, quality: str, sprite: bool = False) -> bytes:
+_clients: dict = {}
+_client_lock = threading.Lock()
+
+
+def _client(key: str):
+    """Satu klien OpenAI per kunci (dipakai ulang antar gambar)."""
+    import openai
+
+    with _client_lock:
+        if key not in _clients:
+            _clients[key] = openai.OpenAI(api_key=key, timeout=300, max_retries=3)
+        return _clients[key]
+
+
+def _generate_one(prompt: str, quality: str, sprite: bool = False) -> bytes:
+    """Satu gambar; kunci yang ditolak atau kuotanya habis dilewati otomatis (gudang kunci)."""
+    return kunci.jalankan("openai", lambda k: _generate_with(_client(k["nilai"]), prompt, quality, sprite))
+
+
+def _generate_with(client, prompt: str, quality: str, sprite: bool = False) -> bytes:
     import openai
 
     with _size_lock:
@@ -218,9 +238,10 @@ def _generate_one(client, prompt: str, quality: str, sprite: bool = False) -> by
         else:
             raise RuntimeError(f"Permintaan gambar ditolak OpenAI: {e.message}") from e
     except openai.AuthenticationError as e:
-        raise RuntimeError("OPENAI_API_KEY salah (cek file .env).") from e
+        raise kunci.Ganti("salah", "API key OpenAI ditolak (salah atau dicabut). Periksa di ⚙️ Pengaturan API.") from e
     except openai.PermissionDeniedError as e:
-        raise RuntimeError(
+        raise kunci.Ganti(
+            "lain",
             "Akun OpenAI belum boleh memakai model gambar. Biasanya organisasi perlu diverifikasi dulu di "
             "platform.openai.com → Settings → Organization → General (Verify Organization). "
             f"Detail: {e.message}"
@@ -228,12 +249,33 @@ def _generate_one(client, prompt: str, quality: str, sprite: bool = False) -> by
     except openai.NotFoundError as e:
         raise RuntimeError(f"Model gambar '{OPENAI_IMAGE_MODEL}' tidak tersedia. Cek OPENAI_IMAGE_MODEL di .env.") from e
     except openai.RateLimitError as e:
-        raise RuntimeError("Kena rate limit / kuota OpenAI habis. Tunggu sebentar atau cek billing OpenAI.") from e
+        raise kunci.Ganti("kuota", "Kena rate limit / kuota OpenAI habis. Tunggu sebentar atau cek billing OpenAI.") from e
     except openai.APIConnectionError as e:
         raise RuntimeError("Tidak bisa terhubung ke OpenAI. Cek koneksi internet.") from e
     except openai.APIStatusError as e:
         raise RuntimeError(f"Error dari server OpenAI saat membuat gambar ({e.status_code}).") from e
     return base64.b64decode(result.data[0].b64_json)
+
+
+def check(key: str) -> str:
+    """Uji satu API key OpenAI tanpa biaya (membaca daftar model). RuntimeError kalau kuncinya tidak bisa dipakai."""
+    import openai
+
+    try:
+        models = openai.OpenAI(api_key=key, timeout=30, max_retries=1).models.list()
+    except openai.AuthenticationError as e:
+        raise RuntimeError("API key OpenAI ditolak (salah atau dicabut).") from e
+    except openai.PermissionDeniedError as e:
+        raise RuntimeError(f"API key OpenAI tidak punya izin: {e.message}") from e
+    except openai.RateLimitError as e:
+        raise RuntimeError("Kunci diterima, tetapi kena rate limit / kuota OpenAI habis. Cek billing OpenAI.") from e
+    except openai.APIConnectionError as e:
+        raise RuntimeError("Tidak bisa terhubung ke OpenAI. Cek koneksi internet.") from e
+    except openai.APIStatusError as e:
+        raise RuntimeError(f"Error dari server OpenAI ({e.status_code}).") from e
+    ids = {m.id for m in models.data}
+    note = "" if OPENAI_IMAGE_MODEL in ids else f" Catatan: model gambar '{OPENAI_IMAGE_MODEL}' tidak ada di daftar akun ini."
+    return "Kunci berlaku (saldo tidak bisa dibaca lewat API; cek di platform.openai.com → Billing)." + note
 
 
 def generate(pdir: Path, script: dict, settings: dict, progress=lambda pct, msg: None,
@@ -248,15 +290,12 @@ def generate(pdir: Path, script: dict, settings: dict, progress=lambda pct, msg:
     if not total:
         progress(100, "Semua ilustrasi sudah ada")
         return []
-    if not os.getenv("OPENAI_API_KEY"):
+    if not kunci.ada("openai"):
         if required:
-            raise RuntimeError("OPENAI_API_KEY belum diisi (cek file .env). Ilustrasi AI butuh key OpenAI.")
-        progress(100, "OPENAI_API_KEY kosong: ilustrasi dilewati, scene memakai latar gradasi")
-        return ["Ilustrasi dilewati (OPENAI_API_KEY kosong)"]
+            raise RuntimeError("Belum ada API key OpenAI (isi di ⚙️ Pengaturan API). Ilustrasi AI butuh key OpenAI.")
+        progress(100, "API key OpenAI belum diisi: ilustrasi dilewati, scene memakai latar gradasi")
+        return ["Ilustrasi dilewati (API key OpenAI belum diisi)"]
 
-    import openai
-
-    client = openai.OpenAI(timeout=300, max_retries=3)
     plan = quality_plan(settings)
     out_dir = images_dir(pdir)
     cast = cast_by_name(script)
@@ -266,14 +305,14 @@ def generate(pdir: Path, script: dict, settings: dict, progress=lambda pct, msg:
 
     def work_scene(i: int) -> None:
         sc = script["scenes"][i]
-        data = _generate_one(client, full_prompt(script, sc), plan["bg"])
+        data = _generate_one(full_prompt(script, sc), plan["bg"])
         tmp = out_dir / f"{image_key(script, sc)}.part"
         tmp.write_bytes(data)
         tmp.replace(out_dir / f"{image_key(script, sc)}.jpg")
 
     def work_sprite(name: str) -> None:
         member = cast[name]
-        data = _generate_one(client, sprite_prompt(script, member), plan["sprite"], sprite=True)
+        data = _generate_one(sprite_prompt(script, member), plan["sprite"], sprite=True)
         trim_sprite(data, sprites_dir(pdir) / f"{sprite_key(script, member)}.png")
 
     done = 0

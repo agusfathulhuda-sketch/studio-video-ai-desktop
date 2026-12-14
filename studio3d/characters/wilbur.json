@@ -1,0 +1,39 @@
+{
+  "id": "wilbur",
+  "nama": "Wilbur Wright",
+  "deskripsi": "Si kakak yang jangkung dan kurus, botak di bagian atas, memakai jas cokelat bergaris dan syal.",
+  "kelamin": "pria",
+  "ras": "eropa",
+  "usia": "dewasa",
+  "badan": "kurus",
+  "tinggi": 1.08,
+  "kulit": "#eec7a2",
+  "rambut": {
+    "model": "botak_tepi",
+    "warna": "#4a3020"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#8b5a2b",
+    "lengan": "panjang",
+    "motif": "garis",
+    "kancing": true
+  },
+  "aksesori": [
+    "syal"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#4b3b2b"
+  },
+  "sepatu": "#1e1813",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

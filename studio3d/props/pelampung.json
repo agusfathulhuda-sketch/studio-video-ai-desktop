@@ -1,0 +1,275 @@
+{
+ "id": "pelampung",
+ "nama": "Pelampung Cincin",
+ "deskripsi": "Pelampung penyelamat berbentuk cincin merah-putih berdiameter 0,7 m dengan tali yang melingkar di sekelilingnya, dibawa dengan tangan.",
+ "alas": false,
+ "bagian": [
+  {
+   "bentuk": "putar",
+   "pos": [
+    0.0,
+    0.0,
+    0.35
+   ],
+   "ukuran": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "rotasi": [
+    90.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [
+    [
+     0.21,
+     0.0
+    ],
+    [
+     0.225,
+     -0.05
+    ],
+    [
+     0.28,
+     -0.07
+    ],
+    [
+     0.335,
+     -0.05
+    ],
+    [
+     0.35,
+     0.0
+    ],
+    [
+     0.335,
+     0.05
+    ],
+    [
+     0.28,
+     0.07
+    ],
+    [
+     0.225,
+     0.05
+    ],
+    [
+     0.21,
+     0.0
+    ]
+   ],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#f4f1ea"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.198,
+    0.0,
+    0.548
+   ],
+   "ukuran": [
+    0.152,
+    0.152,
+    0.21
+   ],
+   "rotasi": [
+    0.0,
+    -45.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#d8332b"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.198,
+    0.0,
+    0.548
+   ],
+   "ukuran": [
+    0.152,
+    0.152,
+    0.21
+   ],
+   "rotasi": [
+    0.0,
+    45.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#d8332b"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.198,
+    0.0,
+    0.152
+   ],
+   "ukuran": [
+    0.152,
+    0.152,
+    0.21
+   ],
+   "rotasi": [
+    0.0,
+    -45.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#d8332b"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.198,
+    0.0,
+    0.152
+   ],
+   "ukuran": [
+    0.152,
+    0.152,
+    0.21
+   ],
+   "rotasi": [
+    0.0,
+    45.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#d8332b"
+  },
+  {
+   "bentuk": "cincin",
+   "pos": [
+    0.0,
+    0.0,
+    0.35
+   ],
+   "ukuran": [
+    0.74,
+    0.74,
+    0.026
+   ],
+   "rotasi": [
+    90.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c9a66b"
+  },
+  {
+   "bentuk": "cincin",
+   "pos": [
+    0.28,
+    0.0,
+    0.35
+   ],
+   "ukuran": [
+    0.17,
+    0.17,
+    0.03
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c9a66b"
+  },
+  {
+   "bentuk": "cincin",
+   "pos": [
+    -0.28,
+    0.0,
+    0.35
+   ],
+   "ukuran": [
+    0.17,
+    0.17,
+    0.03
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c9a66b"
+  },
+  {
+   "bentuk": "cincin",
+   "pos": [
+    0.0,
+    0.0,
+    0.63
+   ],
+   "ukuran": [
+    0.17,
+    0.17,
+    0.03
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c9a66b"
+  },
+  {
+   "bentuk": "cincin",
+   "pos": [
+    0.0,
+    0.0,
+    0.07
+   ],
+   "ukuran": [
+    0.17,
+    0.17,
+    0.03
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c9a66b"
+  }
+ ]
+}

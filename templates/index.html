@@ -34,6 +34,7 @@
           <strong>{{ p.title or p.topic }}</strong>
           <span class="muted">{{ p.id }}</span>
         </a>
+        {% if p.channel %}<span class="chip" title="Dibuat otomatis oleh Channel Harian">📅 harian</span>{% endif %}
         {% if p.has_video %}<span class="chip ok">video ✓</span>{% endif %}
       </li>
       {% endfor %}

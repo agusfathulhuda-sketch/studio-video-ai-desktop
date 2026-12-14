@@ -1,0 +1,37 @@
+{
+  "id": "prajurit_rok",
+  "nama": "Prajurit Korea Selatan",
+  "deskripsi": "Prajurit Divisi ke-2 Korea Selatan berseragam hijau kecokelatan dengan syal kain di leher.",
+  "usia": "dewasa",
+  "badan": "kurus",
+  "tinggi": 0.97,
+  "kulit": "#d4ab83",
+  "rambut": {
+    "model": "cepak",
+    "warna": "#121212"
+  },
+  "penutup_kepala": {
+    "model": "topi",
+    "warna": "#5f6240"
+  },
+  "baju": {
+    "warna": "#6d6b45",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "syal"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#5c5a3a"
+  },
+  "sepatu": "#2a2018",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

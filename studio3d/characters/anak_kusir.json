@@ -1,0 +1,35 @@
+{
+  "id": "anak_kusir",
+  "nama": "Anak Kusir",
+  "deskripsi": "Anak laki-laki sang kusir yang selalu ikut ayahnya di jalan dan penasaran pada segala hal baru.",
+  "usia": "anak",
+  "badan": "kurus",
+  "tinggi": 1,
+  "kulit": "#93613f",
+  "rambut": {
+    "model": "cepak",
+    "warna": "#1a1410"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#e8dcc0",
+    "lengan": "pendek",
+    "motif": "polos",
+    "kancing": false
+  },
+  "aksesori": [],
+  "bawahan": {
+    "model": "celana_pendek",
+    "warna": "#6b4f2e"
+  },
+  "sepatu": "#93613f",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}

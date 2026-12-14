@@ -1,0 +1,34 @@
+{
+  "id": "bu_ningsih",
+  "nama": "Bu Ningsih",
+  "deskripsi": "Ibu ramah berhijab ungu tua, baju krem lengan panjang, rok panjang cokelat muda.",
+  "kelamin": "wanita",
+  "ras": "asia",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 0.97,
+  "kulit": "#d9a27a",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#2a1a12"
+  },
+  "penutup_kepala": {
+    "model": "hijab",
+    "warna": "#6b3f7a"
+  },
+  "baju": {
+    "warna": "#efe0c4",
+    "lengan": "panjang"
+  },
+  "bawahan": {
+    "model": "rok_panjang",
+    "warna": "#b58a5e"
+  },
+  "sepatu": "#5a3a2a",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}

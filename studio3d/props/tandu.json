@@ -1,0 +1,468 @@
+{
+ "id": "tandu",
+ "nama": "Tandu Kanvas Militer",
+ "deskripsi": "Tandu militer dari dua tiang kayu sepanjang 2 meter dengan alas kanvas krem dan palang merah di atas bidang putih, dipegang tegak pada salah satu gagangnya untuk mengangkut korban yang terluka.",
+ "alas": false,
+ "bagian": [
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    0.9
+   ],
+   "ukuran": [
+    0.055,
+    0.055,
+    2.0
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#a8743e"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.64,
+    0.0,
+    0.9
+   ],
+   "ukuran": [
+    0.055,
+    0.055,
+    2.0
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#a8743e"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    0.02
+   ],
+   "ukuran": [
+    0.065,
+    0.065,
+    0.24
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#5c3a1e"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.64,
+    0.0,
+    0.02
+   ],
+   "ukuran": [
+    0.065,
+    0.065,
+    0.24
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#5c3a1e"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    1.78
+   ],
+   "ukuran": [
+    0.065,
+    0.065,
+    0.24
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#5c3a1e"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.64,
+    0.0,
+    1.78
+   ],
+   "ukuran": [
+    0.065,
+    0.065,
+    0.24
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#5c3a1e"
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.32,
+    0.0,
+    1.0
+   ],
+   "ukuran": [
+    0.62,
+    0.035,
+    1.4
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#d9c690"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "ukuran": [
+    0.08,
+    0.08,
+    1.4
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c4ae74"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.64,
+    0.0,
+    1.0
+   ],
+   "ukuran": [
+    0.08,
+    0.08,
+    1.4
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c4ae74"
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.32,
+    0.0,
+    0.33
+   ],
+   "ukuran": [
+    0.62,
+    0.045,
+    0.05
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#a8925c"
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.32,
+    0.0,
+    1.67
+   ],
+   "ukuran": [
+    0.62,
+    0.045,
+    0.05
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#a8925c"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.32,
+    0.04,
+    0.2
+   ],
+   "ukuran": [
+    0.035,
+    0.035,
+    0.66
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#6f7377"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.32,
+    0.04,
+    1.76
+   ],
+   "ukuran": [
+    0.035,
+    0.035,
+    0.66
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#6f7377"
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.0,
+    0.05,
+    0.26
+   ],
+   "ukuran": [
+    0.075,
+    0.08,
+    0.06
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#6f7377"
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.64,
+    0.05,
+    0.26
+   ],
+   "ukuran": [
+    0.075,
+    0.08,
+    0.06
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#6f7377"
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.0,
+    0.05,
+    1.72
+   ],
+   "ukuran": [
+    0.075,
+    0.08,
+    0.06
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#6f7377"
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.64,
+    0.05,
+    1.72
+   ],
+   "ukuran": [
+    0.075,
+    0.08,
+    0.06
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#6f7377"
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.32,
+    -0.022,
+    1.15
+   ],
+   "ukuran": [
+    0.34,
+    0.014,
+    0.34
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#f4f1e8"
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.32,
+    -0.034,
+    1.15
+   ],
+   "ukuran": [
+    0.09,
+    0.014,
+    0.28
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c62828"
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.32,
+    -0.034,
+    1.15
+   ],
+   "ukuran": [
+    0.28,
+    0.014,
+    0.09
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c62828"
+  }
+ ]
+}

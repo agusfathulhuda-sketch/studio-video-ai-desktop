@@ -1,0 +1,38 @@
+{
+  "id": "pegawai",
+  "nama": "Pegawai Kantor",
+  "deskripsi": "Seorang pegawai kantor New York berkemeja putih dan berdasi yang sedang berangkat kerja.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1,
+  "kulit": "#e0b48a",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#2b1d14"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#f2f2f2",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "dasi",
+    "tas"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#2f3540"
+  },
+  "sepatu": "#1a1a1a",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": true,
+    "pipi_merah": false
+  }
+}

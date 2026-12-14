@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}{{ film.judul }} · Film 3D{% endblock %}
+{% block content %}
+<div class="film" data-fid="{{ fid }}">
+  <section class="panel status-panel">
+    <div class="status-head">
+      <h1 id="title">{{ film.judul }}</h1>
+      <div class="pipeline">
+        <a class="btn" href="{{ url_for('film3d_page') }}">← Semua film</a>
+        <button class="btn primary" id="resume" hidden title="Meneruskan dari langkah terakhir; yang sudah jadi tidak dibuat ulang">▶ Lanjutkan</button>
+      </div>
+    </div>
+    <div id="film-error" class="notice" hidden></div>
+    <div class="progress"><div id="bar"></div></div>
+    <div class="status-line"><span id="state" class="chip">siap</span> <span id="message"></span>
+      <span id="elapsed" class="muted small"></span></div>
+    <details class="log"><summary>Log</summary><pre id="log"></pre></details>
+  </section>
+
+  <div class="layout wide">
+    <div class="main-col">
+      <section class="panel">
+        <h2>🔁 Tata ulang <span class="muted small">(setelah kamu menonton hasilnya)</span></h2>
+        <p class="hint" id="restage-hint">Tonton videonya, lalu tulis bagian mana yang perlu dibenahi: di kotak adegannya,
+          atau di catatan umum. Klik <b>Tata ulang</b>: Claude membaca catatanmu, menata ulang adegannya (posisi, gerakan,
+          jumlah orang, kamera, tampilan tokoh, bentuk benda), lalu hanya adegan yang berubah yang dirender ulang.
+          Narasi dan suara tidak berubah, jadi tidak ada biaya ElevenLabs.
+          <span id="restage-long" hidden>Film ini video panjang: sebutkan nomor adegannya (atau menitnya) supaya hanya
+            bab yang kamu maksud yang ditata ulang.</span></p>
+        <div id="no-scenes" class="hint">Naskah belum ada. Daftar adegan muncul setelah Claude selesai menulisnya.</div>
+        <div id="scenes" class="f-scenes"></div>
+        <div id="restage-form" hidden>
+          <label><span>Catatan umum <span class="muted small">(berlaku untuk seluruh film, opsional)</span></span>
+            <textarea id="notes" rows="3" placeholder="contoh: semua tokoh terlalu kecil di layar, dekatkan kameranya. Baju pekerja jangan putih, ganti cokelat. Adegan 4 jadikan malam hujan; tambahkan ledakan dan asap di bukit belakang."></textarea>
+          </label>
+          <label class="radio f-allow"><input type="checkbox" id="allow-narration">
+            <span>Izinkan narasi diubah kalau saya memintanya
+              <span class="muted small">(suara adegan itu dibuat ulang, memakai kredit ElevenLabs)</span></span></label>
+          <div class="actions">
+            <button class="btn primary" id="restage">🔁 Tata ulang</button>
+          </div>
+          <p class="hint small">Lamanya ±10–25 menit, tergantung berapa adegan yang berubah. Video yang sekarang disimpan
+            sebagai versi lama supaya bisa dibandingkan.</p>
+        </div>
+      </section>
+
+      <section class="panel" id="history-panel" hidden>
+        <h2>Riwayat tata ulang</h2>
+        <div id="history" class="f-history"></div>
+      </section>
+    </div>
+
+    <aside class="side">
+      <section class="panel">
+        <h2>Hasil</h2>
+        <div class="phone"><video id="video" controls playsinline hidden></video>
+          <div id="no-video" class="hint">Video belum jadi.</div></div>
+        <label id="version-box" class="f-version" hidden>Versi yang ditonton
+          <select id="version"></select>
+        </label>
+        <a id="download" class="btn primary block" hidden>⬇️ Download MP4</a>
+      </section>
+
+      <section class="panel" id="yt-panel" hidden>
+        <details id="yt-box">
+          <summary><h2 class="inline">📺 Upload ke YouTube</h2> <span id="yt-badge" class="chip" hidden></span></summary>
+          <form id="yt-form" class="grid one yt-form">
+            <label>Judul <span class="muted small" id="yt-count"></span><input name="title" maxlength="100" required></label>
+            <label>Deskripsi<textarea name="description" rows="6"></textarea></label>
+            <label>Tag (pisahkan dengan koma)<input name="tags"></label>
+            <div class="row2">
+              <label>Privasi
+                <select name="privacy">{% for k, v in yt_privacy.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+              </label>
+              <label>Kategori
+                <select name="category_id">{% for k, v in yt_categories.items() %}<option value="{{ k }}" {{ 'selected' if k == '27' }}>{{ v }}</option>{% endfor %}</select>
+              </label>
+            </div>
+            <label>Jadwal tayang <span class="muted small">(kosongkan = tayang begitu selesai diunggah)</span>
+              <input type="datetime-local" name="publish_at"></label>
+            <label class="radio"><input type="checkbox" name="synthetic" checked> Tandai berisi konten AI/sintetis</label>
+            <button class="btn primary" id="yt-submit">📺 Upload</button>
+            <div id="yt-state" class="hint small"></div>
+            <p class="hint small">Channel tujuan: <b id="yt-channel">…</b> (diatur di halaman
+              <a href="{{ url_for('channel_page') }}">📅 Channel Harian</a>). Video yang dijadwalkan disimpan privat di
+              YouTube lalu tayang sendiri pada jamnya, jadi komputer boleh dimatikan setelah upload selesai.</p>
+          </form>
+        </details>
+      </section>
+
+      <section class="panel">
+        <details>
+          <summary><h2 class="inline">ℹ️ Info &amp; render ulang</h2></summary>
+          <dl class="f-info">
+            <dt>Folder</dt><dd><code>studio3d/out/film_{{ fid }}</code></dd>
+            <dt>Bentuk layar</dt><dd>{{ film.format_label }}</dd>
+            <dt>Durasi target</dt><dd>{{ film.durasi_label }}</dd>
+            {% if film.latar or film.settings.latar_min %}<dt>Latar</dt><dd>{% if film.latar %}{{ film.latar }} tempat berbeda{% else %}naskah belum ada{% endif %}{% if film.settings.latar_min %} (diminta minimal {{ film.settings.latar_min }}){% endif %}</dd>{% endif %}
+            <dt>Bahasa</dt><dd>{{ film.settings.bahasa }}</dd>
+            <dt>Jenis &amp; gaya</dt><dd>{{ film.jenis_label }} · gaya {{ film.gaya_label|lower }} · teks di layar: {{ 'ya' if film.teks_layar else 'tidak' }}</dd>
+            {% if film.gambar %}<dt>Gambar</dt><dd>{% for g in film.gambar %}{{ g.id }}: {{ g.nama }}{% if g.catatan %} ({{ g.catatan }}){% endif %}{{ '; ' if not loop.last }}{% endfor %}</dd>{% endif %}
+            {% if film.settings.cerita %}<dt>Cerita</dt><dd class="f-story">{{ film.settings.cerita }}</dd>{% endif %}
+          </dl>
+          <label>Kualitas render
+            <select id="quality">
+              {% for key, label in qualities.items() %}<option value="{{ key }}" {{ 'selected' if film.settings.kualitas == key }}>{{ label }}</option>{% endfor %}
+            </select>
+          </label>
+          <button class="btn block" id="rerender">🎞️ Render ulang semua adegan</button>
+          <p class="hint small">Render ulang memakai naskah dan suara yang sama (tanpa biaya suara), misalnya untuk
+            menaikkan kualitas. Untuk membenahi isi adegan, pakai <b>Tata ulang</b>.</p>
+        </details>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<template id="f-scene-tpl">
+  <div class="f-scene">
+    <div class="f-chapter" hidden></div>
+    <button type="button" class="f-poster" title="Putar adegan ini"><img alt="" hidden><span class="f-play">▶</span></button>
+    <div class="f-body">
+      <div class="f-head">
+        <span class="num"></span>
+        <span class="f-time muted small"></span>
+        <span class="chip f-chip" hidden></span>
+      </div>
+      <p class="f-narration"></p>
+      <ul class="f-engine" hidden></ul>
+      <textarea class="f-note" rows="1" placeholder="yang perlu dibenahi di adegan ini (kosongkan kalau sudah bagus)"></textarea>
+    </div>
+  </div>
+</template>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='film3d.js', v=app_version) }}"></script>{% endblock %}

@@ -1,0 +1,1109 @@
+{
+ "id": "teleskop_amatir",
+ "nama": "Teleskop Refraktor Amatir di Atas Tripod",
+ "deskripsi": "Teleskop refraktor amatir bertabung logam putih sepanjang 1,1 m yang mendongak ke langit, dengan okuler hitam, terpasang di tripod aluminium berkaki tiga setinggi 1,2 m.",
+ "alas": false,
+ "bagian": [
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    1.36
+   ],
+   "ukuran": [
+    0.1,
+    0.1,
+    1.1
+   ],
+   "rotasi": [
+    55.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#e8e8e4",
+   "bahan": "cat",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    -0.45,
+    1.676
+   ],
+   "ukuran": [
+    0.116,
+    0.116,
+    0.2
+   ],
+   "rotasi": [
+    55.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#e4e4e0",
+   "bahan": "cat",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    -0.369,
+    1.618
+   ],
+   "ukuran": [
+    0.122,
+    0.122,
+    0.03
+   ],
+   "rotasi": [
+    55.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#1a1a1a",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    -0.532,
+    1.733
+   ],
+   "ukuran": [
+    0.12,
+    0.12,
+    0.02
+   ],
+   "rotasi": [
+    55.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#1a1a1a",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    -0.536,
+    1.736
+   ],
+   "ukuran": [
+    0.095,
+    0.095,
+    0.012
+   ],
+   "rotasi": [
+    55.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#3a4a55",
+   "bahan": "kaca",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.45,
+    1.044
+   ],
+   "ukuran": [
+    0.108,
+    0.108,
+    0.04
+   ],
+   "rotasi": [
+    55.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#1a1a1a",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.0,
+    0.47,
+    1.03
+   ],
+   "ukuran": [
+    0.07,
+    0.07,
+    0.06
+   ],
+   "rotasi": [
+    55.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#1c1c1c",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.47,
+    1.03
+   ],
+   "ukuran": [
+    0.03,
+    0.03,
+    0.13
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#2a2a2a",
+   "bahan": "plastik",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.505,
+    1.006
+   ],
+   "ukuran": [
+    0.042,
+    0.042,
+    0.08
+   ],
+   "rotasi": [
+    55.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#262626",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.0,
+    0.545,
+    0.98
+   ],
+   "ukuran": [
+    0.05,
+    0.05,
+    0.05
+   ],
+   "rotasi": [
+    55.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#141414",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.545,
+    1.04
+   ],
+   "ukuran": [
+    0.036,
+    0.036,
+    0.08
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#111111",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.545,
+    1.09
+   ],
+   "ukuran": [
+    0.044,
+    0.044,
+    0.025
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#0e0e0e",
+   "bahan": "karet",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    -0.123,
+    1.446
+   ],
+   "ukuran": [
+    0.122,
+    0.122,
+    0.03
+   ],
+   "rotasi": [
+    55.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#1a1a1a",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.123,
+    1.274
+   ],
+   "ukuran": [
+    0.122,
+    0.122,
+    0.03
+   ],
+   "rotasi": [
+    55.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#1a1a1a",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.0,
+    -0.037,
+    1.307
+   ],
+   "ukuran": [
+    0.045,
+    0.022,
+    0.36
+   ],
+   "rotasi": [
+    55.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#2b2b2b",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.075,
+    0.292,
+    1.254
+   ],
+   "ukuran": [
+    0.032,
+    0.032,
+    0.2
+   ],
+   "rotasi": [
+    55.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#e8e8e4",
+   "bahan": "cat",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.075,
+    0.209,
+    1.312
+   ],
+   "ukuran": [
+    0.036,
+    0.036,
+    0.015
+   ],
+   "rotasi": [
+    55.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#1a1a1a",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.075,
+    0.382,
+    1.191
+   ],
+   "ukuran": [
+    0.022,
+    0.022,
+    0.04
+   ],
+   "rotasi": [
+    55.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#141414",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.058,
+    0.251,
+    1.283
+   ],
+   "ukuran": [
+    0.055,
+    0.022,
+    0.024
+   ],
+   "rotasi": [
+    55.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#1a1a1a",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.058,
+    0.333,
+    1.225
+   ],
+   "ukuran": [
+    0.055,
+    0.022,
+    0.024
+   ],
+   "rotasi": [
+    55.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#1a1a1a",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.0,
+    -0.03,
+    1.245
+   ],
+   "ukuran": [
+    0.08,
+    0.09,
+    0.08
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#2e2e2e",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.055,
+    -0.03,
+    1.245
+   ],
+   "ukuran": [
+    0.045,
+    0.045,
+    0.04
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#1a1a1a",
+   "bahan": "plastik",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.05,
+    0.15,
+    1.12
+   ],
+   "ukuran": [
+    0.012,
+    0.012,
+    0.384
+   ],
+   "rotasi": [
+    51.3,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#9a9ea2",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    1.19
+   ],
+   "ukuran": [
+    0.1,
+    0.1,
+    0.05
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#2a2a2a",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    1.135
+   ],
+   "ukuran": [
+    0.15,
+    0.15,
+    0.06
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#3a3a3a",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.0,
+    -0.07,
+    1.11
+   ],
+   "ukuran": [
+    0.05,
+    0.04,
+    0.06
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#303030",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.061,
+    0.035,
+    1.11
+   ],
+   "ukuran": [
+    0.05,
+    0.04,
+    0.06
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    120.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#303030",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    -0.061,
+    0.035,
+    1.11
+   ],
+   "ukuran": [
+    0.05,
+    0.04,
+    0.06
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    60.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#303030",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    -0.1485,
+    0.8176
+   ],
+   "ukuran": [
+    0.036,
+    0.036,
+    0.62
+   ],
+   "rotasi": [
+    0.0,
+    -26.2,
+    -90.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b8bcc0",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    -0.396,
+    0.3136
+   ],
+   "ukuran": [
+    0.026,
+    0.026,
+    0.66
+   ],
+   "rotasi": [
+    0.0,
+    -26.2,
+    -90.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c4c8cc",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    -0.286,
+    0.5376
+   ],
+   "ukuran": [
+    0.05,
+    0.05,
+    0.06
+   ],
+   "rotasi": [
+    0.0,
+    -26.2,
+    -90.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#222222",
+   "bahan": "plastik",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    -0.55,
+    0.02
+   ],
+   "ukuran": [
+    0.045,
+    0.045,
+    0.04
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#1e1e1e",
+   "bahan": "karet",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.1285,
+    0.0743,
+    0.8176
+   ],
+   "ukuran": [
+    0.036,
+    0.036,
+    0.62
+   ],
+   "rotasi": [
+    0.0,
+    -26.2,
+    30.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b8bcc0",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.3427,
+    0.198,
+    0.3136
+   ],
+   "ukuran": [
+    0.026,
+    0.026,
+    0.66
+   ],
+   "rotasi": [
+    0.0,
+    -26.2,
+    30.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c4c8cc",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.2475,
+    0.143,
+    0.5376
+   ],
+   "ukuran": [
+    0.05,
+    0.05,
+    0.06
+   ],
+   "rotasi": [
+    0.0,
+    -26.2,
+    30.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#222222",
+   "bahan": "plastik",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.476,
+    0.275,
+    0.02
+   ],
+   "ukuran": [
+    0.045,
+    0.045,
+    0.04
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#1e1e1e",
+   "bahan": "karet",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.1285,
+    0.0743,
+    0.8176
+   ],
+   "ukuran": [
+    0.036,
+    0.036,
+    0.62
+   ],
+   "rotasi": [
+    0.0,
+    -26.2,
+    150.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b8bcc0",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.3427,
+    0.198,
+    0.3136
+   ],
+   "ukuran": [
+    0.026,
+    0.026,
+    0.66
+   ],
+   "rotasi": [
+    0.0,
+    -26.2,
+    150.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c4c8cc",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.2475,
+    0.143,
+    0.5376
+   ],
+   "ukuran": [
+    0.05,
+    0.05,
+    0.06
+   ],
+   "rotasi": [
+    0.0,
+    -26.2,
+    150.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#222222",
+   "bahan": "plastik",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.476,
+    0.275,
+    0.02
+   ],
+   "ukuran": [
+    0.045,
+    0.045,
+    0.04
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#1e1e1e",
+   "bahan": "karet",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    0.45
+   ],
+   "ukuran": [
+    0.22,
+    0.22,
+    0.015
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#2a2a2a",
+   "bahan": "plastik",
+   "sendi": ""
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.0,
+    -0.165,
+    0.45
+   ],
+   "ukuran": [
+    0.33,
+    0.02,
+    0.015
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    -90.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#a8acb0",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.143,
+    0.0825,
+    0.45
+   ],
+   "ukuran": [
+    0.33,
+    0.02,
+    0.015
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    30.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#a8acb0",
+   "bahan": "logam",
+   "sendi": ""
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    -0.143,
+    0.0825,
+    0.45
+   ],
+   "ukuran": [
+    0.33,
+    0.02,
+    0.015
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    150.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#a8acb0",
+   "bahan": "logam",
+   "sendi": ""
+  }
+ ],
+ "sendi": []
+}

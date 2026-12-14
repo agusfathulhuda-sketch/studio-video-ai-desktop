@@ -1,0 +1,35 @@
+{
+  "id": "gitaris",
+  "nama": "Gitaris",
+  "deskripsi": "Gitaris utama berambut keriting panjang yang memainkan solo gitar.",
+  "usia": "dewasa",
+  "badan": "kurus",
+  "tinggi": 0.95,
+  "kulit": "#d9a77f",
+  "rambut": {
+    "model": "keriting",
+    "warna": "#1a1410"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#3b3f4a",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": false
+  },
+  "aksesori": [],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#121212"
+  },
+  "sepatu": "#111111",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

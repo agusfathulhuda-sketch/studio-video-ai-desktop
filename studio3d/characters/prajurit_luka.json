@@ -1,0 +1,39 @@
+{
+  "id": "prajurit_luka",
+  "nama": "Tentara Terluka",
+  "deskripsi": "Tentara yang terluka berseragam khaki dengan syal perban di leher.",
+  "kelamin": "pria",
+  "ras": "eropa",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1,
+  "kulit": "#d9a982",
+  "rambut": {
+    "model": "cepak",
+    "warna": "#3b2a1a"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#a08a5a",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "syal"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#7d6b45"
+  },
+  "sepatu": "#4a3520",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

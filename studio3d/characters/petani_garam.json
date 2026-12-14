@@ -1,0 +1,35 @@
+{
+  "id": "petani_garam",
+  "nama": "Petani Garam",
+  "deskripsi": "Petani garam bercaping yang menggaruk kristal garam di tambak pantai.",
+  "usia": "dewasa",
+  "badan": "kurus",
+  "tinggi": 1,
+  "kulit": "#9a6440",
+  "rambut": {
+    "model": "cepak",
+    "warna": "#1a1612"
+  },
+  "penutup_kepala": {
+    "model": "caping",
+    "warna": "#d8c08a"
+  },
+  "baju": {
+    "warna": "#5c7f9e",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": false
+  },
+  "aksesori": [],
+  "bawahan": {
+    "model": "celana_pendek",
+    "warna": "#3a3a3a"
+  },
+  "sepatu": "#5a4030",
+  "wajah": {
+    "kumis": true,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

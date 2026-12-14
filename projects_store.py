@@ -1,5 +1,6 @@
 """Penyimpanan proyek: satu folder per proyek di ./projects/<id>/."""
 import json
+import os
 import re
 import secrets
 import threading
@@ -38,8 +39,31 @@ def list_projects() -> list[dict]:
             "topic": settings.get("topic", d.name),
             "title": script.get("title", ""),
             "has_video": (d / "final.mp4").exists(),
+            "channel": bool(settings.get("channel")),  # dibuat otomatis oleh Channel Harian
         })
     return out
+
+
+def process_alive(pid: int) -> bool:
+    """Apakah proses dengan PID ini masih berjalan? (dipakai untuk proses harian yang jalan terpisah dari server)"""
+    if not pid or pid < 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(0x1000, False, int(pid))  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        code = ctypes.c_ulong()
+        ok = kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+        kernel32.CloseHandle(handle)
+        return bool(ok) and code.value == 259  # STILL_ACTIVE
+    try:
+        os.kill(pid, 0)  # (di Windows os.kill justru mematikan proses, jadi hanya untuk OS lain)
+    except OSError:
+        return False
+    return True
 
 
 def read_json(path: Path, default=None):

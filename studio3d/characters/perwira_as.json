@@ -1,0 +1,38 @@
+{
+  "id": "perwira_as",
+  "nama": "Perwira Amerika",
+  "deskripsi": "Perwira Angkatan Darat Amerika Serikat tahun 1952 yang menyusun rencana serangan di tenda markas.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1.05,
+  "kulit": "#e6c19c",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#6b4a2b"
+  },
+  "penutup_kepala": {
+    "model": "topi",
+    "warna": "#4e5a34"
+  },
+  "baju": {
+    "warna": "#5d6542",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "epolet",
+    "dasi"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#4b5233"
+  },
+  "sepatu": "#3a2616",
+  "wajah": {
+    "kumis": true,
+    "jenggot": false,
+    "kacamata": true,
+    "pipi_merah": false
+  }
+}

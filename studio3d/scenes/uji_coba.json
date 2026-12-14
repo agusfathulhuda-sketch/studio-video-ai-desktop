@@ -1,0 +1,195 @@
+{
+ "id": "uji_coba",
+ "judul": "Uji coba mesin 3D: Raka bertemu Bu Ningsih di dasar waduk yang kering",
+ "fps": 30,
+ "durasi": 5.0,
+ "resolusi": [
+  1080,
+  1920
+ ],
+ "benih": 7,
+ "lokasi": {
+  "tanah": "retak",
+  "waktu": "senja",
+  "kabut": 0.7
+ },
+ "properti": [
+  {
+   "jenis": "bukit",
+   "di": [
+    [
+     0,
+     150
+    ],
+    [
+     -110,
+     130
+    ],
+    [
+     120,
+     160
+    ]
+   ]
+  },
+  {
+   "jenis": "fondasi",
+   "jumlah": 9,
+   "area": [
+    -22,
+    22,
+    7,
+    45
+   ]
+  },
+  {
+   "jenis": "batu",
+   "jumlah": 70,
+   "area": [
+    -14,
+    14,
+    -5,
+    30
+   ],
+   "skala": [
+    0.5,
+    1.5
+   ]
+  },
+  {
+   "jenis": "tiang",
+   "di": [
+    [
+     -6,
+     11
+    ],
+    [
+     3,
+     20
+    ],
+    [
+     12,
+     29
+    ],
+    [
+     21,
+     38
+    ]
+   ],
+   "putar": 0
+  },
+  {
+   "jenis": "pohon_mati",
+   "di": [
+    [
+     6.5,
+     5
+    ],
+    [
+     -8.5,
+     16
+    ]
+   ]
+  },
+  {
+   "jenis": "perahu_kayu",
+   "deskripsi": "perahu nelayan kayu tua yang terdampar di tanah kering",
+   "di": [
+    -3.6,
+    6.5
+   ],
+   "putar": 30
+  },
+  {
+   "jenis": "sumur_batu",
+   "deskripsi": "sumur batu tua bundar dengan atap kecil dan ember timba",
+   "di": [
+    4.2,
+    7.5
+   ],
+   "putar": -15
+  }
+ ],
+ "tokoh": [
+  {
+   "id": "raka",
+   "karakter": "raka",
+   "posisi": [
+    -3.0,
+    2.3
+   ],
+   "hadap": 55,
+   "aksi": [
+    {
+     "jenis": "jalan",
+     "ke": [
+      0.0,
+      0.2
+     ],
+     "mulai": 0.0,
+     "selesai": 3.0
+    },
+    {
+     "jenis": "hadap",
+     "ke": 35,
+     "mulai": 3.0
+    },
+    {
+     "jenis": "lambai",
+     "mulai": 3.1,
+     "selesai": 4.6
+    }
+   ]
+  },
+  {
+   "id": "ningsih",
+   "karakter": "bu_ningsih",
+   "posisi": [
+    1.35,
+    0.6
+   ],
+   "hadap": -40,
+   "aksi": [
+    {
+     "jenis": "angguk",
+     "mulai": 3.0,
+     "selesai": 3.6
+    },
+    {
+     "jenis": "bicara",
+     "mulai": 3.6,
+     "selesai": 5.0
+    }
+   ]
+  }
+ ],
+ "kamera": [
+  {
+   "mulai": 0.0,
+   "selesai": 3.0,
+   "jenis": "ikuti",
+   "target": "raka",
+   "jarak": 4.3,
+   "jarak_akhir": 3.7,
+   "sudut": 28,
+   "sudut_akhir": 18,
+   "tinggi": 1.1,
+   "lensa": 36,
+   "blur": 0.55
+  },
+  {
+   "mulai": 3.0,
+   "selesai": 5.0,
+   "jenis": "dorong",
+   "target": [
+    "raka",
+    "ningsih"
+   ],
+   "jarak": 3.7,
+   "jarak_akhir": 3.0,
+   "sudut": 0,
+   "tinggi": 1.0,
+   "lensa": 38,
+   "blur": 0.6
+  }
+ ]
+}

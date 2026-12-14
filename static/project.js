@@ -2,15 +2,15 @@
 
 // Harus sama dengan APP_VERSION di app.py. Kalau beda, berarti yang menjawab masih server versi lama
 // (halaman lama + JavaScript baru = tombol tidak berfungsi), jadi tampilkan peringatan yang jelas.
-const APP_VERSION = '2.3';
+const APP_VERSION = '2.16';
 (function checkVersion() {
   const pageVersion = document.querySelector('meta[name="app-version"]')?.content;
   if (pageVersion === APP_VERSION && document.getElementById('asset-upload')) return;
   const box = document.createElement('div');
   box.style.cssText = 'background:#5a1d22;color:#fff;padding:16px 20px;font:15px/1.5 system-ui,sans-serif;border-bottom:2px solid #ff5a5f';
   box.innerHTML = '<b>⚠️ Server yang sedang berjalan masih versi lama, jadi tombol di halaman ini tidak akan berfungsi.</b><br>' +
-    'Tutup server lama (tombol ■ Stop / Ctrl+C di terminal VS Code, atau tutup jendela hitam start.bat), ' +
-    'lalu dobel-klik <b>start.bat</b>. Setelah itu muat ulang halaman ini (F5).';
+    'Tutup aplikasinya lalu buka lagi. Kalau memakai start.bat: tutup jendela hitamnya (atau tombol ■ Stop / ' +
+    'Ctrl+C di terminal VS Code), lalu dobel-klik <b>start.bat</b>. Setelah itu muat ulang halaman ini (F5).';
   document.body.prepend(box);
   throw new Error('Server versi lama: halaman tidak cocok dengan JavaScript ini.');
 })();

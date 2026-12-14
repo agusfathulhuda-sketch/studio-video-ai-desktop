@@ -1,0 +1,39 @@
+{
+  "id": "pejabat_nis",
+  "nama": "Pengurus NIS",
+  "deskripsi": "Pengusaha Belanda dari perusahaan swasta NIS yang memutuskan membangun jalur kereta api.",
+  "kelamin": "pria",
+  "ras": "eropa",
+  "usia": "dewasa",
+  "badan": "gemuk",
+  "tinggi": 1,
+  "kulit": "#f2cfb0",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#c49a5a"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#6b4a33",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "dasi"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#3e2e22"
+  },
+  "sepatu": "#1c1c1c",
+  "wajah": {
+    "kumis": true,
+    "jenggot": false,
+    "kacamata": true,
+    "pipi_merah": true
+  }
+}

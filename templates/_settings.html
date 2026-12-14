@@ -1,6 +1,7 @@
 {# Field pengaturan yang dipakai di halaman "video baru" dan panel pengaturan proyek. #}
-{% macro settings_fields(s, bgms, show_brief=True) %}
+{% macro settings_fields(s, bgms, show_brief=True, show_content=True) %}
   {% if show_brief %}
+  {% if show_content %}
   <label class="full">Naskah cerita / product knowledge *
     <textarea name="content" rows="9" required placeholder="Tempel di sini: naskah cerita, deskripsi produk, fitur & manfaat, harga, promo, testimoni, cara pakai, dll. Claude yang menyusun scene dan visualnya.">{{ s.content or s.details or '' }}</textarea>
   </label>
@@ -14,6 +15,7 @@
   <label>Judul / topik (opsional)
     <input name="topic" value="{{ s.topic or '' }}" placeholder="kosongkan = diambil dari baris pertama">
   </label>
+  {% endif %}
   <label>Durasi target <span class="muted small">(mode "Claude menulis")</span>
     <select name="duration">
       {% for d in durations %}<option value="{{ d }}" {{ 'selected' if (s.duration or 45)|int == d }}>{{ d }} detik</option>{% endfor %}
@@ -57,7 +59,7 @@
   {% set vp = s.voice_provider or default_voice_provider %}
   <label>Sumber suara
     <select name="voice_provider" class="voice-provider">
-      <option value="elevenlabs" {{ 'selected' if vp == 'elevenlabs' }}>ElevenLabs{{ '' if keys.elevenlabs else ' (isi ELEVENLABS_API_KEY dulu)' }}</option>
+      <option value="elevenlabs" {{ 'selected' if vp == 'elevenlabs' }}>ElevenLabs{{ '' if keys.elevenlabs else ' (isi API key di ⚙️ Pengaturan API dulu)' }}</option>
       <option value="openai" {{ 'selected' if vp == 'openai' }}>OpenAI TTS</option>
       <option value="windows" {{ 'selected' if vp == 'windows' }}>Suara Windows (tes gratis, offline)</option>
     </select>
@@ -72,7 +74,7 @@
       <b>Voice Design</b> di elevenlabs.io (Voices → Create a voice → Voice Design), simpan, lalu muat ulang halaman ini.</span>
     {% else %}
     <input name="el_voice" value="{{ s.el_voice or '' }}" placeholder="tempel voice ID di sini, mis. JBFqnCBsd6RMkjVDRZzb">
-    <span class="hint small">{% if el_voices_error %}⚠️ {{ el_voices_error }}{% elif not keys.elevenlabs %}Isi ELEVENLABS_API_KEY di .env dulu.{% endif %}
+    <span class="hint small">{% if el_voices_error %}⚠️ {{ el_voices_error }}{% elif not keys.elevenlabs %}Isi API key ElevenLabs di ⚙️ Pengaturan API dulu.{% endif %}
       Voice ID ada di elevenlabs.io → Voices → klik suara → ikon "ID" (salin).</span>
     {% endif %}
   </label>

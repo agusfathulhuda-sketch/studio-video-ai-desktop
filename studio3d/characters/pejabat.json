@@ -1,0 +1,37 @@
+{
+  "id": "pejabat",
+  "nama": "Pejabat Belanda",
+  "deskripsi": "Pejabat Belanda berjas putih tropis dan berdasi hitam yang hadir di upacara resmi.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1.03,
+  "kulit": "#efd2bc",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#8a6a4a"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#f2f0ea",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "dasi"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#f2f0ea"
+  },
+  "sepatu": "#1a1a1a",
+  "wajah": {
+    "kumis": true,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

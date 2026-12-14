@@ -1,0 +1,39 @@
+{
+  "id": "orville",
+  "nama": "Orville Wright",
+  "deskripsi": "Si adik yang rapi dan berkumis, memakai jas biru tua, dasi, dan topi pet.",
+  "kelamin": "pria",
+  "ras": "eropa",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 0.97,
+  "kulit": "#f1cba8",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#5a3a24"
+  },
+  "penutup_kepala": {
+    "model": "topi",
+    "warna": "#3c3f4a"
+  },
+  "baju": {
+    "warna": "#2e4a6e",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "dasi"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#3a3d47"
+  },
+  "sepatu": "#2b1d12",
+  "wajah": {
+    "kumis": true,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

@@ -5,19 +5,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="app-version" content="{{ app_version }}">
   <title>{% block title %}Studio Video AI{% endblock %}</title>
+  <link rel="icon" href="{{ url_for('static', filename='ikon.ico') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css', v=app_version) }}">
 </head>
 <body>
   <header class="topbar">
-    <a href="{{ url_for('index') }}" class="logo">🎬 Studio Video AI</a>
-    <div class="keys">
+    <nav class="nav">
+      <a href="{{ url_for('index') }}" class="logo">🎬 Studio Video AI</a>
+      <a href="{{ url_for('index') }}" class="nav-link">Video satuan</a>
+      <a href="{{ url_for('channel_page') }}" class="nav-link">📅 Channel Harian</a>
+      <a href="{{ url_for('film3d_page') }}" class="nav-link">🧊 Film 3D</a>
+      <a href="{{ url_for('settings_page') }}" class="nav-link">⚙️ Pengaturan API</a>
+    </nav>
+    <a class="keys" href="{{ url_for('settings_page') }}" title="Buka Pengaturan API">
       <span class="chip {{ 'ok' if keys.claude.ok else 'bad' }}" title="Agent naskah · model: {{ claude_model }}">
         {{ keys.claude.label }}</span>
       <span class="chip {{ 'ok' if keys.elevenlabs else 'bad' }}" title="Suara (ElevenLabs)">
-        ElevenLabs {{ '✓' if keys.elevenlabs else '✗ key belum diisi' }}</span>
+        ElevenLabs {{ '✓' ~ keys.lebih.elevenlabs if keys.elevenlabs else '✗ key belum diisi' }}</span>
       <span class="chip {{ 'ok' if keys.openai else 'bad' }}" title="Ilustrasi: {{ image_model }} · Suara cadangan: {{ tts_model }}">
-        OpenAI {{ '✓' if keys.openai else '✗ key belum diisi' }}</span>
-    </div>
+        OpenAI {{ '✓' ~ keys.lebih.openai if keys.openai else '✗ key belum diisi' }}</span>
+    </a>
   </header>
   <main>{% block content %}{% endblock %}</main>
   <script>
@@ -29,6 +36,17 @@
       apply();
     });
   </script>
+  {% if desktop %}
+  <script>
+    // Aplikasi desktop: kabari server bahwa jendela masih terbuka (lihat desktop.py).
+    (() => {
+      const ping = () => fetch('/api/_hidup', { method: 'POST', keepalive: true }).catch(() => {});
+      ping();
+      setInterval(ping, 5000);
+      addEventListener('pagehide', () => navigator.sendBeacon('/api/_pamit'));
+    })();
+  </script>
+  {% endif %}
   {% block scripts %}{% endblock %}
 </body>
 </html>

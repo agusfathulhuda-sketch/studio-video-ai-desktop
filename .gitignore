@@ -16,8 +16,29 @@ remotion/out/
 # FFmpeg (binari 250+ MB, unduh sendiri — lihat README)
 ffmpeg/
 
+# Blender portable (1+ GB, unduh sendiri — lihat README) & hasil render 3D
+blender/
+studio3d/out/
+# Data manusia realistis (±330 MB, unduh dengan siapkan_manusia.py)
+studio3d/manusia/
+blender_ext/
+
 # Hasil & data proyek (video, suara, aset pribadi)
 projects/
+
+# Channel Harian: login YouTube (token!), riwayat, log
+channel/
+
+# Gudang kunci API (halaman Pengaturan API) & berkas ekspornya: RAHASIA
+pengaturan/
+kunci_impor.json
+
+# Paket aplikasi desktop hasil buat_paket.py (beberapa GB) dan peluncur hasil kompilasi
+dist/
+runtime/
+/Studio Video AI.exe
+
+# Video hasil render
 *.mp4
 *.mov
 *.webm

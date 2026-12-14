@@ -1,0 +1,37 @@
+{
+  "id": "prajurit_pva",
+  "nama": "Pasukan Tiongkok",
+  "deskripsi": "Templat prajurit relawan Tiongkok berseragam katun berlapis khaki kekuningan dengan tas kain.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1,
+  "kulit": "#d6a87b",
+  "rambut": {
+    "model": "cepak",
+    "warna": "#151515"
+  },
+  "penutup_kepala": {
+    "model": "topi",
+    "warna": "#a8935a"
+  },
+  "baju": {
+    "warna": "#ad9760",
+    "lengan": "panjang",
+    "motif": "garis",
+    "kancing": true
+  },
+  "aksesori": [
+    "tas"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#9f8a56"
+  },
+  "sepatu": "#3d3a30",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

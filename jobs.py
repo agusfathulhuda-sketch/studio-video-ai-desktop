@@ -1,10 +1,11 @@
 """Koordinator: menjalankan agent di background thread dan mencatat progres ke status.json."""
+import os
 import threading
 import time
 import traceback
 
 from agents import image_agent, renderer, script_agent, timeline, voice_agent
-from projects_store import project_dir, read_json, write_json
+from projects_store import process_alive, project_dir, read_json, write_json
 
 _running: set[str] = set()
 _lock = threading.Lock()
@@ -17,21 +18,38 @@ STEP_LABELS = {
     "script": "Agent Naskah (Claude)",
     "revise": "Agent Naskah (revisi)",
     "images": "Agent Ilustrasi (OpenAI Image)",
-    "voice": "Agent Suara (OpenAI)",
+    "voice": "Agent Suara (ElevenLabs/OpenAI)",
     "render": "Render (Whisper + Remotion + FFmpeg)",
     "all": "Pipeline lengkap",
 }
 
 
+def running_any() -> bool:
+    """Ada proyek video satuan yang sedang diproses server ini?"""
+    with _lock:
+        return bool(_running)
+
+
 def status(pid: str) -> dict:
     with _lock:
         st = dict(_status[pid]) if pid in _status else None
+        here = pid in _running
+    if not here:
+        # Proyek bisa sedang dikerjakan proses lain (Channel Harian lewat Task Scheduler): pakai file yang lebih baru.
+        disk = read_json(project_dir(pid) / "status.json")
+        if disk and (st is None or disk.get("updated", 0) > st.get("updated", 0)):
+            st = disk
     if st is None:
-        st = read_json(project_dir(pid) / "status.json", {"state": "idle", "progress": 0, "message": "", "log": []})
-    st["running"] = pid in _running
-    if st.get("state") == "running" and not st["running"]:
-        st["state"] = "error"
-        st["message"] = "Proses terhenti (server di-restart?). Jalankan lagi."
+        st = {"state": "idle", "progress": 0, "message": "", "log": []}
+    st["running"] = here
+    if st.get("state") == "running" and not here:
+        proc = st.get("proc")
+        if proc and proc != os.getpid() and process_alive(proc):
+            st["running"] = True
+            st["external"] = True  # dikerjakan proses harian di luar server ini
+        else:
+            st["state"] = "error"
+            st["message"] = "Proses terhenti (server di-restart?). Jalankan lagi."
     return st
 
 
@@ -52,6 +70,7 @@ def _set(pid: str, **kw) -> None:
         st.update(kw)
         st["log"] = log[-40:]
         st["updated"] = time.time()
+        st["proc"] = os.getpid()
         _status[pid] = st
         now = time.time()
         final = kw.get("state") in ("done", "error", "running")
@@ -77,12 +96,24 @@ def voice_is_stale(pid: str) -> bool:
 
 
 def start(pid: str, step: str, **params) -> bool:
+    if status(pid).get("external"):
+        return False
     with _lock:
         if pid in _running:
             return False
         _running.add(pid)
     threading.Thread(target=_run, args=(pid, step, params), daemon=True).start()
     return True
+
+
+def run_sync(pid: str, step: str, **params) -> dict:
+    """Jalankan langkah di thread ini sampai selesai (dipakai Channel Harian). Mengembalikan status akhir."""
+    with _lock:
+        if pid in _running:
+            raise RuntimeError("Proyek ini sedang diproses.")
+        _running.add(pid)
+    _run(pid, step, params)
+    return status(pid)
 
 
 def note(pid: str, msg: str) -> None:

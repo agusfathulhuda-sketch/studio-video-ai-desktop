@@ -1,0 +1,37 @@
+{
+  "id": "sari",
+  "nama": "Sari",
+  "deskripsi": "Ibu hamil ceria yang ikut memakai sabun yang aman untuknya.",
+  "usia": "dewasa",
+  "badan": "gemuk",
+  "tinggi": 0.97,
+  "kulit": "#b9855e",
+  "rambut": {
+    "model": "sanggul",
+    "warna": "#1e140c"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#7fb08a",
+    "lengan": "pendek",
+    "motif": "bintik",
+    "kancing": false
+  },
+  "aksesori": [
+    "syal"
+  ],
+  "bawahan": {
+    "model": "rok_panjang",
+    "warna": "#3e5f4a"
+  },
+  "sepatu": "#5a3a28",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}

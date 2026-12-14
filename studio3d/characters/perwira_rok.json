@@ -1,0 +1,37 @@
+{
+  "id": "perwira_rok",
+  "nama": "Perwira Korea Selatan pembelot",
+  "deskripsi": "Perwira staf Divisi ke-2 Korea Selatan yang membelot sambil membawa rencana lengkap Operasi Showdown.",
+  "usia": "dewasa",
+  "badan": "kurus",
+  "tinggi": 0.97,
+  "kulit": "#d9b28a",
+  "rambut": {
+    "model": "cepak",
+    "warna": "#141414"
+  },
+  "penutup_kepala": {
+    "model": "topi",
+    "warna": "#5a5a3c"
+  },
+  "baju": {
+    "warna": "#7a7650",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "tas"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#5f5c3e"
+  },
+  "sepatu": "#2a2018",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": true,
+    "pipi_merah": false
+  }
+}

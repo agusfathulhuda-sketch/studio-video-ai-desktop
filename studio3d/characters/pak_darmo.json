@@ -1,0 +1,34 @@
+{
+  "id": "pak_darmo",
+  "nama": "Pak Darmo",
+  "deskripsi": "Kakek bijak berkumis, peci hitam, kemeja cokelat tua, celana abu-abu, berkacamata.",
+  "kelamin": "pria",
+  "ras": "asia",
+  "usia": "lansia",
+  "badan": "kurus",
+  "tinggi": 1.0,
+  "kulit": "#b57a52",
+  "rambut": {
+    "model": "botak_tepi",
+    "warna": "#c9c6c0"
+  },
+  "penutup_kepala": {
+    "model": "peci",
+    "warna": "#1c1c1f"
+  },
+  "baju": {
+    "warna": "#7a4b2e",
+    "lengan": "panjang"
+  },
+  "bawahan": {
+    "model": "celana",
+    "warna": "#6d6f75"
+  },
+  "sepatu": "#2a211c",
+  "wajah": {
+    "kumis": true,
+    "jenggot": false,
+    "kacamata": true,
+    "pipi_merah": false
+  }
+}

@@ -1,0 +1,6755 @@
+"""Pembangun adegan 3D Studio Video AI — dijalankan DI DALAM Blender, bukan di Python aplikasi.
+
+    blender -b --factory-startup --python-exit-code 1 -P studio3d/build.py -- <scene.json> <folder_keluar>
+            [--preview] [--stills 1,40,90]   (--stills = hanya render frame tertentu)
+
+Semua isi adegan berasal dari DATA (tanpa gambar AI):
+  - studio3d/characters/<id>.json : desain tokoh (bentuk & warna, lihat catalog.py)
+  - scene.json                    : naskah sutradara (lokasi, properti, tokoh + aksi, kamera)
+
+Menambah tokoh  = menambah file JSON di characters/ (atau minta Claude: agents/blender_agent.design_character).
+Menambah benda  = tambah fungsi p_<jenis> + daftarkan di PROPS (dan catalog.PROPERTI).
+Menambah aksi   = tambah di _gesture() (dan catalog.AKSI).
+Hasil: <folder_keluar>/frames/f_0001.png ... (dirangkai jadi MP4 oleh agents/blender_agent.py).
+"""
+import json
+import math
+import os
+import random
+import sys
+import time
+from pathlib import Path
+
+import bmesh
+import bpy
+from mathutils import Euler, Matrix, Vector
+
+KODE = Path(__file__).resolve().parent
+# data (tokoh, benda, manusia) boleh berada di folder lain daripada kodenya (dipakai saat menguji salinan mesin)
+HERE = Path(os.environ.get("STUDIO3D_DATA") or KODE)
+CHAR_DIR = HERE / "characters"
+sys.path.insert(0, str(HERE))
+if KODE != HERE:
+    sys.path.insert(0, str(KODE))
+import gerak as G   # noqa: E402  gerak tokoh yang halus: pijakan kaki, peredam pegas (Python murni)
+import kode_aman    # noqa: E402  pemeriksa & pembatas kode perancang benda generasi 2
+import pahat        # noqa: E402  kotak alat pemahat benda generasi 2 (bentuk organik, gradasi warna)
+try:    # pilihan: tokoh manusia realistis (butuh data di studio3d/manusia, lihat siapkan_manusia.py)
+    import orang as O
+    HUMAN_OK = O.H.available()
+except Exception as _e:   # numpy/berkas rusak: tetap jalan dengan tokoh kartun
+    print(f"WARNING modul tokoh manusia tidak bisa dimuat: {_e!r}", flush=True)
+    O, HUMAN_OK = None, False
+
+argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+if len(argv) < 2:
+    raise SystemExit("pakai: blender -b -P build.py -- <scene.json> <folder_keluar> [--preview]")
+SCENE_PATH, OUT = Path(argv[0]), Path(argv[1])
+PREVIEW = "--preview" in argv
+STILLS = [int(x) for x in argv[argv.index("--stills") + 1].split(",")] if "--stills" in argv else []
+AUDIT_ONLY = "--audit" in argv   # hanya susun adegan + tulis laporan.json, tanpa merender
+SPEC = json.loads(SCENE_PATH.read_text(encoding="utf-8"))
+# gaya tokoh: "kartun" (bawaan: orang kartun seperti sebelumnya) atau "realistis" (manusia MakeHuman); benda & latar
+# selalu realistis
+HUMAN = HUMAN_OK and (SPEC.get("gaya_tokoh") or os.environ.get("STUDIO3D_TOKOH") or "kartun") == "realistis"
+# gaya gambar: "" (bawaan: benda & latar realistis) atau "datar" (warna rata seperti animasi vektor 2D: tanpa
+# tekstur, tanpa garis tepi, bayangan tipis dua tingkat)
+DATAR = (SPEC.get("gaya") or os.environ.get("STUDIO3D_GAYA") or "") == "datar"
+# gambar milik pengguna (foto produk, logo, tangkapan layar): id -> {"berkas", "w", "h", "alpha"}; dipakai sebagai
+# `jenis` benda dan tampil APA ADANYA di papan yang selalu menghadap kamera (lihat p_gambar)
+GAMBAR = SPEC.get("gambar") or {}
+# gerak tokoh: bawaan = gerak halus (pijakan kaki terkunci, peredam pegas); "lama" = cara sebelumnya (pembanding)
+GERAK_LAMA = (SPEC.get("gerak") or os.environ.get("STUDIO3D_GERAK") or "") == "lama"
+# gaya gambar tambahan: setelan tiap gaya. Gaya "" (realistis, bawaan) dan "datar" TIDAK ada di sini: jalurnya tidak
+# berubah sedikit pun. Tokohnya tetap rancangan kartun yang sama di semua gaya; hanya cara mewarnainya yang berbeda.
+#   bahan : "cel"  = warna rata bertingkat (memancar sendiri seperti gaya datar), ragamnya di `ragam`
+#           "liat" = bahan nyata tanpa tekstur (tanah liat / plastik doff)
+#           "pbr"  = bahan realistis apa adanya (yang berbeda hanya kamera & pascaolah)
+#   sat, val, angkat : pengubah palet (kejenuhan x, kecerahan x, diangkat ke arah putih 0..1)
+#   garis_tokoh : tebal garis tepi tokoh (inverted hull) terhadap tebal biasa; 0 = tanpa garis
+#   garis : garis tepi SEMUA benda lewat kompositor: px = tebal pada gambar setinggi/selebar 720, kuat = kepekatan
+#   tajuk : tajuk pohon & semak berupa gumpalan polos | awan : awan bertepi tegas
+#   sun_k, amb_k, energi_k : kelembutan bayangan matahari, cahaya langit, kuat matahari (pengali)
+#   lapis : bayangan tipis di tepi tiap bentuk, seperti tumpukan guntingan kertas (kompositor)
+#   iso : kamera sejajar (tanpa perspektif) dari atas-samping; lebar = pengali lebar gambar | fokus : pengali bukaan lensa (< 1 = latar lebih kabur)
+#   pasca : pascaolah kompositor ("garis", "kertas", "cat_air", "film")
+GAYA = str(SPEC.get("gaya") or os.environ.get("STUDIO3D_GAYA") or "")
+GAYA_ATUR = {
+    "clay": dict(bahan="liat", sat=1.08, val=0.94, angkat=0.08, kasar=0.72, timbul=0.16, kilau=0.3,
+                 garis_tokoh=0.0, tajuk=True, awan=True, sun_k=3.0, amb_k=1.0, energi_k=0.95),
+    "isometrik": dict(bahan="liat", sat=1.08, val=1.0, angkat=0.06, kasar=0.5, timbul=0.0, kilau=0.0,
+                      garis_tokoh=0.0, tajuk=True, awan=True, sun_k=2.0, amb_k=1.1, iso=True, lebar=1.1),
+    "sinematik": dict(bahan="pbr", fokus=0.42, pasca="film"),
+    "anime": dict(bahan="cel", ragam="anime", sat=1.2, val=1.04, angkat=0.0, garis_tokoh=1.0, tajuk=True, awan=True,
+                  garis=dict(px=1.2, kuat=0.9), pasca="garis"),
+    "komik": dict(bahan="cel", ragam="komik", sat=1.4, val=1.06, angkat=0.0, garis_tokoh=1.8, tajuk=True, awan=True,
+                  warna_garis="#0b0b0e", garis=dict(px=2.2, kuat=1.0), pasca="garis"),
+    "kertas": dict(bahan="cel", ragam="kertas", sat=1.0, val=1.0, angkat=0.04, garis_tokoh=0.0, tajuk=True, awan=True,
+                   lapis=True, pasca="kertas"),
+    "cat_air": dict(bahan="cel", ragam="cat_air", sat=0.96, val=1.0, angkat=0.1, garis_tokoh=0.7, tajuk=True,
+                    warna_garis="#5a4638", garis=dict(px=1.0, kuat=0.55), pasca="cat_air"),
+}
+GY = GAYA_ATUR.get(GAYA)    # None = gaya lama (realistis / datar)
+HALUS = [False]             # True selama benda berhelai tipis (ilalang, pelepah, jarum pinus) dibangun: tanpa garis tepi
+_NO_BAHAN = [0]
+
+
+def _aov(nt, tokoh=False):
+    """Gaya bergaris tepi: tiap bahan menulis warna pengenal ke AOV "gid" (kompositor menarik garis di perbatasan
+    warna itu) dan izin garis ke AOV "gok". Benda: pengenal acak per objek + per bahan. Tokoh: satu nilai tetap
+    (garis tepi tokoh sudah dibuat dengan inverted hull). Gaya tanpa garis: tidak menambah apa pun."""
+    if not (GY and (GY.get("garis") or GY.get("lapis"))):
+        return
+    N, Lk = nt.nodes, nt.links.new
+    gid = N.new("ShaderNodeOutputAOV")
+    gid.aov_name = "gid"
+    gok = N.new("ShaderNodeOutputAOV")
+    gok.aov_name = "gok"
+    gok.inputs["Value"].default_value = 0.0 if HALUS[0] else 1.0
+    if tokoh:
+        gid.inputs["Color"].default_value = (0.5, 0.5, 0.5, 1.0)
+        return
+    _NO_BAHAN[0] += 1
+    k = _NO_BAHAN[0]
+    oi = N.new("ShaderNodeObjectInfo")
+    cc = N.new("ShaderNodeCombineColor")
+    Lk(oi.outputs["Random"], cc.inputs[0])
+    cc.inputs[1].default_value = (k * 0.6180339) % 1.0
+    cc.inputs[2].default_value = (k * 0.3819660 + 0.17) % 1.0
+    Lk(cc.outputs[0], gid.inputs["Color"])
+
+
+def info(msg):
+    print(f"INFO {msg}", flush=True)
+
+
+def warn(msg):
+    print(f"WARNING {msg}", flush=True)
+
+
+# ------------------------------------------------------------------ util
+def lin(hex_):
+    """'#rrggbb' (sRGB) -> RGBA linear (warna di node Blender selalu linear)."""
+    h = str(hex_).lstrip("#")
+    try:
+        c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    except ValueError:
+        c = [0.5, 0.5, 0.5]
+    c = [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+    return (c[0], c[1], c[2], 1.0)
+
+
+def lum(rgba):
+    return 0.2126 * rgba[0] + 0.7152 * rgba[1] + 0.0722 * rgba[2]
+
+
+def smooth(u):
+    u = max(0.0, min(1.0, u))
+    return u * u * (3 - 2 * u)
+
+
+def lerp(a, b, u):
+    return a + (b - a) * u
+
+
+def wrap(a):
+    return (a + math.pi) % (2 * math.pi) - math.pi
+
+
+def window(t, a, b, ramp=0.25):
+    """Amplop 0..1 di dalam [a, b] dengan naik/turun halus."""
+    if t <= a or t >= b:
+        return 0.0
+    r = max(1e-3, min(ramp, (b - a) / 2))
+    return smooth((t - a) / r) * smooth((b - t) / r)
+
+
+def v2(p):
+    return Vector((float(p[0]), float(p[1])))
+
+
+# ------------------------------------------------------------------ cahaya & suasana
+WAKTU = {
+    "senja": dict(elev=14, azim=235, sun="#ffb478", energy=3.9, top="#31457c", mid="#b07a86", horizon="#f6b784",
+                  glow="#ffd2a0", glow_dir=(0.3, 1.0, 0.06), ambient="#8d86ad", amb=0.75, sky=1.0,
+                  lit="#fff3e3", midt="#ead7cc", shadow="#8b7299", line="#2b1e27"),
+    "pagi": dict(elev=26, azim=240, sun="#fff0da", energy=4.2, top="#4f86cf", mid="#9fc2ea", horizon="#f3e3cc",
+                 glow="#fff4de", glow_dir=(0.3, 1.0, 0.12), ambient="#a9bfdf", amb=0.85, sky=1.15,
+                 lit="#ffffff", midt="#e6e8ef", shadow="#8e97b9", line="#232838"),
+    "siang": dict(elev=52, azim=230, sun="#fffaf0", energy=4.6, top="#2f6fd0", mid="#7fb1ea", horizon="#d3e8fb",
+                  glow=None, glow_dir=(0, 1, 0.5), ambient="#b4c9ea", amb=0.9, sky=1.2,
+                  lit="#ffffff", midt="#e8edf5", shadow="#93a0c2", line="#1f2433"),
+    "malam": dict(elev=40, azim=220, sun="#a9bcff", energy=1.5, top="#050918", mid="#111938", horizon="#27325f",
+                  glow="#c9d5ff", glow_dir=(-0.4, 1.0, 0.35), ambient="#34437c", amb=0.9, sky=1.0,
+                  lit="#cdd7ff", midt="#8f9cd2", shadow="#4c5389", line="#0b0d18"),
+    "mendung": dict(elev=42, azim=230, sun="#eceef2", energy=1.7, top="#77818e", mid="#a3abb6", horizon="#cdd1d6",
+                    glow=None, glow_dir=(0, 1, 0.5), ambient="#b3bac4", amb=1.25, sky=1.1,
+                    lit="#f3f4f6", midt="#dadde2", shadow="#a3a8b6", line="#2a2d33"),
+}
+TANAH = {
+    "retak": dict(base="#c39a67", var="#a98152", crack="#4d3524", cracks=True, scale=1.35),
+    "tanah": dict(base="#96724e", var="#7b5b3d", fine=12.0),
+    "rumput": dict(base="#5f8f3f", var="#476f2f", fine=26.0),
+    "pasir": dict(base="#dcc391", var="#c9ac76", fine=40.0),
+    "batu": dict(base="#908a83", var="#746f69", crack="#514c47", cracks=True, scale=1.4),
+    "salju": dict(base="#eef2f8", var="#d5deeb", rough=0.7),
+    "laut": dict(base="#2a6f97", var="#1c5377", water=True),
+    "angkasa": dict(base="#23252f", var="#17181f"),   # luar angkasa: tidak ada tanah (lihat SPACE)
+}
+# luar angkasa: tanpa tanah, langit hitam berbintang, cahaya keras dari satu arah, bayangan hampir hitam
+SPACE = (SPEC.get("lokasi") or {}).get("tanah") == "angkasa"
+ANGKASA = dict(elev=24, azim=205, sun="#fff4e2", energy=5.2, top="#010208", mid="#02030c", horizon="#04061a",
+               glow=None, glow_dir=(0, 1, 0.5), ambient="#1c2444", amb=0.5, sky=1.0,
+               lit="#ffffff", midt="#c5cbe6", shadow="#2c3260", line="#07080f")
+STAR = [None]   # pusat benda "bintang" di set (diisi find_star): planet bawaan diterangi dari sana
+
+# Kualitas render (diukur di PC i5-14400 + Intel UHD 730, adegan uji coba, per frame):
+#   cepat ±1,3 dtk | standar ±1,7 dtk | tinggi ±4,3 dtk.  skala = ukuran render terhadap video akhir.
+KUALITAS = {
+    "cepat": dict(skala=2 / 3, sampel=8, steps=2, shadow=0.5, sun_angle=0.6, ao=False),
+    "standar": dict(skala=2 / 3, sampel=8, steps=3, shadow=1.0, sun_angle=1.0, ao=True),
+    "tinggi": dict(skala=1.0, sampel=16, steps=6, shadow=1.0, sun_angle=1.2, ao=True),
+}
+Q = KUALITAS.get(SPEC.get("kualitas")) or KUALITAS["standar"]
+
+L = {}          # preset cahaya aktif
+TH = (0.1, 0.4)  # ambang kartun: bayangan -> tengah -> terang
+FOG = (10.0, 90.0, 0.8)
+COLL = None
+MATS = {}
+
+
+# ------------------------------------------------------------------ bentuk dasar (bmesh)
+def bm_sphere(rx, ry=None, rz=None, seg=24, rings=12):
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=seg, v_segments=rings, radius=1.0)
+    bmesh.ops.scale(bm, vec=(rx, rx if ry is None else ry, rx if rz is None else rz), verts=bm.verts)
+    return bm
+
+
+def bm_cone(r_bottom, r_top, depth, seg=16):
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=seg,
+                          radius1=r_bottom, radius2=r_top, depth=depth)
+    return bm
+
+
+def bm_box(sx, sy, sz):
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, vec=(sx, sy, sz), verts=bm.verts)
+    return bm
+
+
+def bm_ico(r, sub=1):
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=r)
+    return bm
+
+
+def bm_torus(R, r, a0=0.0, a1=2 * math.pi, seg=24, seg_r=8):
+    """Cincin/busur di bidang XZ (menghadap -Y)."""
+    bm = bmesh.new()
+    closed = abs((a1 - a0) - 2 * math.pi) < 1e-6
+    n = seg if closed else seg + 1
+    rings = []
+    for i in range(n):
+        a = a0 + (a1 - a0) * i / seg
+        radial = Vector((math.cos(a), 0, math.sin(a)))
+        c = radial * R
+        rings.append([bm.verts.new(c + radial * (r * math.cos(b)) + Vector((0, r * math.sin(b), 0)))
+                      for b in (2 * math.pi * j / seg_r for j in range(seg_r))])
+    for i in range(n if closed else n - 1):
+        A, B = rings[i], rings[(i + 1) % n]
+        for j in range(seg_r):
+            bm.faces.new((A[j], A[(j + 1) % seg_r], B[(j + 1) % seg_r], B[j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return bm
+
+
+def bm_extrude(profile, thickness):
+    """Siluet 2D [[x, z], ...] (bidang XZ) diberi ketebalan sepanjang Y."""
+    pts = [(float(a), float(b)) for a, b in profile]
+    if len(pts) >= 2 and pts[0] == pts[-1]:
+        pts.pop()
+    if len(pts) < 3:
+        return bm_box(0.2, thickness, 0.2)
+    bm = bmesh.new()
+    h = thickness / 2
+    front = [bm.verts.new((x, -h, z)) for x, z in pts]
+    back = [bm.verts.new((x, h, z)) for x, z in pts]
+    n = len(pts)
+    try:
+        bm.faces.new(front)
+        bm.faces.new(list(reversed(back)))
+    except ValueError:
+        pass
+    for i in range(n):
+        j = (i + 1) % n
+        try:
+            bm.faces.new((front[i], back[i], back[j], front[j]))
+        except ValueError:
+            pass
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return bm
+
+
+def bm_lathe(profile, seg=24):
+    """Profil [[jari-jari, z], ...] diputar mengelilingi sumbu Z (guci, kubah, menara, lonceng)."""
+    pts = [(max(0.0, float(r)), float(z)) for r, z in profile]
+    if len(pts) < 2:
+        return bm_sphere(0.2)
+    bm = bmesh.new()
+    rings = []
+    for r, z in pts:
+        if r < 1e-4:
+            rings.append([bm.verts.new((0, 0, z))])
+        else:
+            rings.append([bm.verts.new((r * math.cos(2 * math.pi * k / seg), r * math.sin(2 * math.pi * k / seg), z))
+                          for k in range(seg)])
+    for A, B in zip(rings, rings[1:]):
+        for k in range(seg):
+            a0, a1 = A[k % len(A)], A[(k + 1) % len(A)]
+            b0, b1 = B[k % len(B)], B[(k + 1) % len(B)]
+            face = [v for i, v in enumerate((a0, a1, b1, b0)) if v not in (a0, a1, b1, b0)[:i]]
+            if len(face) >= 3:
+                try:
+                    bm.faces.new(face)
+                except ValueError:
+                    pass
+    for ring in (rings[0], rings[-1]):  # tutup ujung yang terbuka
+        if len(ring) > 1:
+            try:
+                bm.faces.new(ring)
+            except ValueError:
+                pass
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return bm
+
+
+def bm_loft(sections, kind="bulat", n=16):
+    """Badan memanjang sumbu X dari penampang [[x, lebar, tinggi, z_bawah], ...].
+
+    kind: bulat (elips: badan pesawat/hewan), kotak (persegi membulat: mobil/gerbong),
+          u (lambung terbuka di atas dengan dinding tebal: perahu/bak/gerobak).
+    """
+    secs = sorted(([float(v) for v in s[:4]] for s in sections if len(s) >= 4), key=lambda s: s[0])
+    if len(secs) < 2:
+        return bm_box(0.3, 0.3, 0.3)
+
+    def ring(x, w, h, zb):
+        w, h = max(w, 0.012), max(h, 0.012)
+        pts = []
+        if kind == "u":
+            outer = [(-math.cos(math.pi * k / (n - 1)) * w / 2, zb + h - math.sin(math.pi * k / (n - 1)) * h)
+                     for k in range(n)]
+            wall = min(0.12 * w, 0.1 * h, 0.08)
+            wi, hi = max(w - 2 * wall, 0.004), max(h - wall, 0.004)
+            inner = [(-math.cos(math.pi * k / (n - 1)) * wi / 2, zb + h - math.sin(math.pi * k / (n - 1)) * hi)
+                     for k in range(n)]
+            pts = outer + inner[::-1]
+        else:
+            p = 2.0 if kind == "bulat" else 5.0  # superelips: 2 = elips, 5 = kotak membulat
+            for k in range(2 * n):
+                a = 2 * math.pi * k / (2 * n)
+                c, s_ = math.cos(a), math.sin(a)
+                pts.append((abs(c) ** (2 / p) * (1 if c >= 0 else -1) * w / 2,
+                            zb + h / 2 + abs(s_) ** (2 / p) * (1 if s_ >= 0 else -1) * h / 2))
+        return [bm.verts.new((x, y, z)) for y, z in pts]
+
+    bm = bmesh.new()
+    rings = [ring(*s) for s in secs]
+    m = len(rings[0])
+    for A, B in zip(rings, rings[1:]):
+        for k in range(m):
+            try:
+                bm.faces.new((A[k], A[(k + 1) % m], B[(k + 1) % m], B[k]))
+            except ValueError:
+                pass
+    for r in (rings[0], rings[-1]):
+        try:
+            bm.faces.new(r)
+        except ValueError:
+            pass
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return bm
+
+
+def move(bm, x=0.0, y=0.0, z=0.0):
+    bmesh.ops.translate(bm, vec=(x, y, z), verts=bm.verts)
+    return bm
+
+
+def rot(bm, x=0.0, y=0.0, z=0.0):
+    bmesh.ops.rotate(bm, cent=(0, 0, 0), matrix=Euler((x, y, z), "XYZ").to_matrix(), verts=bm.verts)
+    return bm
+
+
+def merge(*bms):
+    out = bmesh.new()
+    for b in bms:
+        me = bpy.data.meshes.new("_tmp")
+        b.to_mesh(me)
+        out.from_mesh(me)
+        bpy.data.meshes.remove(me)
+        b.free()
+    return out
+
+
+# ------------------------------------------------------------------ objek
+def empty(name, parent=None, loc=(0, 0, 0)):
+    ob = bpy.data.objects.new(name, None)
+    ob.empty_display_size = 0.1
+    COLL.objects.link(ob)
+    if parent:
+        ob.parent = parent
+    ob.location = loc
+    return ob
+
+
+def make(name, bm, mat, parent=None, loc=(0, 0, 0), rot_=(0, 0, 0), smooth_=True, line=0.0):
+    """Buat objek dari bmesh. line > 0 = garis tepi kartun (inverted hull) setebal itu: dipakai tokoh kartun."""
+    bm.normal_update()
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    me.materials.append(mat)
+    if smooth_:
+        me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
+    me.update()
+    ob = bpy.data.objects.new(name, me)
+    COLL.objects.link(ob)
+    if parent:
+        ob.parent = parent
+    ob.location = loc
+    ob.rotation_euler = rot_
+    if GY:
+        line *= GY.get("garis_tokoh", 1.0)
+    if line > 0 and not DATAR:
+        for v in bm.verts:
+            v.co += v.normal * line
+        bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
+        hm = bpy.data.meshes.new(name + ".garis")
+        bm.to_mesh(hm)
+        hm.materials.append(line_mat())
+        ho = bpy.data.objects.new(name + ".garis", hm)
+        COLL.objects.link(ho)
+        ho.parent = ob
+        try:
+            ho.visible_shadow = False
+        except AttributeError:
+            pass
+    bm.free()
+    return ob
+
+
+# ------------------------------------------------------------------ bahan realistis (PBR, semuanya prosedural)
+def _fog_fac(nt):
+    N, Lk = nt.nodes, nt.links.new
+    cam = N.new("ShaderNodeCameraData")
+    mr = N.new("ShaderNodeMapRange")
+    mr.clamp = True
+    mr.inputs["From Min"].default_value = FOG[0]
+    mr.inputs["From Max"].default_value = FOG[1]
+    mr.inputs["To Min"].default_value = 0.0
+    mr.inputs["To Max"].default_value = FOG[2]
+    Lk(cam.outputs["View Distance"], mr.inputs["Value"])
+    return mr.outputs["Result"]
+
+
+def _finish(m, nt, shader):
+    """Pasang kabut jarak (benda jauh memudar ke warna cakrawala) lalu keluaran material."""
+    N, Lk = nt.nodes, nt.links.new
+    em = N.new("ShaderNodeEmission")
+    em.inputs["Color"].default_value = lin(L["horizon"])
+    em.inputs["Strength"].default_value = L.get("sky", 1.0)
+    mix = N.new("ShaderNodeMixShader")
+    Lk(_fog_fac(nt), mix.inputs[0])
+    Lk(shader, mix.inputs[1])
+    Lk(em.outputs[0], mix.inputs[2])
+    out = N.new("ShaderNodeOutputMaterial")
+    Lk(mix.outputs[0], out.inputs["Surface"])
+    _aov(nt)
+    return m
+
+
+def _new_mat(name):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    m.node_tree.nodes.clear()
+    return m, m.node_tree
+
+
+def alb(hex_, cap=0.8):
+    """Warna linear dengan kecerahan dibatasi (cat paling putih pun memantulkan < 85% cahaya): putih tidak terbakar."""
+    c = lin(hex_)
+    m = max(c[:3])
+    return (c[0] * cap / m, c[1] * cap / m, c[2] * cap / m, 1.0) if m > cap else c
+
+
+def _rgb(nt, hex_):
+    n = nt.nodes.new("ShaderNodeRGB")
+    n.outputs[0].default_value = alb(hex_)
+    return n.outputs[0]
+
+
+def _mixc(a, b, k):
+    return tuple(a[i] + (b[i] - a[i]) * k for i in range(3)) + (1.0,)
+
+
+def _principled(nt, rough=0.6, metal=0.0, spec=0.5, sheen=0.0):
+    b = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    b.inputs["Roughness"].default_value = rough
+    b.inputs["Metallic"].default_value = metal
+    for key, val in (("Specular IOR Level", spec), ("Sheen Weight", sheen)):
+        if key in b.inputs:
+            b.inputs[key].default_value = val
+    return b
+
+
+def _motif(nt, hex_, hex2, motif, conv=None):
+    """Motif kain sederhana di shader: garis, kotak, bintik, batik."""
+    N, Lk = nt.nodes, nt.links.new
+    tc = N.new("ShaderNodeTexCoord")
+    sep = N.new("ShaderNodeSeparateXYZ")
+    Lk(tc.outputs["Object"], sep.inputs[0])
+
+    def band(sock, freq):
+        m1 = N.new("ShaderNodeMath")
+        m1.operation = "MULTIPLY"
+        m1.inputs[1].default_value = freq
+        Lk(sock, m1.inputs[0])
+        m2 = N.new("ShaderNodeMath")
+        m2.operation = "FRACT"
+        Lk(m1.outputs[0], m2.inputs[0])
+        m3 = N.new("ShaderNodeMath")
+        m3.operation = "GREATER_THAN"
+        m3.inputs[1].default_value = 0.5
+        Lk(m2.outputs[0], m3.inputs[0])
+        return m3.outputs[0]
+
+    if motif == "garis":
+        fac = band(sep.outputs["Z"], 11.0)
+    elif motif == "kotak":
+        a, b = band(sep.outputs["Z"], 9.0), band(sep.outputs["X"], 9.0)
+        d = N.new("ShaderNodeMath")
+        d.operation = "SUBTRACT"
+        Lk(a, d.inputs[0])
+        Lk(b, d.inputs[1])
+        ab = N.new("ShaderNodeMath")
+        ab.operation = "ABSOLUTE"
+        Lk(d.outputs[0], ab.inputs[0])
+        fac = ab.outputs[0]
+    else:  # bintik / batik
+        vor = N.new("ShaderNodeTexVoronoi")
+        vor.inputs["Scale"].default_value = 26.0 if motif == "bintik" else 15.0
+        Lk(tc.outputs["Object"], vor.inputs["Vector"])
+        if motif == "bintik":
+            lt = N.new("ShaderNodeMath")
+            lt.operation = "LESS_THAN"
+            lt.inputs[1].default_value = 0.3
+            Lk(vor.outputs["Distance"], lt.inputs[0])
+            fac = lt.outputs[0]
+        else:
+            fac = band(vor.outputs["Distance"], 3.2)
+    mix = N.new("ShaderNodeMix")
+    mix.data_type = "RGBA"
+    Lk(fac, mix.inputs[0])
+    mix.inputs[6].default_value = (conv or alb)(hex_)
+    mix.inputs[7].default_value = (conv or alb)(hex2 or hex_)
+    return mix.outputs[2]
+
+
+# bahan -> kekasaran, logam, pola permukaan, (skala pola, kuat variasi warna, kuat timbul, jarak timbul)
+BAHAN = {
+    "cat": dict(rough=0.55, pat="halus", p=(3.0, 0.12, 0.15, 0.004)),          # permukaan dicat / polos
+    "kayu": dict(rough=0.74, pat="kayu", p=(2.2, 0.38, 0.55, 0.006)),
+    "papan": dict(rough=0.78, pat="kayu", p=(1.4, 0.45, 0.7, 0.008)),
+    "bambu": dict(rough=0.6, pat="kayu", p=(3.0, 0.3, 0.4, 0.004)),
+    "jerami": dict(rough=0.95, pat="serat", p=(22.0, 0.45, 0.9, 0.012)),
+    "logam": dict(rough=0.36, metal=1.0, pat="logam", p=(9.0, 0.16, 0.12, 0.002)),
+    "besi": dict(rough=0.6, metal=0.85, pat="logam", p=(5.0, 0.35, 0.3, 0.004)),      # besi tua, sedikit berkarat
+    "emas": dict(rough=0.28, metal=1.0, pat="logam", p=(9.0, 0.1, 0.08, 0.002)),
+    "batu": dict(rough=0.93, pat="batu", p=(2.4, 0.4, 0.9, 0.02)),
+    "bata": dict(rough=0.9, pat="bata", p=(1.0, 0.3, 0.8, 0.012)),
+    "tembok": dict(rough=0.88, pat="batu", p=(0.9, 0.16, 0.25, 0.006)),
+    "genteng": dict(rough=0.82, pat="genteng", p=(1.0, 0.3, 0.9, 0.02)),
+    "kain": dict(rough=0.9, sheen=0.35, pat="kain", p=(260.0, 0.14, 0.3, 0.003)),
+    "tali": dict(rough=0.92, pat="serat", p=(40.0, 0.3, 0.7, 0.006)),
+    "kulit": dict(rough=0.46, pat="halus", p=(14.0, 0.2, 0.3, 0.003)),
+    "kertas": dict(rough=0.85, pat="halus", p=(6.0, 0.1, 0.1, 0.002)),
+    "karet": dict(rough=0.75, pat="halus", p=(8.0, 0.08, 0.15, 0.003)),
+    "plastik": dict(rough=0.32, pat="halus", p=(3.0, 0.04, 0.05, 0.002)),
+    "kaca": dict(rough=0.05, spec=1.0, pat=None, p=(1, 0, 0, 0)),
+    "air": dict(rough=0.06, spec=0.9, pat="air", p=(0.9, 0.3, 0.5, 0.2)),
+    "daun": dict(rough=0.55, pat="daun", p=(5.0, 0.45, 0.5, 0.02)),
+    "tanah": dict(rough=1.0, pat="batu", p=(1.6, 0.3, 0.7, 0.02)),
+    "salju": dict(rough=0.75, pat="halus", p=(2.0, 0.05, 0.3, 0.02)),
+    "kulit_orang": dict(rough=0.55, spec=0.35, pat=None, p=(1, 0, 0, 0)),
+    # --- bahan benda rinci (generasi 2)
+    "kulit_buah": dict(rough=0.34, spec=0.55, pat="halus", p=(26.0, 0.07, 0.22, 0.0015)),   # kulit buah/sayur berlilin
+    "daging_buah": dict(rough=0.5, spec=0.5, pat="halus", p=(40.0, 0.1, 0.3, 0.002)),       # daging buah, kue, adonan
+    "bulu": dict(rough=0.92, sheen=0.6, pat="serat", p=(70.0, 0.22, 0.75, 0.006)),          # bulu hewan pendek
+    "cairan": dict(rough=0.1, spec=0.45, pat=None, p=(1, 0, 0, 0), glow=0.16),              # susu, madu, sirup, cat basah
+    "keramik": dict(rough=0.22, spec=0.6, pat="halus", p=(3.0, 0.04, 0.05, 0.001)),         # porselen, gerabah berglasir
+    "tembikar": dict(rough=0.85, pat="batu", p=(6.0, 0.14, 0.35, 0.004)),                   # tanah liat bakar
+    "lilin": dict(rough=0.42, spec=0.4, pat="halus", p=(5.0, 0.05, 0.08, 0.001)),           # sabun, lilin, cokelat
+    "busa": dict(rough=0.85, pat="halus", p=(30.0, 0.05, 0.6, 0.006)),                      # busa sabun, krim, kapas
+    "kaca_bening": dict(rough=0.05, spec=0.3, pat=None, p=(1, 0, 0, 0), alpha=0.1),         # kaca/plastik tembus pandang
+}
+
+
+ANIM = [0, 24]   # jumlah frame & fps adegan (diisi main): dipakai bahan yang bergerak (air mengalir)
+
+
+def _flow(nt, mp, vx, vy):
+    """Pola riak air bergeser pelan sepanjang adegan (air tidak tampak beku): lokasi node Mapping dianimasikan."""
+    n, fps = ANIM
+    if n <= 1:
+        return
+    try:
+        sock = mp.inputs["Location"]
+        sock.default_value = (0.0, 0.0, 0.0)
+        sock.keyframe_insert("default_value", frame=1)
+        sock.default_value = (-vx * n / fps, -vy * n / fps, 0.0)
+        sock.keyframe_insert("default_value", frame=n + 1)
+        for fc in _fcurves(nt):
+            for kp in fc.keyframe_points:
+                kp.interpolation = "LINEAR"
+    except Exception as e:   # noqa: BLE001 - air diam lebih baik daripada render gagal
+        warn(f"riak air tidak bisa digerakkan: {e!r}")
+
+
+def _surface(nt, col, pat, p):
+    """Variasi warna + tonjolan halus khas bahan. -> (soket warna, soket normal atau None)."""
+    if not pat:
+        return col, None
+    N, Lk = nt.nodes, nt.links.new
+    scale, cvar, bstr, bdist = p
+    tc = N.new("ShaderNodeTexCoord")
+    vec = tc.outputs["Object"]
+
+    def noise(sc, detail=4.0, v=None, stretch=None, flow=None):
+        n = N.new("ShaderNodeTexNoise")
+        n.inputs["Scale"].default_value = sc
+        n.inputs["Detail"].default_value = detail
+        src = v or vec
+        if stretch:
+            mp = N.new("ShaderNodeMapping")
+            mp.inputs["Scale"].default_value = stretch
+            Lk(src, mp.inputs["Vector"])
+            src = mp.outputs["Vector"]
+            if flow:
+                _flow(nt, mp, *flow)
+        Lk(src, n.inputs["Vector"])
+        return n.outputs["Fac"]
+
+    def shade(fac, lo, hi):
+        """warna dikali nilai antara lo..hi mengikuti fac."""
+        mr = N.new("ShaderNodeMapRange")
+        mr.inputs["To Min"].default_value = lo
+        mr.inputs["To Max"].default_value = hi
+        Lk(fac, mr.inputs["Value"])
+        mx = N.new("ShaderNodeMix")
+        mx.data_type, mx.blend_type = "RGBA", "MULTIPLY"
+        mx.inputs[0].default_value = 1.0
+        Lk(col, mx.inputs[6])
+        Lk(mr.outputs["Result"], mx.inputs[7])
+        return mx.outputs[2]
+
+    if pat == "kayu":       # serat memanjang: derau yang ditarik pada satu sumbu + urat halus
+        g1 = noise(scale * 3, 5.0, stretch=(1.0, 1.0, 0.12))
+        g2 = noise(scale * 26, 2.0, stretch=(1.0, 1.0, 0.06))
+        add = N.new("ShaderNodeMath")
+        add.operation = "MULTIPLY_ADD"
+        add.inputs[1].default_value = 0.65
+        Lk(g1, add.inputs[0])
+        Lk(g2, add.inputs[2])
+        hgt = add.outputs[0]
+        col = shade(hgt, 1 - cvar, 1 + cvar * 0.35)
+    elif pat == "serat":
+        hgt = noise(scale, 2.0, stretch=(1.0, 1.0, 0.08))
+        col = shade(hgt, 1 - cvar, 1 + cvar * 0.4)
+    elif pat == "batu":
+        n1 = noise(scale, 6.0)
+        vor = N.new("ShaderNodeTexVoronoi")
+        vor.inputs["Scale"].default_value = scale * 5
+        Lk(vec, vor.inputs["Vector"])
+        add = N.new("ShaderNodeMath")
+        add.operation = "MULTIPLY_ADD"
+        add.inputs[1].default_value = 0.35
+        Lk(vor.outputs["Distance"], add.inputs[0])
+        Lk(n1, add.inputs[2])
+        hgt = add.outputs[0]
+        col = shade(n1, 1 - cvar, 1 + cvar * 0.5)
+    elif pat == "bata":
+        sep = N.new("ShaderNodeSeparateXYZ")
+        Lk(vec, sep.inputs[0])
+        s = N.new("ShaderNodeMath")
+        s.operation = "ADD"
+        Lk(sep.outputs["X"], s.inputs[0])
+        Lk(sep.outputs["Y"], s.inputs[1])
+        cb = N.new("ShaderNodeCombineXYZ")
+        Lk(s.outputs[0], cb.inputs["X"])
+        Lk(sep.outputs["Z"], cb.inputs["Y"])
+        br = N.new("ShaderNodeTexBrick")
+        br.inputs["Scale"].default_value = 4.2 * scale
+        br.inputs["Mortar Size"].default_value = 0.018
+        br.inputs["Color1"].default_value = (1, 1, 1, 1)
+        br.inputs["Color2"].default_value = (1 - cvar, 1 - cvar, 1 - cvar, 1)
+        br.inputs["Mortar"].default_value = (0.55, 0.55, 0.55, 1)
+        Lk(cb.outputs[0], br.inputs["Vector"])
+        mx = N.new("ShaderNodeMix")
+        mx.data_type, mx.blend_type = "RGBA", "MULTIPLY"
+        mx.inputs[0].default_value = 1.0
+        Lk(col, mx.inputs[6])
+        Lk(br.outputs["Color"], mx.inputs[7])
+        col = mx.outputs[2]
+        inv = N.new("ShaderNodeMath")
+        inv.operation = "SUBTRACT"
+        inv.inputs[0].default_value = 1.0
+        Lk(br.outputs["Fac"], inv.inputs[1])
+        hgt = inv.outputs[0]
+    elif pat == "genteng":   # deret genteng: gelombang mendatar + beda warna tiap deret
+        sep = N.new("ShaderNodeSeparateXYZ")
+        Lk(vec, sep.inputs[0])
+        w = N.new("ShaderNodeTexWave")
+        w.wave_type, w.bands_direction = "BANDS", "Z"
+        w.inputs["Scale"].default_value = 3.2 * scale
+        w.inputs["Distortion"].default_value = 0.4
+        Lk(vec, w.inputs["Vector"])
+        w2 = N.new("ShaderNodeTexWave")
+        w2.wave_type, w2.bands_direction = "BANDS", "X"
+        w2.inputs["Scale"].default_value = 4.5 * scale
+        Lk(vec, w2.inputs["Vector"])
+        add = N.new("ShaderNodeMath")
+        add.operation = "MULTIPLY_ADD"
+        add.inputs[1].default_value = 0.5
+        Lk(w2.outputs["Fac"], add.inputs[0])
+        Lk(w.outputs["Fac"], add.inputs[2])
+        hgt = add.outputs[0]
+        col = shade(hgt, 1 - cvar, 1 + cvar * 0.3)
+    elif pat == "kain":
+        hgt = noise(scale, 2.0)
+        col = shade(noise(7.0, 3.0), 1 - cvar, 1 + cvar * 0.5)
+    elif pat == "air":
+        hgt = noise(scale, 3.0, stretch=(1.0, 0.45, 1.0), flow=(0.4, 0.1))
+        col = shade(noise(0.12, 2.0), 1 - cvar, 1 + cvar)
+    elif pat == "daun":
+        hgt = noise(scale * 2.2, 3.0)
+        col = shade(noise(scale, 2.0), 1 - cvar, 1 + cvar)
+    elif pat == "logam":
+        hgt = noise(scale * 8, 2.0)
+        col = shade(noise(scale, 4.0), 1 - cvar, 1 + cvar * 0.4)
+    else:   # halus
+        hgt = noise(scale * 6, 3.0)
+        col = shade(noise(scale, 3.0), 1 - cvar, 1 + cvar * 0.5)
+    bump = N.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = bstr
+    bump.inputs["Distance"].default_value = bdist
+    Lk(hgt, bump.inputs["Height"])
+    return col, bump.outputs["Normal"]
+
+
+def pbr(hex_, bahan="cat", motif=None, hex2=None):
+    """Material realistis: warna dasar + sifat bahan (kayu, logam, batu, kain, kaca, air, daun, ...)."""
+    if motif in (None, "polos"):
+        motif = hex2 = None
+    if bahan not in BAHAN:
+        bahan = "cat"
+    if DATAR:
+        return datar(hex_, bahan, motif, hex2)
+    if GY and GY["bahan"] != "pbr":
+        return bahan_gaya(hex_, bahan, motif, hex2)
+    key = ("pbr", hex_, bahan, motif, hex2)
+    if key in MATS:
+        return MATS[key]
+    b_ = BAHAN[bahan]
+    m, nt = _new_mat(f"{bahan} {hex_}")
+    base = _motif(nt, hex_, hex2, motif) if motif else _rgb(nt, hex_)
+    col, normal = _surface(nt, base, b_.get("pat"), b_["p"])
+    sh = _principled(nt, b_["rough"], b_.get("metal", 0.0), b_.get("spec", 0.5), b_.get("sheen", 0.0))
+    nt.links.new(col, sh.inputs["Base Color"])
+    if normal is not None:
+        nt.links.new(normal, sh.inputs["Normal"])
+    if bahan == "kaca":   # kaca jendela: gelap memantul (tanpa tembus pandang supaya ringan dirender)
+        sh.inputs["Metallic"].default_value = 0.55
+    MATS[key] = _finish(m, nt, sh.outputs[0])
+    return MATS[key]
+
+
+def rinci(bahan="cat", kilap=None, bintik=None, skala=40.0):
+    """Bahan benda generasi 2 (p_kode): warna dasarnya dibaca dari warna PER TITIK (lapisan "c" hasil pahat.py:
+    gradasi, noda, semburat), lalu diberi sifat permukaan bahannya. bintik = warna bintik halus yang ditaburkan
+    (pori buah, karat, pasir); kilap 0..1 menimpa kekasaran bawaan bahan."""
+    if bahan not in BAHAN:
+        bahan = "cat"
+    key = ("rinci", bahan, kilap, bintik, round(float(skala), 1))
+    if key in MATS:
+        return MATS[key]
+    b_ = BAHAN[bahan]
+    m, nt = _new_mat(f"rinci {bahan}")
+    N, Lk = nt.nodes, nt.links.new
+    vc = N.new("ShaderNodeVertexColor")
+    vc.layer_name = "c"
+    base = vc.outputs["Color"]
+    if bintik:
+        tc = N.new("ShaderNodeTexCoord")
+        nz = N.new("ShaderNodeTexNoise")
+        nz.inputs["Scale"].default_value = float(skala)
+        nz.inputs["Detail"].default_value = 1.5
+        Lk(tc.outputs["Object"], nz.inputs["Vector"])
+        ramp = N.new("ShaderNodeValToRGB")
+        ramp.color_ramp.elements[0].position, ramp.color_ramp.elements[1].position = 0.69, 0.75
+        Lk(nz.outputs["Fac"], ramp.inputs["Fac"])
+        mx = N.new("ShaderNodeMix")
+        mx.data_type = "RGBA"
+        Lk(ramp.outputs["Color"], mx.inputs[0])
+        Lk(base, mx.inputs[6])
+        mx.inputs[7].default_value = alb(bintik)
+        base = mx.outputs[2]
+    if DATAR:
+        MATS[key] = _finish_cel(m, nt, _toon_shade(nt, base, soft=float(SPEC.get("_lembut", 0.5))))
+        return MATS[key]
+    if GY and GY["bahan"] != "pbr" and not b_.get("alpha"):   # gaya tambahan (benda bening tetap bening)
+        base = _palet(nt, base)
+        if GY["bahan"] == "liat":
+            MATS[key] = _finish(m, nt, _liat(nt, base, bahan, kilap))
+        else:
+            MATS[key] = _akhir_gaya(m, nt, _bayang_gaya(nt, base))
+        return MATS[key]
+    col, normal = _surface(nt, base, b_.get("pat"), b_["p"])
+    rough = b_["rough"] if kilap is None else max(0.03, min(1.0, 1.0 - float(kilap)))
+    sh = _principled(nt, rough, b_.get("metal", 0.0), b_.get("spec", 0.5), b_.get("sheen", 0.0))
+    Lk(col, sh.inputs["Base Color"])
+    if normal is not None:
+        Lk(normal, sh.inputs["Normal"])
+    if b_.get("glow") and "Emission Color" in sh.inputs:   # cairan: sedikit bercahaya dari dalam (madu tampak bening keemasan)
+        Lk(col, sh.inputs["Emission Color"])
+        sh.inputs["Emission Strength"].default_value = b_["glow"]
+    if b_.get("alpha"):   # kaca/plastik bening: isi di dalamnya (madu, air, selai) tetap terlihat
+        sh.inputs["Alpha"].default_value = b_["alpha"]
+        for attr, val in (("surface_render_method", "BLENDED"), ("blend_method", "BLEND"),
+                          ("use_transparency_overlap", False), ("show_transparent_back", False)):
+            if hasattr(m, attr):
+                try:
+                    setattr(m, attr, val)
+                except (TypeError, AttributeError):
+                    pass
+    MATS[key] = _finish(m, nt, sh.outputs[0])
+    return MATS[key]
+
+
+def toon(hex_, skin=False, motif=None, hex2=None, bahan=None):
+    """Nama lama (gaya kartun) -> sekarang bahan realistis; dipertahankan supaya pembangun benda lama tetap jalan."""
+    return pbr(hex_, bahan or ("kulit_orang" if skin else ("kain" if motif else "cat")), motif, hex2)
+
+
+def flat(hex_):
+    """Warna menyala rata tanpa bayangan (kelopak bunga kecil, lampu, api)."""
+    key = ("flat", hex_)
+    if key not in MATS:
+        m, nt = _new_mat(f"flat {hex_}")
+        em = nt.nodes.new("ShaderNodeEmission")
+        em.inputs["Color"].default_value = lin(hex_)
+        MATS[key] = _finish(m, nt, em.outputs[0])
+    return MATS[key]
+
+
+KATA_BAHAN = (   # tebakan bahan dari nama/deskripsi benda lama yang belum punya `bahan`
+    (("batu", "candi", "stupa", "arca", "sumur", "tembok", "fondasi", "karang", "tebing", "nisan"), "batu"),
+    (("bata",), "bata"),
+    (("rel", "kereta", "lokomotif", "mesin", "kapal", "ranjau", "jangkar", "pedang", "besi", "baja", "meriam",
+      "sepeda", "rantai", "pipa", "tank", "pesawat", "senapan", "panci", "lonceng"), "logam"),
+    (("air", "laut", "sungai", "danau", "kolam", "ombak"), "air"),
+    (("daun", "pohon", "semak", "rumput", "tanaman", "padi"), "daun"),
+    (("kain", "bendera", "layar", "tenda", "karung", "selimut", "tikar", "kantong", "peta", "buku", "kertas"), "kain"),
+    (("jerami", "atap rumbia", "ilalang"), "jerami"),
+)
+
+
+def guess_bahan(color, words=""):
+    """Bahan sebuah bagian benda dari warnanya + kata-kata benda itu (dipakai bila rancangan tidak menyebut bahan)."""
+    c = lin(color)
+    mx, mn = max(c[:3]), min(c[:3])
+    sat = 0.0 if mx < 1e-4 else (mx - mn) / mx
+    r, g, b = c[:3]
+    w = str(words).lower()
+    hint = next((bh for keys, bh in KATA_BAHAN if any(k in w for k in keys)), None)
+    brown = r > g > b and sat > 0.25 and mx < 0.75
+    grey = sat < 0.18
+    if hint == "air" and b > r:
+        return "air"
+    if hint == "daun" and g > r and g > b:
+        return "daun"
+    if brown:
+        return "kayu"
+    if grey:
+        if hint in ("batu", "logam", "bata"):
+            return "batu" if hint != "logam" else ("logam" if mx > 0.12 else "besi")
+        return "cat" if mx > 0.6 else "besi"
+    if hint == "kain":
+        return "kain"
+    if r > 0.5 and g > 0.32 and b < 0.2 and hint == "logam":
+        return "emas"
+    return "cat"
+
+
+def ground_mat(kind):
+    g = TANAH.get(kind) or TANAH["tanah"]
+    if DATAR:
+        return ground_datar(kind, g)
+    if GY and GY["bahan"] != "pbr":
+        return tanah_gaya(kind, g)
+    m, nt = _new_mat(f"tanah {kind}")
+    N, Lk = nt.nodes, nt.links.new
+    geo = N.new("ShaderNodeNewGeometry")
+    pos = geo.outputs["Position"]
+
+    def noise(sc, detail=3.0):
+        n = N.new("ShaderNodeTexNoise")
+        n.inputs["Scale"].default_value = sc
+        n.inputs["Detail"].default_value = detail
+        Lk(pos, n.inputs["Vector"])
+        return n.outputs["Fac"]
+
+    vmix = N.new("ShaderNodeMix")
+    vmix.data_type = "RGBA"
+    Lk(noise(0.07, 4.0), vmix.inputs[0])
+    wet = bool(L.get("basah")) and not g.get("water") and kind != "salju"   # hujan: tanah lebih gelap & mengilap
+    vmix.inputs[6].default_value = alb(shade_hex(g["var"], 0.74) if wet else g["var"])
+    vmix.inputs[7].default_value = alb(shade_hex(g["base"], 0.78) if wet else g["base"])
+    col = vmix.outputs[2]
+    fine = noise(g.get("fine", 9.0), 5.0)      # butiran halus: tanah/pasir/rumput tidak pernah rata
+    mr = N.new("ShaderNodeMapRange")
+    mr.inputs["To Min"].default_value = 0.72
+    mr.inputs["To Max"].default_value = 1.18
+    Lk(fine, mr.inputs["Value"])
+    fm = N.new("ShaderNodeMix")
+    fm.data_type, fm.blend_type = "RGBA", "MULTIPLY"
+    fm.inputs[0].default_value = 1.0
+    Lk(col, fm.inputs[6])
+    Lk(mr.outputs["Result"], fm.inputs[7])
+    col = fm.outputs[2]
+    hgt, bstr, bdist = fine, 0.6, 0.03
+    rough = g.get("rough", 0.95)
+    if g.get("cracks"):
+        # retakan / nat batu = tepi sel Voronoi; tiap lempeng diberi sedikit beda warna
+        vor = N.new("ShaderNodeTexVoronoi")
+        vor.feature = "DISTANCE_TO_EDGE"
+        vor.inputs["Scale"].default_value = g["scale"]
+        Lk(pos, vor.inputs["Vector"])
+        cramp = N.new("ShaderNodeMapRange")
+        cramp.clamp = True
+        cramp.inputs["From Min"].default_value = 0.0
+        cramp.inputs["From Max"].default_value = 0.035
+        Lk(vor.outputs["Distance"], cramp.inputs["Value"])
+        vor2 = N.new("ShaderNodeTexVoronoi")   # tiap lempeng sedikit beda terang (bukan beda warna)
+        vor2.inputs["Scale"].default_value = g["scale"]
+        Lk(pos, vor2.inputs["Vector"])
+        bw = N.new("ShaderNodeRGBToBW")
+        Lk(vor2.outputs["Color"], bw.inputs[0])
+        tv = N.new("ShaderNodeMapRange")
+        tv.inputs["To Min"].default_value = 0.8
+        tv.inputs["To Max"].default_value = 1.12
+        Lk(bw.outputs[0], tv.inputs["Value"])
+        tint = N.new("ShaderNodeMix")
+        tint.data_type, tint.blend_type = "RGBA", "MULTIPLY"
+        tint.inputs[0].default_value = 1.0
+        Lk(col, tint.inputs[6])
+        Lk(tv.outputs["Result"], tint.inputs[7])
+        cmix = N.new("ShaderNodeMix")
+        cmix.data_type = "RGBA"
+        Lk(cramp.outputs["Result"], cmix.inputs[0])
+        cmix.inputs[6].default_value = lin(g["crack"])
+        Lk(tint.outputs[2], cmix.inputs[7])
+        col = cmix.outputs[2]      # tonjolan hanya dari butiran halus (tonjolan retakan 3x lebih berat dirender)
+    if g.get("water"):
+        w = N.new("ShaderNodeTexNoise")
+        w.inputs["Scale"].default_value = 0.9
+        w.inputs["Detail"].default_value = 4.0
+        mp = N.new("ShaderNodeMapping")
+        mp.inputs["Scale"].default_value = (1.0, 0.4, 1.0)
+        Lk(pos, mp.inputs["Vector"])
+        Lk(mp.outputs["Vector"], w.inputs["Vector"])
+        _flow(nt, mp, 0.3, 0.1)
+        hgt, bstr, bdist, rough = w.outputs["Fac"], 0.55, 0.25, 0.07
+    if wet:
+        rough = min(rough, 0.56)
+    sh = _principled(nt, rough, 0.0, 0.9 if g.get("water") else (0.5 if wet else 0.3))
+    Lk(col, sh.inputs["Base Color"])
+    bump = N.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = bstr
+    bump.inputs["Distance"].default_value = bdist
+    Lk(hgt, bump.inputs["Height"])
+    Lk(bump.outputs["Normal"], sh.inputs["Normal"])
+    return _finish(m, nt, sh.outputs[0])
+
+
+# ------------------------------------------------------------------ bahan kartun (khusus TOKOH: warna rata
+# bertingkat + garis tepi, sama seperti tampilan tokoh sebelumnya; benda & latar memakai bahan realistis di atas)
+def _fog_cel(nt, shaded):
+    N, Lk = nt.nodes, nt.links.new
+    cam = N.new("ShaderNodeCameraData")
+    mr = N.new("ShaderNodeMapRange")
+    mr.clamp = True
+    mr.inputs["From Min"].default_value = FOG[0]
+    mr.inputs["From Max"].default_value = FOG[1]
+    mr.inputs["To Min"].default_value = 0.0
+    mr.inputs["To Max"].default_value = FOG[2]
+    Lk(cam.outputs["View Distance"], mr.inputs["Value"])
+    mix = N.new("ShaderNodeMix")
+    mix.data_type, mix.blend_type = "RGBA", "MIX"
+    Lk(mr.outputs["Result"], mix.inputs[0])
+    Lk(shaded, mix.inputs[6])
+    mix.inputs[7].default_value = lin(L["horizon"])
+    return mix.outputs[2]
+
+
+def _finish_cel(m, nt, color_socket):
+    N, Lk = nt.nodes, nt.links.new
+    emit = N.new("ShaderNodeEmission")
+    out = N.new("ShaderNodeOutputMaterial")
+    Lk(_fog_cel(nt, color_socket), emit.inputs["Color"])
+    Lk(emit.outputs[0], out.inputs["Surface"])
+    _aov(nt, tokoh=True)
+    return m
+
+
+def _toon_shade(nt, base_socket, normal_socket=None, skin=False, rim=False, soft=0.0):
+    """Bayangan bertingkat (cel shading): cahaya Blender -> 3 tingkat warna -> dikali warna dasar."""
+    N, Lk = nt.nodes, nt.links.new
+    c_sh, c_mid = lin(L["shadow"]), lin(L["midt"])
+    if skin:  # bayangan kulit dibuat hangat supaya kulit terang tidak tampak pucat/keabu-abuan
+        c_sh, c_mid = _mixc(c_sh, lin("#d9a08f"), 0.7), _mixc(c_mid, lin("#f6ddd0"), 0.6)
+    if soft:  # gaya datar: bayangan tipis saja, bentuk tetap terbaca tetapi warna terasa rata
+        c_sh, c_mid = _mixc(c_sh, lin(L["lit"]), soft), _mixc(c_mid, lin(L["lit"]), min(1.0, soft + 0.25))
+    diff = N.new("ShaderNodeBsdfDiffuse")
+    diff.inputs["Color"].default_value = (1, 1, 1, 1)
+    if normal_socket is not None:
+        Lk(normal_socket, diff.inputs["Normal"])
+    s2r = N.new("ShaderNodeShaderToRGB")
+    Lk(diff.outputs[0], s2r.inputs[0])
+    ramp = N.new("ShaderNodeValToRGB")
+    cr = ramp.color_ramp
+    cr.interpolation = "CONSTANT"
+    cr.elements[0].position, cr.elements[0].color = 0.0, c_sh
+    cr.elements[1].position, cr.elements[1].color = TH[1], lin(L["lit"])
+    e = cr.elements.new(TH[0])
+    e.color = c_mid
+    Lk(s2r.outputs[0], ramp.inputs["Fac"])
+    mul = N.new("ShaderNodeMix")
+    mul.data_type, mul.blend_type = "RGBA", "MULTIPLY"
+    mul.inputs[0].default_value = 1.0
+    Lk(base_socket, mul.inputs[6])
+    Lk(ramp.outputs["Color"], mul.inputs[7])
+    if not rim:
+        return mul.outputs[2]
+    lw = N.new("ShaderNodeLayerWeight")   # kilau tipis di tepi bentuk: memberi kesan volume
+    lw.inputs["Blend"].default_value = 0.22
+    pw = N.new("ShaderNodeMath")
+    pw.operation = "POWER"
+    pw.inputs[1].default_value = 2.5
+    Lk(lw.outputs["Facing"], pw.inputs[0])
+    k = N.new("ShaderNodeMath")
+    k.operation = "MULTIPLY"
+    k.inputs[1].default_value = 0.16
+    Lk(pw.outputs[0], k.inputs[0])
+    add = N.new("ShaderNodeMix")
+    add.data_type, add.blend_type = "RGBA", "SCREEN"
+    Lk(k.outputs[0], add.inputs[0])
+    Lk(mul.outputs[2], add.inputs[6])
+    add.inputs[7].default_value = lin(L["lit"])
+    return add.outputs[2]
+
+
+def _rgb_cel(nt, hex_):
+    n = nt.nodes.new("ShaderNodeRGB")
+    n.outputs[0].default_value = lin(hex_)
+    return n.outputs[0]
+
+
+def toon_cel(hex_, skin=False, motif=None, hex2=None):
+    if motif in (None, "polos"):
+        motif = hex2 = None
+    if GY and GY["bahan"] != "pbr":
+        return tokoh_gaya(hex_, skin, motif, hex2)
+    key = ("cel", hex_, skin, motif, hex2)
+    if key not in MATS:
+        m, nt = _new_mat(f"toon {hex_}")
+        base = _motif(nt, hex_, hex2, motif, lin) if motif else _rgb_cel(nt, hex_)
+        MATS[key] = _finish_cel(m, nt, _toon_shade(nt, base, skin=skin, rim=not DATAR, soft=0.45 if DATAR else 0.0))
+    return MATS[key]
+
+
+def flat_cel(hex_):
+    """Warna rata tanpa bayangan (mata, mulut, kilau mata)."""
+    key = ("flat_cel", hex_)
+    if key not in MATS:
+        m, nt = _new_mat(f"flat {hex_}")
+        MATS[key] = _finish_cel(m, nt, _rgb_cel(nt, hex_))
+    return MATS[key]
+
+
+PASTEL = float(SPEC.get("_pastel", 0.14))   # gaya datar: seberapa jauh warna diangkat ke palet lembut
+
+
+def pastel(hex_, bahan="cat"):
+    """Gaya datar: warna sedikit lebih terang & lembut (palet animasi vektor); kaca jadi biru muda terang."""
+    import colorsys
+    try:
+        h = str(hex_).lstrip("#")
+        r, g, b = (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    except (ValueError, TypeError):
+        return "#888888"
+    hh, ss, vv = colorsys.rgb_to_hsv(r, g, b)
+    if bahan == "kaca":
+        hh, ss, vv = (0.56, 0.3, 0.93) if ss < 0.15 else (hh, min(ss, 0.4), max(vv, 0.88))
+    else:
+        ss, vv = ss * (1 - 0.6 * PASTEL), vv + (1 - vv) * PASTEL
+    r, g, b = colorsys.hsv_to_rgb(hh, ss, vv)
+    return "#%02x%02x%02x" % (int(r * 255), int(g * 255), int(b * 255))
+
+
+def datar(hex_, bahan="cat", motif=None, hex2=None):
+    """Bahan gaya datar: satu warna rata (boleh bermotif) + bayangan tipis dua tingkat, tanpa tekstur."""
+    key = ("datar", hex_, bahan, motif, hex2)
+    if key not in MATS:
+        m, nt = _new_mat(f"datar {bahan} {hex_}")
+        c1 = pastel(hex_, bahan)
+        base = _motif(nt, c1, pastel(hex2, bahan) if hex2 else hex2, motif, lin) if motif else _rgb_cel(nt, c1)
+        MATS[key] = _finish_cel(m, nt, _toon_shade(nt, base, soft=float(SPEC.get("_lembut", 0.5))))
+    return MATS[key]
+
+
+def ground_datar(kind, g):
+    """Tanah gaya datar: warna rata dengan bercak besar bertepi tegas (seperti potongan kertas)."""
+    m, nt = _new_mat(f"tanah datar {kind}")
+    N, Lk = nt.nodes, nt.links.new
+    geo = N.new("ShaderNodeNewGeometry")
+    n = N.new("ShaderNodeTexNoise")
+    n.inputs["Scale"].default_value = 0.11
+    n.inputs["Detail"].default_value = 0.0
+    Lk(geo.outputs["Position"], n.inputs["Vector"])
+    wet = bool(L.get("basah")) and not g.get("water") and kind != "salju"
+    base = pastel(shade_hex(g["base"], 0.84) if wet else g["base"])
+    ramp = N.new("ShaderNodeValToRGB")
+    cr = ramp.color_ramp
+    cr.interpolation = "CONSTANT"
+    cr.elements[0].position, cr.elements[0].color = 0.0, lin(base)
+    cr.elements[1].position, cr.elements[1].color = 0.57, lin(shade_hex(base, 0.93))
+    Lk(n.outputs["Fac"], ramp.inputs["Fac"])
+    return _finish_cel(m, nt, _toon_shade(nt, ramp.outputs["Color"], soft=float(SPEC.get("_lembut", 0.5))))
+
+
+def line_mat():
+    key = ("line",)
+    if key not in MATS:
+        m, nt = _new_mat("garis tepi")
+        m.use_backface_culling = True
+        if hasattr(m, "use_backface_culling_shadow"):  # garis tepi tidak membayangi badannya sendiri
+            m.use_backface_culling_shadow = True
+        MATS[key] = _finish_cel(m, nt, _rgb_cel(nt, L["line"]))
+    return MATS[key]
+
+
+if O is not None:
+    O.FINISH = _finish
+
+
+# ------------------------------------------------------------------ dunia: langit, matahari, tanah
+AWAN = {   # waktu -> (batas bawah, batas atas derau awan, warna awan, kepekatan)
+    "pagi": (0.5, 0.68, "#ffffff", 0.85), "siang": (0.52, 0.7, "#ffffff", 0.9), "senja": (0.5, 0.7, "#ffd9c4", 0.8),
+    "malam": (0.58, 0.75, "#3a4470", 0.5), "mendung": (0.34, 0.56, "#c3c7cf", 0.95),
+}
+
+
+def build_world(nframes=0, fps=24):
+    if SPACE:
+        return build_space_world()
+    w = bpy.data.worlds.new("Langit")
+    bpy.context.scene.world = w
+    w.use_nodes = True
+    nt = w.node_tree
+    N, Lk = nt.nodes, nt.links.new
+    N.clear()
+    tc = N.new("ShaderNodeTexCoord")
+    nrm = N.new("ShaderNodeVectorMath")
+    nrm.operation = "NORMALIZE"
+    Lk(tc.outputs["Generated"], nrm.inputs[0])
+    sep = N.new("ShaderNodeSeparateXYZ")
+    Lk(nrm.outputs["Vector"], sep.inputs[0])
+    mr = N.new("ShaderNodeMapRange")
+    mr.inputs["From Min"].default_value = 0.0
+    mr.inputs["From Max"].default_value = 0.65
+    Lk(sep.outputs["Z"], mr.inputs["Value"])
+    ramp = N.new("ShaderNodeValToRGB")
+    cr = ramp.color_ramp
+    cr.elements[0].position, cr.elements[0].color = 0.0, lin(L["horizon"])
+    cr.elements[1].position, cr.elements[1].color = 1.0, lin(L["top"])
+    cr.elements.new(0.28).color = lin(L["mid"])
+    Lk(mr.outputs["Result"], ramp.inputs["Fac"])
+    sky = ramp.outputs["Color"]
+    if L.get("glow"):
+        dot = N.new("ShaderNodeVectorMath")
+        dot.operation = "DOT_PRODUCT"
+        Lk(nrm.outputs["Vector"], dot.inputs[0])
+        dot.inputs[1].default_value = Vector(L["glow_dir"]).normalized()
+        g = N.new("ShaderNodeMapRange")
+        g.inputs["From Min"].default_value = 0.6
+        g.inputs["From Max"].default_value = 1.0
+        Lk(dot.outputs["Value"], g.inputs["Value"])
+        pw = N.new("ShaderNodeMath")
+        pw.operation = "POWER"
+        pw.inputs[1].default_value = 2.2
+        Lk(g.outputs["Result"], pw.inputs[0])
+        add = N.new("ShaderNodeMix")
+        add.data_type, add.blend_type = "RGBA", "SCREEN"
+        Lk(pw.outputs[0], add.inputs[0])
+        Lk(sky, add.inputs[6])
+        add.inputs[7].default_value = lin(L["glow"])
+        sky = add.outputs[2]
+    # awan: derau pada "bidang langit" (arah pandang diproyeksikan ke bidang datar di atas kepala)
+    lo, hi, ccol, dens = L.get("awan") or AWAN.get((SPEC.get("lokasi") or {}).get("waktu"), AWAN["siang"])
+    if DATAR or (GY and GY.get("awan")):   # awan seperti potongan kertas: tepi tegas
+        lo, hi = (lo + hi) / 2 - 0.012, (lo + hi) / 2 + 0.012
+    zc = N.new("ShaderNodeMath")
+    zc.operation = "MAXIMUM"
+    zc.inputs[1].default_value = 0.04
+    Lk(sep.outputs["Z"], zc.inputs[0])
+    dv = N.new("ShaderNodeVectorMath")
+    dv.operation = "DIVIDE"
+    cz = N.new("ShaderNodeCombineXYZ")
+    for k in ("X", "Y", "Z"):
+        Lk(zc.outputs[0], cz.inputs[k])
+    Lk(nrm.outputs["Vector"], dv.inputs[0])
+    Lk(cz.outputs[0], dv.inputs[1])
+    cn = N.new("ShaderNodeTexNoise")
+    cn.inputs["Scale"].default_value = 0.55
+    cn.inputs["Detail"].default_value = 7.0
+    cn.inputs["Roughness"].default_value = 0.58
+    off = N.new("ShaderNodeVectorMath")
+    off.operation = "ADD"
+    off.inputs[1].default_value = (float(SPEC.get("benih", 7)) * 3.7, 11.0, 0.0)
+    Lk(dv.outputs["Vector"], off.inputs[0])
+    Lk(off.outputs["Vector"], cn.inputs["Vector"])
+    cm = N.new("ShaderNodeMapRange")
+    cm.clamp = True
+    cm.interpolation_type = "SMOOTHSTEP"
+    cm.inputs["From Min"].default_value = lo
+    cm.inputs["From Max"].default_value = hi
+    cm.inputs["To Max"].default_value = dens
+    Lk(cn.outputs["Fac"], cm.inputs["Value"])
+    hz = N.new("ShaderNodeMapRange")       # awan memudar di dekat cakrawala
+    hz.clamp = True
+    hz.inputs["From Min"].default_value = 0.03
+    hz.inputs["From Max"].default_value = 0.22
+    Lk(sep.outputs["Z"], hz.inputs["Value"])
+    cf = N.new("ShaderNodeMath")
+    cf.operation = "MULTIPLY"
+    Lk(cm.outputs["Result"], cf.inputs[0])
+    Lk(hz.outputs["Result"], cf.inputs[1])
+    shade = N.new("ShaderNodeMapRange")    # bagian tebal awan sedikit lebih gelap (kesan volume)
+    shade.clamp = True
+    shade.inputs["From Min"].default_value = hi
+    shade.inputs["From Max"].default_value = hi + 0.2
+    shade.inputs["To Min"].default_value = 1.0
+    shade.inputs["To Max"].default_value = 0.72
+    Lk(cn.outputs["Fac"], shade.inputs["Value"])
+    cc = N.new("ShaderNodeMix")
+    cc.data_type, cc.blend_type = "RGBA", "MULTIPLY"
+    cc.inputs[0].default_value = 1.0
+    cc.inputs[6].default_value = lin(ccol)
+    Lk(shade.outputs["Result"], cc.inputs[7])
+    cmix = N.new("ShaderNodeMix")
+    cmix.data_type = "RGBA"
+    Lk(cf.outputs[0], cmix.inputs[0])
+    Lk(sky, cmix.inputs[6])
+    Lk(cc.outputs[2], cmix.inputs[7])
+    sky = cmix.outputs[2]
+    bg_cam = N.new("ShaderNodeBackground")
+    Lk(sky, bg_cam.inputs["Color"])
+    bg_cam.inputs["Strength"].default_value = L.get("sky", 1.0)
+    bg_amb = N.new("ShaderNodeBackground")       # cahaya langit pada benda: warna langit rata (stabil, tanpa bising)
+    bg_amb.inputs["Color"].default_value = lin(L["ambient"])
+    bg_amb.inputs["Strength"].default_value = L["amb"]
+    lp = N.new("ShaderNodeLightPath")
+    mix = N.new("ShaderNodeMixShader")
+    Lk(lp.outputs["Is Camera Ray"], mix.inputs[0])
+    Lk(bg_amb.outputs[0], mix.inputs[1])
+    Lk(bg_cam.outputs[0], mix.inputs[2])
+    out = N.new("ShaderNodeOutputWorld")
+    Lk(mix.outputs[0], out.inputs["Surface"])
+    if nframes > 1:   # awan berarak pelan searah angin (kencang saat berangin/badai): langit tidak pernah diam
+        try:
+            sock = off.inputs[1]
+            x, y, _z = sock.default_value
+            step = 0.006 * float(L.get("angin", 1.0)) * nframes / fps
+            sock.keyframe_insert("default_value", frame=1)
+            sock.default_value = (x - step, y - 0.3 * step, 0.0)
+            sock.keyframe_insert("default_value", frame=nframes + 1)
+            for fc in _fcurves(nt):
+                for kp in fc.keyframe_points:
+                    kp.interpolation = "LINEAR"
+        except Exception as e:   # noqa: BLE001 - langit diam lebih baik daripada render gagal
+            warn(f"awan tidak bisa digerakkan: {e!r}")
+
+
+def build_sun():
+    ld = bpy.data.lights.new("Matahari", type="SUN")
+    ld.energy = L["energy"]
+    ld.color = lin(L["sun"])[:3]
+    ld.angle = math.radians(float(SPEC.get("_sun_angle", Q["sun_angle"])))
+    if GY:
+        ld.angle = min(math.radians(40.0), ld.angle * GY.get("sun_k", 1.0))
+    ob = bpy.data.objects.new("Matahari", ld)
+    COLL.objects.link(ob)
+    e, a = math.radians(L["elev"]), math.radians(L["azim"])
+    d_from = Vector((math.cos(e) * math.cos(a), math.cos(e) * math.sin(a), math.sin(e)))
+    ob.rotation_mode = "QUATERNION"
+    ob.rotation_quaternion = (-d_from).to_track_quat("-Z", "Y")
+
+
+def build_ground(kind):
+    bm = bmesh.new()
+    bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=300)
+    make("Tanah", bm, ground_mat(kind), smooth_=False)
+
+
+# ------------------------------------------------------------------ properti (benda)
+def _rough(bm, amp, freq, seed=0.0, flatten=0.0):
+    """Permukaan tak rata alami (batu, tajuk pohon, bukit): titik digeser derau sepanjang arah dari pusat."""
+    from mathutils import noise
+    off = Vector((seed * 13.1, seed * 7.7, seed * 3.3))
+    for v in bm.verts:
+        d = v.co.normalized() if v.co.length > 1e-6 else Vector((0, 0, 1))
+        n = noise.noise(v.co * freq + off) + 0.5 * noise.noise(v.co * freq * 2.3 + off)
+        v.co += d * (n * amp)
+        if flatten and v.co.z < 0:
+            v.co.z *= 1 - flatten
+    return bm
+
+
+def _tube(points, radii, seg=10):
+    """Batang melengkung: rangkaian cincin di sepanjang titik-titik (batang & dahan pohon)."""
+    bm = bmesh.new()
+    rings = []
+    for i, (p, r) in enumerate(zip(points, radii)):
+        p = Vector(p)
+        d = (Vector(points[min(i + 1, len(points) - 1)]) - Vector(points[max(i - 1, 0)])).normalized()
+        q = d.to_track_quat("Z", "Y")
+        rings.append([bm.verts.new(p + q @ Vector((math.cos(2 * math.pi * k / seg) * r, math.sin(2 * math.pi * k / seg) * r, 0)))
+                      for k in range(seg)])
+    for a, b in zip(rings, rings[1:]):
+        for k in range(seg):
+            j = (k + 1) % seg
+            bm.faces.new((a[k], a[j], b[j], b[k]))
+    bm.faces.new(list(reversed(rings[0])))
+    bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return bm
+
+
+def p_batu(nm, rng, sc, col, it):
+    bm = _rough(bm_ico(1.0, 3), 0.3, 1.3, rng.uniform(0, 50))
+    sx, sy, sz = (rng.uniform(0.7, 1.3) * 0.32 * sc, rng.uniform(0.7, 1.3) * 0.28 * sc,
+                  rng.uniform(0.5, 0.9) * 0.22 * sc)
+    bmesh.ops.scale(bm, vec=(sx, sy, sz), verts=bm.verts)
+    return make(nm, bm, pbr(col or "#8d8279", "batu"), loc=(0, 0, sz * 0.4))
+
+
+def p_tiang(nm, rng, sc, col, it):
+    c = col or "#5d4838"
+    wood, items = pbr(c, "kayu"), []
+    items.append((move(bm_cone(0.095, 0.07, 5.6 * sc, 14), z=2.8 * sc), wood, True, 0))
+    items.append((move(bm_box(1.5 * sc, 0.1, 0.1), z=5.05 * sc), wood, False, 0))
+    items.append((move(rot(bm_box(0.9 * sc, 0.05, 0.05), y=0.6), x=0.3 * sc, z=4.75 * sc), wood, False, 0))
+    for x in (-0.62, -0.3, 0.3, 0.62):
+        items.append((move(bm_cone(0.035, 0.02, 0.1, 10), x=x * sc, z=5.15 * sc), pbr("#e6e0d2", "plastik"), True, 0))
+        items.append((move(bm_cone(0.012, 0.012, 0.07, 6), x=x * sc, z=5.09 * sc), pbr("#3a3a3a", "besi"), True, 0))
+    ob = make_merged(nm, items)
+    ob.rotation_euler.y = rng.uniform(-0.04, 0.04)
+    return ob
+
+
+def _branches(rng, sc, h, n, items, wood, spread=(0.5, 1.0), ln=(0.8, 1.5), twigs=True):
+    tips = []
+    for i in range(n):
+        a = rng.uniform(0, 2 * math.pi) if n > 3 else (i * 2 * math.pi / n + rng.uniform(-0.5, 0.5))
+        tilt = rng.uniform(*spread)
+        L_ = rng.uniform(*ln) * sc
+        z0 = rng.uniform(0.5, 0.92) * h
+        dx, dy, dz = math.cos(a) * math.sin(tilt), math.sin(a) * math.sin(tilt), math.cos(tilt)
+        pts = [(0, 0, z0)]
+        for k in range(1, 4):
+            u = k / 3
+            pts.append((dx * L_ * u, dy * L_ * u, z0 + dz * L_ * u + 0.12 * L_ * u * u))
+        items.append((_tube(pts, [0.07 * sc, 0.055 * sc, 0.038 * sc, 0.018 * sc], 8), wood, True, 0))
+        tips.append(Vector(pts[-1]))
+        if twigs:
+            for _ in range(2):
+                b = Vector(pts[2])
+                t = b + Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(0.3, 1))).normalized() * 0.45 * L_
+                items.append((_tube([b, b.lerp(t, 0.5), t], [0.03 * sc, 0.02 * sc, 0.008 * sc], 6), wood, True, 0))
+                tips.append(t)
+    return tips
+
+
+def p_pohon_mati(nm, rng, sc, col, it):
+    c = col or "#4f4039"
+    wood, items = pbr(c, "kayu"), []
+    h = rng.uniform(2.6, 3.6) * sc
+    bend = rng.uniform(-0.25, 0.25) * sc
+    pts = [(0, 0, -0.1), (bend * 0.2, 0, h * 0.35), (bend * 0.7, bend * 0.2, h * 0.7), (bend, bend * 0.4, h)]
+    items.append((_tube(pts, [0.2 * sc, 0.15 * sc, 0.1 * sc, 0.04 * sc], 12), wood, True, 0))
+    _branches(rng, sc, h, rng.randint(4, 6), items, wood)
+    return make_merged(nm, items)
+
+
+def _leaves(items, clumps, rng, leaf, size=0.12, per=420):
+    """Tajuk dari helai-helai daun: tiap gumpalan = inti gelap + ratusan helai di permukaannya (bukan bola polos)."""
+    if DATAR or (GY and GY.get("tajuk")):   # tajuk pohon & semak: gumpalan polos (bukan ratusan helai daun)
+        tones = [pbr(leaf, "daun"), pbr(shade_hex(leaf, 1.16), "daun"), pbr(shade_hex(leaf, 0.86), "daun")]
+        for c, r in clumps:
+            blob = _rough(bm_ico(1.0, 3 if GY else 2), 0.16, 1.5, rng.uniform(0, 90))
+            bmesh.ops.scale(blob, vec=(r * 1.06, r * 1.06, r * 0.9), verts=blob.verts)
+            items.append((move(blob, c.x, c.y, c.z), tones[rng.randrange(3)], True, 0))
+        return
+    tones = [pbr(leaf, "daun"), pbr(shade_hex(leaf, 1.3), "daun"), pbr(shade_hex(leaf, 0.72), "daun")]
+    bms = [bmesh.new() for _ in tones]
+    core = pbr(shade_hex(leaf, 0.62), "daun")
+    for c, r in clumps:
+        inner = _rough(bm_ico(1.0, 2), 0.25, 2.0, rng.uniform(0, 90))
+        bmesh.ops.scale(inner, vec=(r * 0.86, r * 0.86, r * 0.7), verts=inner.verts)
+        items.append((move(inner, c.x, c.y, c.z), core, True, 0))
+        for _ in range(int(per * r * r / 0.5)):
+            d = Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-0.55, 1))).normalized()
+            p = c + Vector((d.x * r, d.y * r, d.z * r * 0.8)) * rng.uniform(0.86, 1.12)
+            nrm = (d + Vector((rng.uniform(-0.7, 0.7), rng.uniform(-0.7, 0.7), rng.uniform(-0.2, 0.9)))).normalized()
+            u = nrm.orthogonal().normalized()
+            u.rotate(Matrix.Rotation(rng.uniform(0, 6.283), 3, nrm))
+            w = nrm.cross(u)
+            sz = size * rng.uniform(0.7, 1.35)
+            bm = bms[rng.randrange(len(bms))]
+            try:
+                bm.faces.new([bm.verts.new(p + u * sz * 0.55), bm.verts.new(p + w * sz * 0.3),
+                              bm.verts.new(p - u * sz * 0.55), bm.verts.new(p - w * sz * 0.3)])
+            except ValueError:
+                pass
+    for bm, mt in zip(bms, tones):
+        items.append((bm, mt, False, 0))
+
+
+def p_pohon(nm, rng, sc, col, it):
+    wood, items = pbr("#5e4634", "kayu"), []
+    h = rng.uniform(2.4, 3.2) * sc
+    bend = rng.uniform(-0.2, 0.2) * sc
+    pts = [(0, 0, -0.1), (bend * 0.3, 0, h * 0.4), (bend * 0.8, bend * 0.3, h * 0.8), (bend, bend * 0.5, h * 1.15)]
+    items.append((_tube(pts, [0.24 * sc, 0.17 * sc, 0.13 * sc, 0.07 * sc], 12), wood, True, 0))
+    tips = _branches(rng, sc, h, 5, items, wood, spread=(0.6, 1.15), ln=(1.0, 1.6), twigs=False)
+    leaf = col or rng.choice(["#3f7a30", "#4a8636", "#3a6e2e"])
+    centers = [t + Vector((0, 0, 0.2 * sc)) for t in tips] + [Vector((bend, bend * 0.5, h * 1.3))]
+    for _ in range(6):
+        b = rng.choice(centers)
+        centers.append(b + Vector((rng.uniform(-0.75, 0.75), rng.uniform(-0.75, 0.75), rng.uniform(-0.15, 0.7))) * sc)
+    _leaves(items, [(c, rng.uniform(0.6, 0.92) * sc) for c in centers], rng, leaf, size=0.13 * sc ** 0.5)
+    return make_merged(nm, items)
+
+
+def p_semak(nm, rng, sc, col, it):
+    leaf, items = col or "#4d8a3a", []
+    clumps = []
+    for i in range(rng.randint(4, 6)):
+        r = rng.uniform(0.26, 0.42) * sc
+        clumps.append((Vector((rng.uniform(-0.4, 0.4) * sc, rng.uniform(-0.35, 0.35) * sc, r * 0.7)), r))
+    _leaves(items, clumps, rng, leaf, size=0.07 * sc ** 0.5, per=700)
+    return make_merged(nm, items)
+
+
+def p_fondasi(nm, rng, sc, col, it):
+    """Sisa tembok rumah: denah persegi dengan tembok rendah yang patah-patah."""
+    c = col or "#a0978b"
+    mat, items = pbr(c, "bata"), []
+    w, d = rng.uniform(2.8, 4.6) * sc, rng.uniform(2.4, 3.9) * sc
+    t = 0.2
+    sides = [((0, -d / 2), (w, t)), ((0, d / 2), (w, t)), ((-w / 2, 0), (t, d)), ((w / 2, 0), (t, d))]
+    for (cx, cy), (sx, sy) in sides:
+        horizontal = sx > sy
+        length = sx if horizontal else sy
+        n = rng.randint(2, 4)
+        seg = length / n
+        for i in range(n):
+            if rng.random() < 0.2:  # ada bagian yang hilang
+                continue
+            ln = seg * rng.uniform(0.75, 1.0)
+            off = -length / 2 + seg * (i + 0.5)
+            hgt = rng.uniform(0.15, 0.7) * sc
+            bx, by = (ln, sy) if horizontal else (sx, ln)
+            px, py = (cx + off, cy) if horizontal else (cx, cy + off)
+            items.append((move(bm_box(bx, by, hgt), px, py, hgt / 2 - 0.02), mat, False, 0))
+    for _ in range(6):      # puing di sekitar tembok
+        s = rng.uniform(0.08, 0.2) * sc
+        b = _rough(bm_ico(1.0, 2), 0.3, 1.5, rng.uniform(0, 50))
+        bmesh.ops.scale(b, vec=(s, s, s * 0.6), verts=b.verts)
+        items.append((move(b, rng.uniform(-w / 2, w / 2), rng.uniform(-d / 2, d / 2), s * 0.3), mat, True, 0))
+    return make_merged(nm, items, bevel=0.012)
+
+
+def p_rumah(nm, rng, sc, col, it):
+    """Rumah sederhana: tembok berplester di atas umpak batu, atap genteng berlisplang, pintu & jendela berkusen."""
+    items = []
+    k_ = 1.0 if HUMAN else 0.88     # tokoh kartun lebih pendek daripada manusia realistis
+    w, d, h = 4.4 * sc * k_, 3.6 * sc * k_, 2.7 * sc * k_
+    sc = sc * k_
+    wall = pbr(col or rng.choice(["#e9dcc3", "#d9c7a7", "#efe5d0", "#c9d6c1"]), "tembok")
+    roof = pbr(it.get("atap") or rng.choice(["#a5452f", "#8c3b2a", "#7a4a35"]), "genteng")
+    wood, frame, glass = pbr("#5b3a26", "kayu"), pbr("#6e4a30", "kayu"), pbr("#2c3d4a", "kaca")
+    items.append((move(bm_box(w + 0.16, d + 0.16, 0.22 * sc), z=0.09 * sc), pbr("#8f8a82", "batu"), False, 0))
+    items.append((move(bm_box(w, d, h), z=h / 2), wall, False, 0))
+    rh = 1.25 * sc
+    rb = bm_box(w * 1.16, d * 1.24, rh)
+    for v in rb.verts:
+        if v.co.z > 0:
+            v.co.y = 0.0
+    items.append((move(rb, z=h + rh / 2), roof, False, 0))
+    items.append((move(bm_box(w * 1.18, 0.12, 0.1), z=h + rh + 0.02), pbr("#5a3528", "genteng"), False, 0))   # bubungan
+    for sy_ in (-1, 1):                                                                                # lisplang
+        items.append((move(bm_box(w * 1.17, 0.05, 0.14 * sc), y=sy_ * d * 0.62, z=h - 0.02), wood, False, 0))
+    fy = -d / 2
+    dw, dh = 0.92 * sc, 2.02 * sc
+    items.append((move(bm_box(dw + 0.16, 0.1, dh + 0.1), y=fy - 0.01, z=dh / 2 + 0.03), frame, False, 0))
+    items.append((move(bm_box(dw, 0.06, dh), y=fy - 0.05, z=dh / 2), wood, False, 0))
+    for zz in (0.55, 1.3):
+        items.append((move(bm_box(dw * 0.7, 0.02, 0.5 * sc), y=fy - 0.085, z=zz * sc), frame, False, 0))
+    items.append((move(bm_sphere(0.035, seg=10, rings=6), x=dw * 0.36, y=fy - 0.1, z=1.0 * sc), pbr("#c9a23a", "emas"), True, 0))
+    items.append((move(bm_box(dw + 0.5, 0.5, 0.12 * sc), y=fy - 0.3, z=0.06 * sc), pbr("#8f8a82", "batu"), False, 0))  # undakan
+    for x in (-w * 0.3, w * 0.3):
+        ww, wh, wz = 0.85 * sc, 0.95 * sc, 1.55 * sc
+        items.append((move(bm_box(ww + 0.14, 0.09, wh + 0.14), x=x, y=fy - 0.01, z=wz), frame, False, 0))
+        items.append((move(bm_box(ww, 0.04, wh), x=x, y=fy - 0.045, z=wz), glass, False, 0))
+        items.append((move(bm_box(0.04, 0.05, wh), x=x, y=fy - 0.06, z=wz), frame, False, 0))
+        items.append((move(bm_box(ww, 0.05, 0.04), x=x, y=fy - 0.06, z=wz), frame, False, 0))
+        items.append((move(bm_box(ww + 0.24, 0.14, 0.05), x=x, y=fy - 0.05, z=wz - wh / 2 - 0.08), frame, False, 0))
+    return make_merged(nm, items, bevel=0.015)
+
+
+def p_pagar(nm, rng, sc, col, it):
+    c = col or "#8a6a4a"
+    wood, items = pbr(c, "papan"), []
+    length = float(it.get("panjang", 4.0))
+    n = max(2, int(length / 1.2) + 1)
+    for i in range(n):
+        x = -length / 2 + length * i / (n - 1)
+        items.append((move(bm_box(0.1, 0.1, 1.1 * sc), x=x, z=0.55 * sc), wood, False, 0))
+        cap = bm_box(0.1, 0.1, 0.06)
+        for v in cap.verts:
+            if v.co.z > 0:
+                v.co.x *= 0.3
+                v.co.y *= 0.3
+        items.append((move(cap, x=x, z=1.13 * sc), wood, False, 0))
+    for z in (0.4, 0.82):
+        items.append((move(bm_box(length, 0.04, 0.1), y=-0.05, z=z * sc), wood, False, 0))
+    np_ = max(2, int(length / 0.16))
+    for i in range(np_):     # bilah tegak
+        x = -length / 2 + length * (i + 0.5) / np_
+        items.append((move(bm_box(0.09, 0.022, 0.92 * sc), x=x, y=-0.085, z=(0.5 + rng.uniform(-0.01, 0.01)) * sc), wood, False, 0))
+    return make_merged(nm, items, bevel=0.006)
+
+
+def p_bukit(nm, rng, sc, col, it):
+    c = col or {"senja": "#7d6a5a", "malam": "#1d2547", "mendung": "#6f7b6a"}.get(SPEC.get("lokasi", {}).get("waktu"), "#6f8f5a")
+    bm = _rough(bm_sphere(1.0, 1.0, 1.0, 48, 18), 0.16, 2.2, rng.uniform(0, 50))
+    bmesh.ops.scale(bm, vec=(30 * sc, 14 * sc, 7 * sc), verts=bm.verts)
+    return make(nm, bm, pbr(c, "tanah"))
+
+
+def make_merged(name, items, parent=None, loc=(0, 0, 0), bevel=0.0):
+    """Gabungkan banyak bagian menjadi SATU objek (jauh lebih ringan dirender).
+
+    items: [(bmesh, material, halus, tebal_garis), ...] — posisi/rotasi sudah diterapkan ke bmesh.
+    tebal_garis > 0 = garis tepi kartun (hanya dipakai tokoh); benda memakai 0.
+    bevel > 0: tepi tajam ditumpulkan selebar itu (meter) supaya menangkap cahaya seperti benda nyata.
+    """
+    mats, out = [], bmesh.new()
+    tmp = bpy.data.meshes.new("_tmp")
+    for bm, mat, smooth_, line in items:
+        bm.normal_update()
+        if mat not in mats:
+            mats.append(mat)
+        idx = mats.index(mat)
+        for f in bm.faces:
+            f.material_index, f.smooth = idx, smooth_
+        bm.to_mesh(tmp)
+        out.from_mesh(tmp)
+        if GY and line:
+            line *= GY.get("garis_tokoh", 1.0)
+        if line and line > 0:      # garis tepi kartun (hanya tokoh): cangkang terbalik sedikit lebih besar
+            lm = line_mat()
+            if lm not in mats:
+                mats.append(lm)
+            li = mats.index(lm)
+            for v in bm.verts:
+                v.co += v.normal * line
+            bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
+            for f in bm.faces:
+                f.material_index, f.smooth = li, True
+            bm.to_mesh(tmp)
+            out.from_mesh(tmp)
+        bm.free()
+    bpy.data.meshes.remove(tmp)
+    me = bpy.data.meshes.new(name)
+    out.to_mesh(me)
+    out.free()
+    for m in mats:
+        me.materials.append(m)
+    ob = bpy.data.objects.new(name, me)
+    COLL.objects.link(ob)
+    if parent:
+        ob.parent = parent
+    ob.location = loc
+    if bevel > 0 and len(me.polygons) < 60000:
+        md = ob.modifiers.new("Tepi", "BEVEL")
+        md.width, md.segments = bevel, 2
+        md.limit_method, md.angle_limit = "ANGLE", math.radians(38)
+    return ob
+
+
+def extent(ob):
+    """Kotak pembatas (x0, x1, y0, y1, tinggi) sebuah objek beserta anaknya, di ruang objek itu sendiri (belum diputar)."""
+    import numpy as np
+    x0 = y0 = 1e9
+    x1 = y1 = -1e9
+    top = 0.05
+    stack = [(ob, Matrix.LocRotScale(None, None, ob.scale))]
+    kids = {}
+    for o in bpy.data.objects:
+        if o.parent is not None:
+            kids.setdefault(o.parent.name, []).append(o)
+    while stack:
+        o, M = stack.pop()
+        if o.type == "MESH" and len(o.data.vertices):
+            co = np.empty(len(o.data.vertices) * 3, dtype=np.float32)
+            o.data.vertices.foreach_get("co", co)
+            co = co.reshape(-1, 3)
+            mn, mx = co.min(0), co.max(0)
+            for cx in (mn[0], mx[0]):
+                for cy in (mn[1], mx[1]):
+                    for cz in (mn[2], mx[2]):
+                        p = M @ Vector((float(cx), float(cy), float(cz)))
+                        x0, x1, y0, y1, top = min(x0, p.x), max(x1, p.x), min(y0, p.y), max(y1, p.y), max(top, p.z)
+        for ch in kids.get(o.name, []):
+            stack.append((ch, M @ ch.matrix_basis))
+    if x0 > x1:
+        return -0.05, 0.05, -0.05, 0.05, top
+    return x0, x1, y0, y1, top
+
+
+def bounds(ob):
+    """(jari-jari mendatar, tinggi) sebuah objek beserta anak-anaknya, relatif terhadap titik asalnya."""
+    import numpy as np
+    r, top = 0.05, 0.05
+    stack = [(ob, Matrix.LocRotScale(None, ob.rotation_euler, ob.scale))]
+    kids = {}
+    for o in bpy.data.objects:
+        if o.parent is not None:
+            kids.setdefault(o.parent.name, []).append(o)
+    while stack:
+        o, M = stack.pop()
+        if o.type == "MESH" and len(o.data.vertices):
+            co = np.empty(len(o.data.vertices) * 3, dtype=np.float32)
+            o.data.vertices.foreach_get("co", co)
+            co = co.reshape(-1, 3)
+            mn, mx = co.min(0), co.max(0)
+            for cx in (mn[0], mx[0]):
+                for cy in (mn[1], mx[1]):
+                    for cz in (mn[2], mx[2]):
+                        p = M @ Vector((float(cx), float(cy), float(cz)))
+                        r, top = max(r, math.hypot(p.x, p.y)), max(top, p.z)
+        for ch in kids.get(o.name, []):
+            stack.append((ch, M @ ch.matrix_basis))
+    return r, top
+
+
+def p_rakitan(nm, rng, sc, col, it, spec):
+    """Benda rakitan dari studio3d/props/<jenis>.json: susunan bentuk rancangan Claude, digabung jadi satu objek.
+
+    Bentuk bebas: ekstrusi (profil [[x,z],..] + tebal ukuran y), putar (profil [[r,z],..] diputar di sumbu Z),
+    lambung (penampang [[x,lebar,tinggi,z_bawah],..] + penampang_bentuk bulat|kotak|u); ukuran = pengali skala.
+    Bentuk dasar: kotak|bola|silinder|kerucut|prisma|cincin dengan pos (titik tengah, meter, z=0 tanah,
+    depan benda = -Y), ukuran [x,y,z], rotasi [x,y,z] derajat, warna.
+
+    Bagian bergerak: spec["sendi"] = [{id, jenis (lihat SENDI), poros [x,y,z], sumbu x|y|z, ...}] dan tiap bagian
+    boleh menyebut "sendi": "<id>". Bagian satu sendi digabung jadi satu objek berporos di `poros`, anak dari benda
+    (atau dari sendi `induk`), lalu digerakkan otomatis oleh animate_joints (roda berputar sesuai jarak tempuh, kaki
+    melangkah, kepala/ekor/telinga hidup). Benda tanpa `sendi` tetap satu objek seperti sebelumnya.
+    """
+    items = []
+    words = f"{nm} {spec.get('id', '')} {spec.get('nama', '')} {spec.get('deskripsi', '')}"
+    lo, hi = Vector((1e9, 1e9, 1e9)), Vector((-1e9, -1e9, -1e9))
+    joints = {}   # sendi: bagian yang bergerak sendiri (roda, kaki, kepala, ekor, ...) -> objek terpisah berporos
+    for j in spec.get("sendi") or []:
+        try:
+            jid, piv = str(j.get("id") or ""), Vector([float(v) for v in j["poros"]][:3])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if jid and j.get("jenis") in SENDI and len(piv) == 3:
+            joints[jid] = dict(j, piv=piv, items=[])
+    for i, part in enumerate(spec.get("bagian") or []):
+        try:
+            sx, sy, sz = (max(0.005, float(v)) for v in part.get("ukuran", [1, 1, 1]))
+            px, py, pz = (float(v) for v in part.get("pos", [0, 0, 0]))
+            rx, ry, rz = (math.radians(float(v)) for v in (part.get("rotasi") or [0, 0, 0]))
+        except (TypeError, ValueError):
+            continue
+        shape = part.get("bentuk", "kotak")
+        soft, free = True, shape in ("ekstrusi", "putar", "lambung")
+        thin = 0.3 if free else min(sx, sy, sz)
+        if shape == "ekstrusi":
+            bm, soft = bm_extrude(part.get("profil") or [], sy), False
+            sy = 1.0
+        elif shape == "putar":
+            bm = bm_lathe(part.get("profil") or [])
+        elif shape == "lambung":
+            bm = bm_loft(part.get("penampang") or [], part.get("penampang_bentuk") or "bulat")
+        elif shape == "bola":
+            bm = bm_sphere(0.5, seg=20, rings=10)
+        elif shape == "silinder":
+            bm = bm_cone(0.5, 0.5, 1.0, 20)
+        elif shape == "kerucut":
+            bm, soft = bm_cone(0.5, 0.5 * max(0.0, min(1.0, float(part.get("puncak") or 0))) + 0.001, 1.0, 20), False
+        elif shape == "prisma":
+            bm, soft = bm_box(1, 1, 1), False
+            for v in bm.verts:
+                if v.co.z > 0:
+                    v.co.y = 0.0
+        elif shape == "cincin":
+            tube = max(0.02, min(0.45, sz / max(sx, sy)))
+            bm = rot(bm_torus(0.5 - tube / 2, tube / 2, seg=24, seg_r=8), x=math.pi / 2)
+            sz = max(sx, sy)
+        else:
+            bm, soft = bm_box(1, 1, 1), False
+        bmesh.ops.scale(bm, vec=(sx, sy, sz), verts=bm.verts)
+        rot(bm, rx, ry, rz)
+        move(bm, px, py, pz)
+        color = col if (col and i == 0) else part.get("warna", "#999999")
+        bahan = part.get("bahan")
+        if bahan not in BAHAN:
+            bahan = guess_bahan(color, words)
+        for v in bm.verts:
+            for k in range(3):
+                lo[k], hi[k] = min(lo[k], v.co[k]), max(hi[k], v.co[k])
+        jt = joints.get(str(part.get("sendi") or ""))
+        if jt is not None:      # bagian milik sendi: titik asalnya dipindah ke poros supaya berputar di situ
+            move(bm, -jt["piv"].x, -jt["piv"].y, -jt["piv"].z)
+            jt["items"].append((bm, pbr(color, bahan), soft, 0.0))
+        else:
+            items.append((bm, pbr(color, bahan), soft, 0.0))
+    return _rakit(nm, items, joints, lo, hi, sc)
+
+
+def p_kode(nm, rng, sc, col, it, spec):
+    """Benda generasi 2 dari studio3d/props/<jenis>.json berkunci "kode": kode rancangan Claude yang memanggil kotak
+    alat pemahat (pahat.py) -> bentuk organik halus dengan warna per titik (gradasi, noda), jauh lebih rinci daripada
+    susunan bentuk dasar p_rakitan. Kodenya dibatasi kode_aman.py. Bagian bergerak memakai sendi yang sama
+    (animate_joints). Kalau kodenya gagal dijalankan, kesalahannya dilaporkan ("KODE_GALAT") dan bagian yang sempat
+    jadi tetap dipakai."""
+    import zlib
+    pid = str(spec.get("id") or it.get("jenis") or nm)
+    pahat.pasang(alb=alb, bm_lathe=bm_lathe, bm_loft=bm_loft, bm_extrude=bm_extrude, coll=COLL)
+    K = pahat.Alat(benih=zlib.crc32(pid.encode("utf-8")) % 100000)
+    try:
+        kode_aman.jalankan(spec.get("kode") or "", K, K._seed)
+    except Exception as e:   # noqa: BLE001 - rancangan yang salah tidak boleh menggagalkan adegan
+        import traceback
+        line = next((f.lineno for f in reversed(traceback.extract_tb(e.__traceback__)) if f.filename == "<benda>"), 0)
+        warn(f"KODE_GALAT {pid}: baris {line}: {type(e).__name__}: {str(e)[:400]}")
+    joints = {}
+    for j in K._joints:
+        if j["id"] and j["jenis"] in SENDI and len(j["poros"]) == 3:
+            joints[j["id"]] = dict(j, piv=Vector(j["poros"]), items=[])
+    items = []
+    lo, hi = Vector((1e9, 1e9, 1e9)), Vector((-1e9, -1e9, -1e9))
+    for part in K._parts:
+        bm = part["bm"]
+        for v in bm.verts:
+            for k in range(3):
+                lo[k], hi[k] = min(lo[k], v.co[k]), max(hi[k], v.co[k])
+        mat = rinci(part["bahan"], part["kilap"], part["bintik"], part["skala"])
+        jt = joints.get(part["sendi"])
+        if jt is not None:
+            move(bm, -jt["piv"].x, -jt["piv"].y, -jt["piv"].z)
+            jt["items"].append((bm, mat, part["smooth"], 0.0))
+        else:
+            items.append((bm, mat, part["smooth"], 0.0))
+    if K._parts:
+        info(f"UKURAN {pid}: lebar {hi.x - lo.x:.3f} dalam {hi.y - lo.y:.3f} tinggi {hi.z:.3f} alas_z {lo.z:.3f} m, "
+             f"{len(K._parts)} bagian, {K._count} titik")
+    return _rakit(nm, items, joints, lo, hi, sc, tepi=False)
+
+
+def _rakit(nm, items, joints, lo, hi, sc, tepi=True):
+    """Satukan bagian-bagian benda rakitan menjadi objek (+ objek anak untuk tiap sendi yang bergerak)."""
+    if not items and not any(j["items"] for j in joints.values()):
+        items.append((bm_box(0.3, 0.3, 0.3), pbr("#999999"), False, 0.0))
+        lo, hi = Vector((-0.15,) * 3), Vector((0.15,) * 3)
+    size = max(0.05, max(hi[k] - lo[k] for k in range(3)))
+    bev = max(0.002, min(0.03, 0.006 * size ** 0.6)) if tepi else 0.0
+    ob = make_merged(nm, items, bevel=bev)
+    ob.scale = (sc, sc, sc)
+    if joints:
+        recs = {}
+
+        def build(jid, depth=0):
+            if jid in recs:
+                return recs[jid]
+            j = joints[jid]
+            pid = str(j.get("induk") or "")
+            par = build(pid, depth + 1) if (pid in joints and pid != jid and depth < 6) else None
+            piv = j["piv"]
+            ch = make_merged(f"{nm}.{jid}", j["items"], parent=par["ob"] if par else ob,
+                             loc=piv - (par["piv"] if par else Vector((0, 0, 0))), bevel=bev)
+
+            def num(key, default=0.0):
+                try:
+                    return float(j.get(key) or default)
+                except (TypeError, ValueError):
+                    return default
+
+            try:
+                tip = Vector([float(v) for v in (j.get("ujung") or [])][:3])
+            except (TypeError, ValueError):
+                tip = None
+            recs[jid] = dict(id=jid, ob=ch, jenis=j["jenis"], piv=piv, ax="xyz".find(str(j.get("sumbu") or "y")[:1]),
+                             radius=num("radius"), fase=num("fase"), deg=num("derajat"), hz=num("hz"),
+                             ikut=str(j.get("ikut") or ""), par=par, loc0=ch.location.copy(),
+                             tip=tip if tip is not None and len(tip) == 3 else None)
+            if recs[jid]["ax"] < 0:
+                recs[jid]["ax"] = 1
+            return recs[jid]
+
+        for jid in joints:
+            build(jid)
+        JOINTED.append((ob, list(recs.values())))   # urutan: induk selalu lebih dulu daripada anaknya
+    return ob
+
+
+PROP_DIR = HERE / "props"
+_PROP_CACHE = {}
+# jenis sendi benda rakitan (lihat animate_joints). Semua digerakkan otomatis; naskah tidak perlu mengaturnya.
+SENDI = ("roda", "engkol", "batang", "kaki", "betis", "kepala", "ekor", "telinga", "ayun", "putar", "naik_turun",
+         "goyang", "riak")
+JOINTED = []   # (objek benda, [catatan sendi]) semua benda rakitan yang punya bagian bergerak
+PROPS = {"batu": p_batu, "tiang": p_tiang, "pohon_mati": p_pohon_mati, "pohon": p_pohon, "semak": p_semak,
+         "fondasi": p_fondasi, "rumah": p_rumah, "pagar": p_pagar, "bukit": p_bukit}
+NATURAL = ("batu", "pohon", "pohon_mati", "semak", "bukit")  # tanpa "depan": diputar acak
+
+
+PAPAN = []   # papan gambar pengguna: dibuat selalu menghadap kamera setelah kamera ada (lihat face_camera)
+
+
+def image_mat(kind):
+    """Bahan gambar pengguna. Warnanya tampil APA ADANYA: memancar sendiri, jadi tidak ikut cahaya adegan, kabut
+    jarak, maupun gaya gambar; sisi belakangnya tidak digambar (tidak pernah terlihat tercermin)."""
+    key = ("gambar", kind)
+    if key in MATS:
+        return MATS[key]
+    g = GAMBAR[kind]
+    img = bpy.data.images.load(str(g["berkas"]), check_existing=True)
+    m, nt = _new_mat(f"gambar {kind}")
+    N, Lk = nt.nodes, nt.links.new
+    tex = N.new("ShaderNodeTexImage")
+    tex.image = img
+    tex.extension = "EXTEND"
+    tex.interpolation = "Cubic"
+    em = N.new("ShaderNodeEmission")
+    em.inputs["Strength"].default_value = 1.0
+    Lk(tex.outputs["Color"], em.inputs["Color"])
+    out = N.new("ShaderNodeOutputMaterial")
+    pasca = bool(GY and GY.get("pasca"))
+    if pasca:   # gaya berpascaolah: tandai gambar ini (AOV "asli") supaya kompositor mengembalikannya APA ADANYA
+        av = N.new("ShaderNodeOutputAOV")
+        av.aov_name = "asli"
+        av.inputs["Value"].default_value = 1.0
+    if g.get("alpha"):   # latar tembus pandang: hanya bendanya yang tampak (guntingan)
+        tr = N.new("ShaderNodeBsdfTransparent")
+        mix = N.new("ShaderNodeMixShader")
+        Lk(tex.outputs["Alpha"], mix.inputs[0])
+        Lk(tr.outputs[0], mix.inputs[1])
+        Lk(em.outputs[0], mix.inputs[2])
+        Lk(mix.outputs[0], out.inputs["Surface"])
+        # bahan BLENDED tidak menulis AOV; di gaya berpascaolah dipakai DITHERED supaya tandanya ikut terekam
+        for attr, val in (("surface_render_method", "DITHERED" if pasca else "BLENDED"),
+                          ("blend_method", "HASHED" if pasca else "BLEND"),
+                          ("use_transparency_overlap", False), ("show_transparent_back", False)):
+            if hasattr(m, attr):
+                try:
+                    setattr(m, attr, val)
+                except (TypeError, AttributeError):
+                    pass
+    else:
+        Lk(em.outputs[0], out.inputs["Surface"])
+    m.use_backface_culling = True
+    MATS[key] = m
+    return m
+
+
+def p_gambar(nm, rng, sc, col, it):
+    """Papan gambar milik pengguna (foto produk, logo, tangkapan layar). Gambarnya TIDAK PERNAH diubah: tidak
+    dicerminkan, tidak diwarnai ulang (`warna` diabaikan), tidak ditarik atau dipotong (perbandingan sisinya tetap),
+    dan papannya selalu menghadap kamera. skala 1 = tinggi ±1,6 m (gambar melebar: lebar ±2,2 m).
+    Titik [x, y] = berdiri di tanah (gambar berlatar: di atas tiang; gambar berlatar tembus: berdiri sendiri seperti
+    guntingan); titik [x, y, z] = melayang dengan tepi bawah di z."""
+    kind = it.get("jenis")
+    g = GAMBAR[kind]
+    asp = float(g.get("w") or 1) / max(float(g.get("h") or 1), 1.0)
+    if asp > 1.25:
+        W = 2.2 * sc
+        H = W / asp
+    else:
+        H = 1.6 * sc
+        W = H * asp
+    spots = it.get("di") or []
+    spots = [spots] if spots and isinstance(spots[0], (int, float)) else list(spots)
+    floating = bool(spots) and all(len(sp) > 2 and float(sp[2]) > 0.05 for sp in spots)
+    alpha = bool(g.get("alpha"))
+    z0 = 0.0 if (floating or alpha) else 0.42 * sc
+    root = empty(nm)
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.new("UVMap")
+    face = bm.faces.new([bm.verts.new(c) for c in ((-W / 2, 0.0, z0), (W / 2, 0.0, z0), (W / 2, 0.0, z0 + H),
+                                                   (-W / 2, 0.0, z0 + H))])
+    for loop, st_ in zip(face.loops, ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0))):
+        loop[uv].uv = st_       # kiri gambar = kiri layar: gambar tidak pernah tercermin
+    pic = make(nm + ".gambar", bm, image_mat(kind), root, smooth_=False)
+    try:
+        pic.visible_shadow = False
+    except AttributeError:
+        pass
+    if not alpha:               # papan putih di belakang gambar (+ tiang kalau berdiri di tanah)
+        mg = 0.035 * max(W, H)
+        parts = [(move(bm_box(W + 2 * mg, 0.03, H + 2 * mg), 0.0, 0.022, z0 + H / 2), pbr("#f6f5f1", "cat"), False, 0)]
+        if not floating:
+            parts.append((move(bm_box(0.07, 0.07, z0), 0.0, 0.05, z0 / 2), pbr("#3a3d45", "logam"), False, 0))
+            parts.append((move(bm_cone(0.26 * sc, 0.3 * sc, 0.04, 24), 0.0, 0.05, 0.02), pbr("#3a3d45", "logam"), True, 0))
+        make_merged(nm + ".papan", parts, root)
+    root["_dim"] = (W / 2, z0 + H)
+    PAPAN.append(root)
+    return root
+
+
+def face_camera():
+    """Papan gambar pengguna selalu menghadap kamera (berputar di sumbu tegaknya saja): gambarnya tidak pernah
+    terlihat dari belakang (tercermin) atau dari sudut yang terlalu miring."""
+    cam = bpy.context.scene.camera
+    for ob in PAPAN:
+        if cam.data.type == "ORTHO":   # kamera sejajar dari atas: papan menghadap kamera sepenuhnya (gambar tidak gepeng)
+            c = ob.constraints.new("TRACK_TO")
+            c.target = cam
+            c.track_axis, c.up_axis = "TRACK_NEGATIVE_Y", "UP_Z"
+            continue
+        c = ob.constraints.new("LOCKED_TRACK")
+        c.target = cam
+        c.track_axis = "TRACK_NEGATIVE_Y"
+        c.lock_axis = "LOCK_Z"
+
+
+def prop_builder(kind):
+    """Benda bawaan (fungsi p_*), gambar milik pengguna, atau benda rakitan dari koleksi props/."""
+    if kind in GAMBAR:
+        return p_gambar
+    if kind in PROPS:
+        return _tipis(PROPS[kind]) if (GY and GY.get("garis") and kind in TIPIS) else PROPS[kind]
+    if kind not in _PROP_CACHE:
+        f = PROP_DIR / f"{kind}.json"
+        _PROP_CACHE[kind] = json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
+    spec = _PROP_CACHE[kind]
+    if spec is None:
+        return None
+    if spec.get("kode"):   # generasi 2: kode pemahat
+        return lambda nm, rng, sc, col, it: p_kode(nm, rng, sc, col, it, spec)
+    return lambda nm, rng, sc, col, it: p_rakitan(nm, rng, sc, col, it, spec)
+
+
+CLEAR = []   # (a, b, radius): jalur tokoh & garis pandang kamera yang harus bebas benda sebaran
+FOOT = []    # (titik, radius): tapak benda & tokoh yang sudah ditempatkan (supaya tidak saling menimpa)
+FLAT = []    # (titik, radius): alas datar (rel, jalan, lantai) — boleh diinjak tokoh & ditumpangi benda, tapi pohon tidak tumbuh di situ
+MOVE = []    # (a, b, radius, id): lintasan benda bergerak (kereta lewat, perahu) — harus bebas figuran & benda sebaran
+SOLID = []   # (id, [titik], radius): tapak benda padat per benda, untuk laporan pemeriksaan
+THINGS = {}  # id -> Thing: benda yang bisa dibidik kamera / dihadap tokoh
+REPORT = {"figuran": [], "peringatan": [], "serius": []}   # laporan pemeriksaan adegan -> laporan.json
+
+
+def problem(msg, serious=False):
+    """Catat masalah susunan adegan (masuk laporan.json; yang serius wajib diperbaiki sutradara)."""
+    REPORT["serius" if serious else "peringatan"].append(msg)
+    warn(("[SERIUS] " if serious else "") + msg)
+
+
+def footprint(ob, p, facing):
+    """Tapak benda sebagai deret lingkaran sepanjang sisi panjangnya -> ([titik], jari-jari, tinggi).
+
+    Benda panjang (rel, kereta, pagar, perahu) TIDAK dianggap satu lingkaran raksasa, supaya tokoh dan benda lain
+    tetap bisa ditempatkan tepat di sampingnya.
+    """
+    x0, x1, y0, y1, top = extent(ob)
+    hx, hy = (x1 - x0) / 2, (y1 - y0) / 2
+    c = Vector(((x0 + x1) / 2, (y0 + y1) / 2))
+    r = max(0.05, min(hx, hy, 6.0))
+    long_ = max(hx, hy) - r
+    axis = Vector((1, 0)) if hx >= hy else Vector((0, 1))
+    ca, sa = math.cos(facing), math.sin(facing)
+
+    def world(v):
+        return p + Vector((v.x * ca - v.y * sa, v.x * sa + v.y * ca))
+
+    if long_ < 0.12:
+        return [world(c)], r, top
+    n = min(40, max(1, int(math.ceil(long_ / max(r * 0.9, 0.25)))))
+    return [world(c + axis * (long_ * k / n)) for k in range(-n, n + 1)], r, top
+
+
+def is_flat(kind, r, n_pts, top):
+    """Alas datar yang boleh diinjak/ditumpangi (rel, jalan, lantai, karpet)? Tanda `alas` di rancangan benda menang."""
+    spec = _PROP_CACHE.get(kind)
+    if isinstance(spec, dict) and spec.get("alas") is not None:
+        return bool(spec["alas"])
+    return top < 0.5 and (r >= 0.75 or n_pts > 1)
+
+
+def _hit(pts, r, k=0.9):
+    """Tapak (deret lingkaran) menimpa benda padat lain? -> (titik sendiri, titik lain, jari-jari lain)."""
+    for c in pts:
+        for q, rq in FOOT:
+            if (c - q).length < (r + rq) * k:
+                return c, q, rq
+    return None
+
+
+def _dist_seg(p, a, b):
+    ab = b - a
+    if ab.length_squared < 1e-9:
+        return (p - a).length
+    u = max(0.0, min(1.0, (p - a).dot(ab) / ab.length_squared))
+    return (p - (a + ab * u)).length
+
+
+class Thing:
+    """Benda di adegan. Bisa bergerak lewat `aksi`: gerak, putar, tumbang, goyang, muncul, hilang."""
+
+    def __init__(self, ob, base, r, h, acts, facing):
+        self.ob, self.base, self.r, self.h, self.w = ob, Vector(base), r, h, 2 * r
+        self.name = ""
+        self.acts = sorted(acts or [], key=lambda a: float(a.get("mulai", 0)))
+        self.facing = facing
+        self.s = h / 1.45  # supaya bisa diperlakukan seperti tokoh oleh kamera
+
+    def state(self, t):
+        p, rz, tilt, sc, rock = self.base.copy(), 0.0, 0.0, 1.0, 0.0
+        for a in self.acts:
+            s, e = float(a.get("mulai", 0)), float(a.get("selesai", a.get("mulai", 0) + 1))
+            u = 0.0 if t <= s else 1.0 if t >= e else (t - s) / max(e - s, 1e-3)
+            kind = a.get("jenis")
+            if kind == "gerak" and a.get("ke"):
+                ke = list(a["ke"]) + [p.z] * (3 - len(a["ke"]))
+                p = p.lerp(Vector(ke[:3]), smooth(u) if a.get("halus", True) else u)
+            elif kind == "putar":
+                rz += math.radians(float(a.get("derajat", 360))) * u
+            elif kind == "keliling" and len(a.get("ke") or []) >= 2:
+                # mengorbit titik `ke` pada ketinggiannya sendiri, laju tetap (planet, bulan, satelit)
+                ang = math.radians(float(a.get("derajat") or 360)) * u
+                cx, cy = float(a["ke"][0]), float(a["ke"][1])
+                dx, dy = p.x - cx, p.y - cy
+                p = Vector((cx + dx * math.cos(ang) - dy * math.sin(ang), cy + dx * math.sin(ang) + dy * math.cos(ang), p.z))
+            elif kind == "tumbang":   # roboh: pelan di awal, makin cepat (seperti pohon ditebang)
+                tilt = math.radians(86) * min(1.0, u * u)
+            elif kind == "goyang" and 0 < u < 1:
+                rock = math.radians(float(a.get("derajat", 5))) * math.sin(2 * math.pi * 1.3 * t) * window(t, s, e, 0.3)
+            elif kind == "muncul":    # membesar dari nol dengan sedikit pantulan
+                sc *= 0.0 if u <= 0 else 1 + 2.70158 * (u - 1) ** 3 + 1.70158 * (u - 1) ** 2
+            elif kind == "hilang":
+                sc *= 1 - smooth(u)
+        return p, rz, tilt, sc, rock
+
+    off = None   # tengah benda terhadap titik asalnya (diisi place_fixed): benda tak simetris tetap dibingkai di tengah
+    wc = None    # garis tengah lingkaran yang memuat benda (lebar bingkai saat benda berputar)
+
+    def pos(self, t):
+        return self.state(t)[0].xy
+
+    def mid(self, t):
+        """Tengah benda di bidang tanah (bukan titik asalnya), mengikuti gerak dan putarannya."""
+        p, rz, _tilt, _sc, _rock = self.state(t)
+        if self.off is None:
+            return p.xy
+        a = self.facing + rz
+        return p.xy + Vector((self.off.x * math.cos(a) - self.off.y * math.sin(a),
+                              self.off.x * math.sin(a) + self.off.y * math.cos(a)))
+
+    def z(self, t):
+        return self.state(t)[0].z
+
+    def animate(self, fps, nframes):
+        if not self.acts:
+            return
+        k0 = self.ob.scale.x
+        for f in range(1, nframes + 1):
+            p, rz, tilt, sc, rock = self.state((f - 1) / fps)
+            self.ob.location = p
+            self.ob.rotation_euler = (tilt, rock, self.facing + rz)
+            self.ob.scale = (k0 * max(sc, 1e-4),) * 3
+            self.ob.keyframe_insert("location", frame=f)
+            self.ob.keyframe_insert("rotation_euler", frame=f)
+            self.ob.keyframe_insert("scale", frame=f)
+
+
+def _noise(t, seed, hz=0.3):
+    """Derau halus kira-kira -1..1 (tiga sinus tak sebanding): gerak kecil yang tidak terlihat berulang."""
+    w = 2 * math.pi * hz * t
+    return (math.sin(w + seed) + 0.6 * math.sin(2.17 * w + 1.7 * seed) + 0.35 * math.sin(4.31 * w + 2.9 * seed)) / 1.6
+
+
+def _pulse(t, seed, gap=3.2, dur=0.32):
+    """Kedutan sesekali (0..1): paling banyak satu lonjakan singkat per selang `gap` detik, pada saat acak."""
+    k, out = math.floor(t / gap), 0.0
+    for kk in (k - 1, k):
+        r = random.Random(int(seed * 1000) + kk * 7919)
+        if r.random() < 0.2:
+            continue
+        s = kk * gap + r.random() * (gap - dur)
+        if s < t < s + dur:
+            out = max(out, math.sin(math.pi * (t - s) / dur) ** 2)
+    return out
+
+
+STANCE = 0.62   # bagian satu siklus langkah saat kaki hewan menapak (jalan santai)
+
+
+def animate_joints(fps, nframes):
+    """Gerakkan bagian bersendi semua benda rakitan, otomatis dari gerak bendanya sendiri (tanpa diatur naskah).
+
+    roda: berputar tepat sesuai jarak tempuh (tidak tergelincir) | engkol: batang perangkai roda, ikut titik engkol
+    roda `ikut` tanpa berputar | batang: batang piston, satu ujung di engkol roda `ikut`, ujung lain (`ujung`) meluncur
+    mendatar | kaki: melangkah sesuai jarak tempuh, menapak tanpa meluncur, terangkat saat mengayun (`fase` 0..1 =
+    urutan langkah) | betis: anak `kaki`, menekuk saat kaki mengayun | kepala: mengangguk mengikuti langkah + menoleh
+    pelan saat diam | ekor: berayun + sesekali mengibas | telinga: sesekali berkedut | ayun/putar/naik_turun: gerak
+    terus-menerus (bendera, lentera, kincir, baling-baling, piston). Benda yang diam tetap "hidup" (ekor, telinga).
+    """
+    import zlib
+    dt = 1.0 / fps
+    owner = {}
+    for th in THINGS.values():
+        owner[th.ob.name] = th
+    for root, recs in JOINTED:
+        try:
+            name = root.name
+        except ReferenceError:   # benda sebaran yang tidak mendapat tempat sudah dihapus
+            continue
+        th = owner.get(name)
+        moving = th is not None and any(a.get("jenis") in ("gerak", "putar") for a in th.acts)
+        k0 = max(abs(root.scale.x), 1e-3)
+        seed = (zlib.crc32(name.encode("utf-8")) % 1000) * 0.0123
+        by_id = {r["id"]: r for r in recs}
+        legs = [r for r in recs if r["jenis"] == "kaki"]
+        for r in recs:
+            a = r["ax"]
+            r["dir"] = Vector((1.0, 0.0)) if a == 1 else Vector((0.0, -1.0)) if a == 0 else Vector((0.0, 0.0))
+            r["seed"] = seed + r["piv"].x * 3.1 + r["piv"].y * 5.3 + r["piv"].z * 1.9
+            if r["jenis"] == "kaki":
+                r["L"] = r["radius"] if r["radius"] > 0.02 else max(0.1, r["piv"].z)
+                r["A"] = math.radians(min(40.0, abs(r["deg"]) or 20.0))
+                r["D"] = 2 * r["L"] * math.sin(r["A"]) / STANCE      # jarak tempuh satu siklus langkah
+            elif r["jenis"] == "roda":
+                r["R"] = r["radius"] if r["radius"] > 0.01 else max(0.05, r["piv"].z)
+        ref = sum(r["D"] for r in legs) / len(legs) if legs else 1.2
+        gdir = legs[0]["dir"] if legs else Vector((1.0, 0.0))
+        order = sorted(recs, key=lambda r: r["jenis"] in ("engkol", "batang"))   # pengikut setelah rodanya
+        dist, prev, amp = Vector((0.0, 0.0)), None, 0.0
+        for f in range(1, nframes + 1):
+            t = (f - 1) * dt
+            speed = 0.0
+            if moving:
+                p, rz, _tilt, _sc, _rock = th.state(t)
+                yaw = th.facing + rz
+                if prev is not None:
+                    d = p.xy - prev
+                    c, s = math.cos(yaw), math.sin(yaw)
+                    dl = Vector((d.x * c + d.y * s, -d.x * s + d.y * c)) / k0   # perpindahan di ruang benda
+                    dist += dl
+                    speed = dl.length / dt
+                prev = p.xy.copy()
+            amp += (min(1.0, speed / 0.15) - amp) * min(1.0, 7 * dt)
+            gait = dist.dot(gdir) / ref
+            for r in order:
+                ob, kind, a, sd = r["ob"], r["jenis"], r["ax"], r["seed"]
+                rt, loc, moved = [0.0, 0.0, 0.0], r["loc0"].copy(), False
+                if kind == "roda":
+                    r["ang"] = dist.dot(r["dir"]) / r["R"]
+                    rt[a] = r["ang"]
+                elif kind == "putar":
+                    rt[a] = 2 * math.pi * (r["hz"] or 0.5) * t
+                elif kind == "ayun":
+                    rt[a] = math.radians(r["deg"] or 15.0) * math.sin(2 * math.pi * ((r["hz"] or 0.8) * t + r["fase"]))
+                elif kind == "naik_turun":
+                    loc[a] += (r["radius"] or 0.05) * math.sin(2 * math.pi * ((r["hz"] or 0.8) * t + r["fase"]))
+                    moved = True
+                elif kind == "goyang":   # tertiup angin: daun, tangkai, kain, rambut (tak beraturan, tidak pernah diam)
+                    A, hz = math.radians(r["deg"] or 6.0), (r["hz"] or 0.5)
+                    rt[a] = A * (0.65 * _noise(t, sd, hz) + 0.35 * math.sin(2 * math.pi * (hz * 1.9 * t + r["fase"]) + sd))
+                    b_ = (a + 1) % 3 if (a + 1) % 3 != 2 else (a + 2) % 3
+                    rt[b_] = 0.45 * A * _noise(t, sd + 3.7, hz * 0.8)
+                elif kind == "riak":     # permukaan cairan: naik-turun kecil dan sedikit miring bergantian
+                    amp_, hz = (r["radius"] or 0.004), (r["hz"] or 0.7)
+                    loc.z += amp_ * math.sin(2 * math.pi * (hz * t + r["fase"]))
+                    rt[0] = math.radians(r["deg"] or 1.5) * _noise(t, sd, hz * 0.9)
+                    rt[1] = math.radians(r["deg"] or 1.5) * _noise(t, sd + 5.1, hz * 0.7)
+                    moved = True
+                elif kind == "kaki":
+                    u = (dist.dot(r["dir"]) / r["D"] + r["fase"]) % 1.0
+                    sa = math.sin(r["A"])
+                    if u < STANCE:      # menapak: telapak diam di tanah, badan maju melewatinya
+                        ang, lift = math.asin(lerp(-sa, sa, u / STANCE)), 0.0
+                    else:               # mengayun ke depan sambil terangkat
+                        w = (u - STANCE) / (1 - STANCE)
+                        ang, lift = math.asin(lerp(sa, -sa, smooth(w))), math.sin(math.pi * w)
+                    ang *= amp
+                    r["sw"] = lift * amp
+                    rt[a] = ang
+                    loc.z += -r["L"] * (1 - math.cos(ang)) + 0.075 * r["L"] * lift * amp
+                    moved = True
+                elif kind == "betis":
+                    rt[a] = math.radians(r["deg"] or 32.0) * (r["par"].get("sw", 0.0) if r["par"] else 0.0)
+                elif kind == "kepala":
+                    A = math.radians(r["deg"] or 4.0)
+                    rt[a] = A * (0.9 * amp * math.sin(4 * math.pi * gait) + (1 - 0.5 * amp) * _noise(t, sd, 0.22))
+                    if a != 2:
+                        rt[2] = math.radians(5.0) * (1 - 0.7 * amp) * _noise(t, sd + 4.0, 0.15)
+                elif kind == "ekor":
+                    A = math.radians(r["deg"] or 14.0)
+                    side = 1.0 if math.sin(sd * 7.0 + math.floor(t / 2.6)) > 0 else -1.0
+                    rt[a] = A * (0.6 * math.sin(2 * math.pi * 0.55 * t + sd) + 0.3 * math.sin(2 * math.pi * 1.37 * t + 2 * sd)
+                                 + 1.5 * side * _pulse(t, sd, 2.6, 0.5))
+                elif kind == "telinga":
+                    rt[a] = math.radians(r["deg"] or 24.0) * _pulse(t, sd, 2.9, 0.26)
+                elif kind in ("engkol", "batang"):
+                    w = by_id.get(r["ikut"])
+                    if w is not None and w["jenis"] == "roda" and w["ax"] != 2:
+                        wa = w["ax"]
+                        e1 = Vector((1.0, 0.0, 0.0)) if wa == 1 else Vector((0.0, -1.0, 0.0))
+                        e2 = Vector((0.0, 0.0, 1.0))
+                        c0 = r["piv"] - w["piv"]
+                        c1, c2 = c0.dot(e1), c0.dot(e2)
+                        ca, sa = math.cos(w.get("ang", 0.0)), math.sin(w.get("ang", 0.0))
+                        p1, p2 = c1 * ca + c2 * sa, -c1 * sa + c2 * ca      # titik engkol setelah roda berputar
+                        loc += e1 * (p1 - c1) + e2 * (p2 - c2)
+                        moved = True
+                        if kind == "batang" and r["tip"] is not None:
+                            u_ = r["tip"] - r["piv"]
+                            u1, u2 = u_.dot(e1), u_.dot(e2)
+                            h = c2 + u2                                     # ujung lain meluncur di ketinggian ini
+                            dx = math.sqrt(max(u1 * u1 + u2 * u2 - (h - p2) ** 2, 1e-9)) * (1.0 if u1 >= 0 else -1.0)
+                            rt[wa] = math.atan2(u2, u1) - math.atan2(h - p2, dx)
+                ob.rotation_euler = rt
+                ob.keyframe_insert("rotation_euler", frame=f)
+                if moved:
+                    ob.location = loc
+                    ob.keyframe_insert("location", frame=f)
+
+
+def _free_spot(p, r, avoid_paths=True, flat=True):
+    """Titik kosong? flat=False: alas datar (rel, jalan) boleh ditempati (untuk tokoh/figuran)."""
+    if any((p - q).length < (r + rq) * 0.85 for q, rq in FOOT):
+        return False
+    if any(_dist_seg(p, a, b) < rr + r for a, b, rr, _id in MOVE):
+        return False
+    if flat and any((p - q).length < (r + rq) * 0.85 for q, rq in FLAT):
+        return False
+    return not (avoid_paths and any(_dist_seg(p, a, b) < rr + r * 0.5 for a, b, rr in CLEAR))
+
+
+def _remove(ob):
+    for ch in list(ob.children):
+        _remove(ch)
+    bpy.data.objects.remove(ob, do_unlink=True)
+
+
+def place_fixed(items, seed, actor_paths):
+    """Benda dengan titik pasti (`di`). Yang saling menimpa atau menimpa jalur tokoh digeser menjauh."""
+    for n, it in enumerate(items):
+        if "di" not in it or not it["di"]:
+            continue
+        kind = it.get("jenis")
+        fn = prop_builder(kind)
+        if not fn:
+            warn(f"benda '{kind}' belum ada di koleksi (studio3d/props) — dilewati")
+            continue
+        rng = random.Random(it.get("benih", seed * 100 + n))
+        di = it["di"]
+        spots = [di] if isinstance(di[0], (int, float)) else list(di)
+        for i, sp in enumerate(spots):
+            sc = it.get("skala", 1.0)
+            sc = rng.uniform(*sc) if isinstance(sc, (list, tuple)) else float(sc)
+            ob = fn(f"{kind}{n}_{i}", rng, sc, it.get("warna"), it)
+            r, h = bounds(ob)
+            if "_dim" in ob.keys():   # pembangun menetapkan ukuran intinya (bintang: tanpa pendarnya)
+                r, h = float(ob["_dim"][0]), float(ob["_dim"][1])
+            p = Vector((float(sp[0]), float(sp[1])))
+            z = float(sp[2]) if len(sp) > 2 else 0.0
+            facing = math.radians(it["putar"]) if "putar" in it else (rng.uniform(0, 6.283) if kind in NATURAL else 0.0)
+            pts, rr, top = footprint(ob, p, facing)
+            flat = is_flat(kind, rr, len(pts), top)
+            acts = it.get("aksi") if i == 0 else None
+            if kind in SWAYING and not acts:
+                SWAY.append((ob, SWAYING[kind]))
+            if kind not in FAR and z < 0.3 and not acts and not flat:
+                for _ in range(40):  # geser menjauh sampai tidak menimpa benda padat lain / jalur tokoh
+                    hit = _hit(pts, rr)
+                    path = next(((a, b) for a, b in actor_paths if any(_dist_seg(c, a, b) < rr + 0.45 for c in pts)), None)
+                    if hit:
+                        c, q, rq = hit
+                        d = (c - q) if (c - q).length > 1e-3 else Vector((1, 0))
+                        step = d.normalized() * ((rr + rq) * 0.95 - (c - q).length + 0.03)
+                    elif path:
+                        step = Vector((0, 0.35))
+                    else:
+                        break
+                    p = p + step
+                    pts = [c + step for c in pts]
+            ob.location = (p.x, p.y, z)
+            ob.rotation_euler.z = facing
+            name = it.get("id") or kind
+            if kind not in FAR:
+                (FLAT if flat else FOOT).extend((c, rr) for c in pts)
+                if not flat and z < 0.3 and not acts:
+                    SOLID.append((name, pts, rr))
+            cur = p
+            for a in acts or []:   # lintasan benda bergerak harus tetap kosong
+                if a.get("jenis") == "gerak" and a.get("ke"):
+                    dst = v2(a["ke"])
+                    if (dst - cur).length > 0.3 and (len(a["ke"]) < 3 or float(a["ke"][2]) < 1.5) and z < 1.5:
+                        ext_ = (dst - cur).normalized() * max(0.0, max(r - rr, 0.0))
+                        MOVE.append((cur - ext_, dst + ext_, rr, name))
+                    cur = dst
+            th = Thing(ob, (p.x, p.y, z), r, h, acts, facing)
+            th.name, th.fp, th.fr, th.flat = name, [c - p for c in pts], rr, flat
+            th.kind = kind
+            try:   # tengah & lebar sebenarnya (benda yang titik asalnya tidak di tengah: buah bertangkai, perahu berlayar)
+                ex0, ex1, ey0, ey1, _top = extent(ob)
+                th.off, th.wc = Vector(((ex0 + ex1) / 2, (ey0 + ey1) / 2)), math.hypot(ex1 - ex0, ey1 - ey0)
+            except Exception:   # noqa: BLE001
+                pass
+            for key in ([it.get("id")] if i == 0 else []) + [f"{kind}" if i == 0 else None]:
+                if key and key not in THINGS:
+                    THINGS[key] = th
+            THINGS[f"_p{n}_{i}"] = th
+
+
+def place_scatter(items, seed):
+    """Benda sebaran (`jumlah` + `area`): hanya di tempat kosong, tidak di jalur tokoh/pandangan kamera."""
+    for n, it in enumerate(items):
+        if not it.get("jumlah") or it.get("di"):
+            continue
+        kind = it.get("jenis")
+        fn = prop_builder(kind)
+        if not fn:
+            warn(f"benda '{kind}' belum ada di koleksi (studio3d/props) — dilewati")
+            continue
+        rng = random.Random(it.get("benih", seed * 100 + n))
+        x0, x1, y0, y1 = it.get("area", [-12, 12, 3, 30])
+        for i in range(int(it["jumlah"])):
+            sc = it.get("skala", 1.0)
+            sc = rng.uniform(*sc) if isinstance(sc, (list, tuple)) else float(sc)
+            ob = fn(f"{kind}{n}_{i}", rng, sc, it.get("warna"), it)
+            r, _h = bounds(ob)
+            for _try in range(40):
+                p = Vector((rng.uniform(x0, x1), rng.uniform(y0, y1)))
+                if _free_spot(p, r):
+                    ob.location.x, ob.location.y = p.x, p.y
+                    if SPACE:   # tidak ada tanah: benda sebaran melayang di ketinggian acak
+                        ob.location.z = rng.uniform(2.0, 26.0)
+                        ob.rotation_euler = (rng.uniform(0, 6.283), rng.uniform(0, 6.283), 0.0)
+                    ob.rotation_euler.z = math.radians(it["putar"]) if "putar" in it else (
+                        rng.uniform(0, 6.283) if kind in NATURAL else 0.0)
+                    FOOT.append((p, min(r, 4.0)))
+                    if kind in SWAYING:
+                        SWAY.append((ob, SWAYING[kind]))
+                    break
+            else:
+                _remove(ob)  # tidak ada tempat kosong: lebih baik tidak ada daripada bertumpuk
+
+
+# ------------------------------------------------------------------ pengisi latar otomatis (detail)
+DRESS = {
+    "laut": dict(blades=(), n=0, pebble="#2a6f97", np=0),
+    "rumput": dict(blades=("#5f9440", "#86b356", "#4c7f38"), n=420, pebble="#9a968c", np=25,
+                   flowers=("#ffffff", "#ffd84d", "#ff8fb3", "#e8553d")),
+    "tanah": dict(blades=("#8f9a52", "#b3a460", "#7c9448"), n=300, pebble="#7d6a58", np=110),
+    "retak": dict(blades=("#b9a05c", "#9a8a4e"), n=120, pebble="#8d7257", np=110),
+    "pasir": dict(blades=("#b9b06a", "#9aa05a"), n=150, pebble="#cdbb96", np=70),
+    "batu": dict(blades=("#6f8f4a",), n=90, pebble="#77726c", np=80),
+    "salju": dict(blades=(), n=0, pebble="#dfe6f2", np=40),
+}
+
+
+def dress(tanah, waktu, rng, cams=()):
+    """Isi tanah dengan rumput/kerikil/bunga dan langit dengan awan supaya gambar tidak kosong."""
+    d = DRESS.get(tanah) or DRESS["tanah"]
+    wide = max(1.0, SENSOR_W / SENSOR_H)   # layar mendatar melihat ±1,8x lebih lebar: hiasan ikut melebar & bertambah
+
+    def spot():
+        for _try in range(6):   # rumput/kerikil tidak tumbuh menembus benda (rel, gerobak, rumah)
+            y = -3.0 + 34.0 * rng.random() ** 1.7
+            x = rng.uniform(-10, 10) * (0.45 + y / 40) * wide
+            p = Vector((x, y))
+            if (not any((p - q).length < rq for q, rq in FOOT) and not any((p - q).length < rq for q, rq in FLAT)
+                    and not any((p - c).length < 1.5 for c in cams)):   # juga tidak tepat di depan lensa
+                break
+        return x, y
+
+    items = []
+    for ci, col in enumerate(d["blades"]):
+        bm = bmesh.new()
+        for _ in range(int(d["n"] * 2.2 * wide) // len(d["blades"])):
+            x, y = spot()
+            for _b in range(rng.randint(5, 8)):     # helai tipis yang melengkung (2 ruas), bukan segitiga lebar
+                a, h, w = rng.uniform(0, 6.283), rng.uniform(0.07, 0.2), rng.uniform(0.004, 0.008)
+                bx, by = x + rng.uniform(-0.06, 0.06), y + rng.uniform(-0.06, 0.06)
+                dx, dy = math.cos(a) * w, math.sin(a) * w
+                lean = (rng.uniform(-0.09, 0.09), rng.uniform(-0.09, 0.09))
+                try:
+                    v0, v1 = bm.verts.new((bx - dx, by - dy, 0)), bm.verts.new((bx + dx, by + dy, 0))
+                    m0 = bm.verts.new((bx - dx * 0.6 + lean[0] * 0.35, by - dy * 0.6 + lean[1] * 0.35, h * 0.6))
+                    m1 = bm.verts.new((bx + dx * 0.6 + lean[0] * 0.35, by + dy * 0.6 + lean[1] * 0.35, h * 0.6))
+                    bm.faces.new((v0, v1, m1, m0))
+                    bm.faces.new((m0, m1, bm.verts.new((bx + lean[0], by + lean[1], h))))
+                except ValueError:
+                    pass
+        items.append((bm, pbr(col, "daun"), False, 0.0))
+    bm = bmesh.new()
+    tmp = bpy.data.meshes.new("_k")
+    for _ in range(int(d["np"] * wide)):
+        x, y = spot()
+        s = rng.uniform(0.035, 0.1)
+        b = bm_ico(1.0, 1)
+        for v in b.verts:
+            v.co *= 1 + rng.uniform(-0.2, 0.2)
+        bmesh.ops.scale(b, vec=(s, s * rng.uniform(0.7, 1.2), s * 0.55), verts=b.verts)
+        move(b, x, y, s * 0.2)
+        b.to_mesh(tmp)
+        bm.from_mesh(tmp)
+        b.free()
+    items.append((bm, pbr(d["pebble"], "batu"), True, 0.0))
+    for col in d.get("flowers", ()):
+        bm = bmesh.new()
+        for _ in range(int(9 * wide)):
+            x, y = spot()
+            h = rng.uniform(0.08, 0.16)
+            b = bm_ico(0.017, 1)
+            move(b, x, y, h)
+            b.to_mesh(tmp)
+            bm.from_mesh(tmp)
+            b.free()
+            try:
+                bm.faces.new((bm.verts.new((x - 0.003, y, 0)), bm.verts.new((x + 0.003, y, 0)), bm.verts.new((x, y, h))))
+            except ValueError:
+                pass
+        items.append((bm, pbr(col, "kertas"), False, 0.0))
+    make_merged("hiasan_tanah", items)
+
+    bpy.data.meshes.remove(tmp)   # awan sekarang bagian dari langit (build_world)
+
+
+# ------------------------------------------------------------------ tokoh
+USIA = {"anak": (0.66, 1.16), "remaja": (0.85, 1.05), "dewasa": (1.0, 1.0), "lansia": (0.96, 1.0)}
+BADAN = {"kurus": 0.84, "sedang": 1.0, "gemuk": 1.28}
+_make = make
+
+
+def shade_hex(hex_, k):
+    """Warna lebih gelap (k < 1) atau lebih terang (k > 1)."""
+    h = str(hex_).lstrip("#")
+    try:
+        c = [int(h[i:i + 2], 16) for i in (0, 2, 4)]
+    except ValueError:
+        return "#888888"
+    c = [v * k if k <= 1 else v + (255 - v) * (k - 1) for v in c]
+    return "#%02x%02x%02x" % tuple(max(0, min(255, int(v))) for v in c)
+
+
+def load_character(cid):
+    p = CHAR_DIR / f"{cid}.json"
+    if not p.exists():
+        raise SystemExit(f"Tokoh '{cid}' tidak ada di {CHAR_DIR}")
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def complete_spec(spec):
+    """Desain tokoh di film lama belum punya `kelamin`/`ras`: ambil dari koleksi (id sama) bila ada."""
+    if spec.get("kelamin") and spec.get("ras"):
+        return spec
+    p = CHAR_DIR / f"{spec.get('id')}.json"
+    if p.exists():
+        try:
+            lib = json.loads(p.read_text(encoding="utf-8"))
+            spec = dict(spec)
+            for k in ("kelamin", "ras"):
+                if not spec.get(k) and lib.get(k):
+                    spec[k] = lib[k]
+        except (OSError, ValueError):
+            pass
+    return spec
+
+
+def bm_rings(rings, seg=24):
+    """Badan dari tumpukan cincin superelips [(z, rx, ry, pangkat, geser_y), ...] dari bawah ke atas (ujung tertutup).
+
+    pangkat 2 = elips; 2.5-3 = agak mengotak (dada/pinggul manusia, bukan bola).
+    """
+    bm = bmesh.new()
+    loops = []
+    for z, rx, ry, pw, oy in rings:
+        e = 2.0 / pw
+        loop = []
+        for i in range(seg):
+            a = 2 * math.pi * i / seg
+            c, s_ = math.cos(a), math.sin(a)
+            loop.append(bm.verts.new((rx * math.copysign(abs(c) ** e, c), ry * math.copysign(abs(s_) ** e, s_) + oy, z)))
+        loops.append(loop)
+    for a, b in zip(loops, loops[1:]):
+        for i in range(seg):
+            j = (i + 1) % seg
+            bm.faces.new((a[i], a[j], b[j], b[i]))
+    bot = bm.verts.new((0, rings[0][4], rings[0][0]))
+    top = bm.verts.new((0, rings[-1][4], rings[-1][0]))
+    for i in range(seg):
+        j = (i + 1) % seg
+        bm.faces.new((bot, loops[0][j], loops[0][i]))
+        bm.faces.new((top, loops[-1][i], loops[-1][j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return bm
+
+
+def _ring_at(rings, z):
+    """(rx, ry, geser_y) badan pada ketinggian z (interpolasi antar-cincin)."""
+    if z <= rings[0][0]:
+        return rings[0][1], rings[0][2], rings[0][4]
+    for a, b in zip(rings, rings[1:]):
+        if z <= b[0]:
+            u = (z - a[0]) / max(b[0] - a[0], 1e-6)
+            return lerp(a[1], b[1], u), lerp(a[2], b[2], u), lerp(a[4], b[4], u)
+    return rings[-1][1], rings[-1][2], rings[-1][4]
+
+
+# proporsi tokoh (satuan meter untuk orang dewasa, sebelum dikali skala usia)
+HIP = 0.62            # tinggi sendi pinggul dari tanah
+L_THIGH, L_SHIN = 0.30, 0.27
+L_UPPER, L_FORE = 0.235, 0.215
+WAIST = 0.10          # pinggang (sendi dada) di atas pinggul
+SHOULDER = 0.236      # bahu di atas pinggang
+NECK = 0.34           # pangkal kepala di atas pinggang
+CHAR_K = 0.94         # pengali ukuran seluruh tokoh: orang dewasa tetap sekitar 1,45 m
+HEAD_K = 0.7167       # ukuran kepala & wajah dibanding rancangan lama (kepala lebih kecil: ±3,2 kepala per badan)
+HEAD_D, HEAD_Z = 0.96, 1.07   # kepala lonjong: sedikit pipih depan-belakang, lebih tinggi daripada lebarnya
+
+
+def build_character_sederhana(aid, spec, lod=False):
+    """Tokoh gaya kartun (gaya bawaan). Bangun satu tokoh. lod=True = versi ringan untuk kerumunan (tanpa detail kecil).
+
+    Bentuk: kepala lonjong berahang (bukan bola), leher, dada berbahu yang menyempit ke pinggang, pinggul, lengan &
+    kaki panjang meruncing dengan sendi siku/lutut, telapak tangan berjempol, sepatu. Sendi: akar > pinggul(badan) >
+    dada > kepala/lengan > siku; akar > kaki > lutut.
+    """
+    s, hr = USIA.get(spec.get("usia"), USIA["dewasa"])
+    s *= float(spec.get("tinggi") or 1.0) * CHAR_K
+    w = BADAN.get(spec.get("badan"), 1.0)
+    ws, wb = w ** 0.45, w ** 1.45          # bahu hanya sedikit melebar; perut yang paling berubah
+    wm = (ws + wb) / 2
+    belly = -0.035 * max(0.0, wb - 1.0)    # perut gemuk maju ke depan (-Y)
+    skin = spec.get("kulit", "#e0ac83")
+    hair = spec.get("rambut") or {}
+    hmodel, hcol = hair.get("model", "pendek"), hair.get("warna", "#2b1d16")
+    hat = spec.get("penutup_kepala") or {}
+    hat_m, hat_c = hat.get("model", "tidak_ada"), hat.get("warna", "#1c1c1f")
+    baju = spec.get("baju") or {}
+    shirt, lengan = baju.get("warna", "#3f7fbf"), baju.get("lengan", "pendek")
+    motif = baju.get("motif") or "polos"
+    bawah = spec.get("bawahan") or {}
+    bmodel, bcol = bawah.get("model", "celana"), bawah.get("warna", "#3b4252")
+    shoe = spec.get("sepatu", "#2d2d2d")
+    face = spec.get("wajah") or {}
+    extras = [] if lod else list(spec.get("aksesori") or [])
+    LW = 0.009
+    T = toon_cel
+    SK = toon_cel(skin, skin=True)
+    SG = 10 if lod else 14   # jumlah sisi lengan/kaki
+
+    buckets = {}
+
+    def make(name, bm, mat, parent=None, loc=(0, 0, 0), rot_=(0, 0, 0), smooth_=True, line=0.0, solo=False):
+        """Bagian statis dikumpulkan per sendi lalu digabung (1 objek per sendi); solo = objek sendiri (dianimasikan)."""
+        if solo or parent is None or parent.type != "EMPTY":
+            return _make(name, bm, mat, parent, loc, rot_, smooth_, line)
+        if any(rot_):
+            rot(bm, *rot_)
+        move(bm, *loc)
+        buckets.setdefault(parent.name, (parent, []))[1].append((bm, mat, smooth_, line))
+        return None
+
+    def mat_of(col):
+        return SK if col == skin else T(col)
+
+    root = empty(aid)
+    root.scale = (s, s, s)
+    body = empty(aid + ".badan", root, (0, 0, HIP))            # pinggul
+    chest = empty(aid + ".dada", body, (0, 0, WAIST))          # dada: menekuk & memutar di pinggang
+    pants = bmodel in ("celana", "celana_pendek")
+    long_skirt = bmodel in ("rok_panjang", "sarung")
+
+    # --- kaki (kiri tokoh = +X, karena tokoh menghadap -Y)
+    legs, knees, feet = {}, {}, {}
+    hipw = w ** 0.6
+    for side, x in (("L", 0.078 * hipw), ("R", -0.078 * hipw)):
+        piv = empty(f"{aid}.kaki_{side}", root, (x, 0, HIP))
+        up = bcol if pants else skin
+        lo = bcol if bmodel == "celana" else skin
+        if long_skirt:
+            up = lo = shade_hex(bcol, 0.8)
+        make("paha", bm_cone(0.05, 0.068 * hipw, L_THIGH, SG), mat_of(up), piv, (0, 0, -L_THIGH / 2), line=LW)
+        knee = empty(f"{aid}.lutut_{side}", piv, (0, 0, -L_THIGH))
+        make("lutut", bm_sphere(0.05, seg=SG, rings=6), mat_of(lo), knee)   # bola sendi: lutut mulus saat menekuk
+        make("betis", bm_cone(0.038, 0.05, L_SHIN, SG), mat_of(lo), knee, (0, 0, -L_SHIN / 2), line=LW)
+        if bmodel == "celana_pendek":
+            make("ujung_celana", bm_cone(0.057, 0.06, 0.03, SG), T(shade_hex(bcol, 0.8)), piv, (0, 0, -L_THIGH + 0.03))
+        sh_ = bm_sphere(0.052, 0.098, 0.05, 16, 8)
+        for v in sh_.verts:   # sepatu: alas rata, ujung depan sedikit lebih rendah daripada punggung kaki
+            v.co.z = max(v.co.z, -0.03)
+            if v.co.y < 0 and v.co.z > 0:
+                v.co.z *= 1 - 0.45 * min(1.0, -v.co.y / 0.098)
+        # pergelangan kaki = sendi sendiri: telapak tetap rata di tanah saat menapak dan menekuk saat melangkah
+        foot = empty(f"{aid}.tumit_{side}", knee, (0, 0, -L_SHIN))
+        make("mata_kaki", bm_sphere(0.04, seg=SG, rings=6), mat_of(lo), knee, (0, 0, -L_SHIN))
+        make("sepatu", sh_, T(shoe), foot, (0, -0.034, -0.02), line=LW)
+        if not lod:
+            make("sol", bm_sphere(0.055, 0.102, 0.012, 16, 6), T(shade_hex(shoe, 0.45)), foot, (0, -0.034, -0.045))
+        legs[side], knees[side], feet[side] = piv, knee, foot
+
+    # --- pinggul & bawahan
+    hips = [(-0.085, 0.065 * hipw, 0.058 * hipw, 2.2, 0), (-0.05, 0.128 * hipw, 0.09 * hipw, 2.4, 0),
+            (0.0, 0.144 * hipw, 0.1 * hipw, 2.5, belly * 0.4), (0.07, 0.132 * wb, 0.097 * wb, 2.5, belly * 0.8),
+            (0.115, 0.118 * wb, 0.09 * wb, 2.4, belly), (0.13, 0.07 * wb, 0.06 * wb, 2.2, belly)]
+    make("pinggul", bm_rings(hips, 20 if lod else 28), T(bcol), body, line=LW)
+    if pants and not lod:
+        rx, ry, oy = _ring_at(hips, 0.045)
+        belt = bm_cone(0.5, 0.5, 0.03, 28)
+        bmesh.ops.scale(belt, vec=(2 * rx + 0.012, 2 * ry + 0.012, 1), verts=belt.verts)
+        make("sabuk", belt, T("#3a2a20"), body, (0, oy, 0.045))
+        make("gesper", bm_box(0.045, 0.014, 0.036), T("#e0b84a"), body, (0, oy - ry - 0.008, 0.045), smooth_=False)
+    elif bmodel == "rok":
+        sk = bm_cone(0.215 * wm, 0.14 * wb, 0.36, 28)
+        bmesh.ops.scale(sk, vec=(1, 0.86, 1), verts=sk.verts)
+        make("rok", sk, T(bcol), body, (0, belly * 0.5, -0.105), line=LW)
+    elif long_skirt:
+        sk = bm_cone(0.225 * wm, 0.14 * wb, 0.63, 28)
+        bmesh.ops.scale(sk, vec=(1, 0.9, 1), verts=sk.verts)
+        make("rok", sk, T(bcol, motif="kotak" if bmodel == "sarung" else None, hex2=shade_hex(bcol, 0.7)), body,
+             (0, belly * 0.5, -0.24), line=LW)
+
+    # --- dada (baju): bahu lebar, menyempit ke pinggang; ujung bawah baju menutupi pinggang celana
+    torso = [(-0.075, 0.1 * wb, 0.076 * wb, 2.3, belly), (-0.045, 0.14 * wb, 0.103 * wb, 2.5, belly),
+             (0.03, 0.142 * wm, 0.102 * wm, 2.5, belly * 0.7), (0.13, 0.158 * ws, 0.104 * ws, 2.6, belly * 0.2),
+             (0.225, 0.172 * ws, 0.1 * ws, 2.7, 0), (0.275, 0.166 * ws, 0.09 * ws, 2.6, 0),
+             (0.305, 0.095, 0.072, 2.1, 0), (0.325, 0.05, 0.045, 2.0, 0)]
+    shirt2 = baju.get("warna2") or shade_hex(shirt, 0.72)
+    make("tubuh", bm_rings(torso, 20 if lod else 32), T(shirt, motif=motif, hex2=shirt2), chest, line=LW)
+
+    def front(z):   # titik di permukaan depan dada pada ketinggian z
+        _rx, ry, oy = _ring_at(torso, z)
+        return oy - ry
+
+    if hat_m != "hijab":
+        make("leher", bm_cone(0.047, 0.045, 0.08, 14), SK, chest, (0, 0, 0.335))
+        if not lod:
+            make("kerah", bm_cone(0.082, 0.056, 0.04, 20), T(shade_hex(shirt, 1.35)), chest, (0, 0, 0.312))
+    if not lod and baju.get("kancing"):
+        for z in (0.03, 0.105, 0.18):
+            make("kancing", bm_sphere(0.011, seg=8, rings=6), T("#f2e9d0"), chest, (0, front(z) - 0.003, z))
+
+    # --- lengan (siku & tangan terpisah supaya bisa menekuk)
+    arms, elbows, hands, wrists = {}, {}, {}, {}
+    sh_x = 0.17 * ws + 0.006
+    for side, sx in (("L", 1), ("R", -1)):
+        piv = empty(f"{aid}.lengan_{side}", chest, (sx * sh_x, 0, SHOULDER))
+        up = skin if lengan == "tanpa" else shirt
+        lo = shirt if lengan == "panjang" else skin
+        make("bahu", bm_sphere(0.05, seg=SG, rings=8), mat_of(up), piv, line=LW)
+        if lengan == "pendek":   # lengan baju berhenti di tengah lengan atas
+            make("lenganatas", bm_cone(0.04, 0.05, L_UPPER, SG), SK, piv, (0, 0, -L_UPPER / 2), line=LW)
+            make("lenganbaju", bm_cone(0.053, 0.052, L_UPPER * 0.5, SG), T(shirt), piv, (0, 0, -L_UPPER * 0.26), line=LW)
+        else:
+            make("lenganatas", bm_cone(0.041, 0.052, L_UPPER, SG), mat_of(up), piv, (0, 0, -L_UPPER / 2), line=LW)
+        elbow = empty(f"{aid}.siku_{side}", piv, (0, 0, -L_UPPER))
+        make("siku", bm_sphere(0.041, seg=SG, rings=6), mat_of(skin if lengan == "pendek" else up), elbow)
+        make("lenganbawah", bm_cone(0.032, 0.041, L_FORE, SG), mat_of(lo), elbow, (0, 0, -L_FORE / 2), line=LW)
+        # telapak tangan pipih + jempol (bukan bola), di pergelangan yang bisa menekuk sendiri
+        wrist = empty(f"{aid}.pergelangan_{side}", elbow, (0, 0, -L_FORE))
+        make("tangan", bm_sphere(0.027, 0.04, 0.052, 14, 8), SK, wrist, (0, -0.004, -0.036), line=LW)
+        if not lod:
+            make("jempol", bm_sphere(0.014, 0.016, 0.028, 8, 6), SK, wrist, (0, -0.04, -0.018), (0.5, 0, 0))
+            if lengan == "panjang":
+                make("manset", bm_cone(0.038, 0.038, 0.028, SG), T(shade_hex(shirt, 1.35)), elbow, (0, 0, -L_FORE + 0.012))
+        hand = empty(f"{aid}.genggam_{side}", wrist, (0, -0.02, -0.04))
+        hand.rotation_euler = (math.radians(90), 0, 0)  # benda genggam: sumbu +Z benda mengarah ke depan
+        arms[side], elbows[side], hands[side], wrists[side] = piv, elbow, hand, wrist
+
+    # --- kepala: lonjong, rahang menyempit ke dagu
+    hr *= HEAD_K
+    head = empty(aid + ".kepala", chest, (0, 0, NECK))
+    R = 0.30 * hr                 # setengah lebar kepala
+    RZ = R * HEAD_Z               # setengah tinggi kepala
+    VZ = HEAD_Z / 0.96            # pengali ketinggian dibanding rancangan lama
+    C = Vector((0, -0.006, RZ + 0.012))
+
+    def taper(zn):
+        k = max(0.0, -zn) ** 1.5
+        return 1 - 0.18 * k, 1 - 0.1 * k
+
+    def head_shape(bm, rz_):
+        for v in bm.verts:
+            kx, ky = taper(v.co.z / rz_)
+            v.co.x *= kx
+            v.co.y *= ky
+        return bm
+
+    make("kepala", head_shape(bm_sphere(R, R * HEAD_D, RZ, 32, 16), RZ), SK, head, C, line=LW)
+
+    def surf(d, depth=1.0):
+        kx, ky = taper(d.z)
+        return C + Vector((d.x * R * kx, d.y * R * HEAD_D * ky, d.z * RZ)) * depth
+
+    def on_head(az, el, depth=1.0):
+        a, e = math.radians(az), math.radians(el)
+        return surf(Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e))), depth), (-e, 0.0, a)
+
+    eyes, brows = [], []
+    for sx in (1, -1):
+        p, r = on_head(sx * 22, 3, 0.97)
+        e = make(f"{aid}.mata", bm_sphere(0.047 * hr, 0.024 * hr, 0.067 * hr, 16, 8), flat_cel("#1d1a22"), head, p, r,
+                 solo=True)
+        if not lod:
+            _make(f"{aid}.kilau", bm_sphere(0.016 * hr, seg=8, rings=6), flat_cel("#ffffff"), e,
+                  (0.015 * hr, -0.02 * hr, 0.024 * hr))
+        eyes.append(e)
+    brow_c = hcol if hmodel not in ("botak",) else "#3a2a22"
+    for sx in (1, -1):
+        p, r = on_head(sx * 22, 17, 0.995)
+        b = make(f"{aid}.alis", bm_sphere(0.04 * hr, 0.012 * hr, 0.011 * hr, 12, 6), flat_cel(brow_c), head, p,
+                 (r[0], sx * 0.06, r[2]), solo=not lod)
+        if b is not None:
+            brows.append((b, sx, Vector(p), (r[0], sx * 0.06, r[2])))
+    p, r = on_head(0, -5, 0.985)
+    make("hidung", bm_sphere(0.024 * hr, 0.03 * hr, 0.03 * hr, 12, 8), SK, head, p, r)
+    for sx in (1, -1):
+        p, r = on_head(sx * 86, -2, 0.97)
+        make("telinga", bm_sphere(0.05 * hr, 0.03 * hr, 0.065 * hr, 12, 8), SK, head, p, r, line=LW)
+    p, r = on_head(0, -19, 0.985)
+    smile = make(aid + ".senyum", move(bm_torus(0.04 * hr, 0.0075 * hr, math.radians(205), math.radians(335), 10, 6),
+                                       z=0.033 * hr), flat_cel("#5a2630"), head, p, r, solo=True)
+    p, r = on_head(0, -20, 0.97)
+    mouth = make(aid + ".mulut", bm_sphere(0.04 * hr, 0.02 * hr, 0.032 * hr, 16, 8), flat_cel("#5a2630"), head, p, r,
+                 solo=True)
+    mouth.scale = (1, 1, 0.001)
+    if face.get("pipi_merah", True):
+        for sx in (1, -1):
+            p, r = on_head(sx * 40, -9, 0.985)
+            make("pipi", bm_sphere(0.04 * hr, 0.012 * hr, 0.024 * hr, 12, 6), flat_cel("#f19191"), head, p, r)
+
+    # --- rambut: cangkang sedikit lebih besar dari kepala yang dipotong bidang (garis rambut rapi)
+    def shell(rf, rz=0.96):
+        rz_ = RZ * rf * rz / 0.96
+        return head_shape(bm_sphere(R * rf, R * HEAD_D * rf, rz_, 40, 20), rz_)
+
+    def cut(bm, co, no):
+        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1e-5,
+                               plane_co=co, plane_no=Vector(no).normalized(), clear_inner=True)
+        return bm
+
+    def cap(rf, front_, back, rz=0.96):
+        bm = shell(rf, rz)
+        r_, rzz = R * HEAD_D * rf, RZ * rf * rz / 0.96
+        return cut(bm, (0, -r_, front_ * rzz), (0, (front_ - back) * rzz / r_, 2))
+
+    H = T(hcol)
+    if hat_m != "hijab":
+        if hmodel in ("pendek", "kuncir", "sanggul"):
+            make("rambut", cap(1.045, 0.42, -0.45), H, head, C, line=LW)
+            if not lod and hat_m in ("tidak_ada",):  # poni kecil supaya rambut tidak polos
+                for k, az in enumerate((-22, 0, 22)):
+                    p, r = on_head(az, 31 - 3 * abs(k - 1), 1.03)
+                    make("poni", bm_sphere(0.085 * hr, 0.03 * hr, 0.06 * hr, 12, 6), H, head, p, r)
+        elif hmodel == "cepak":
+            make("rambut", cap(1.025, 0.5, -0.35), H, head, C, line=LW)
+        elif hmodel == "panjang":
+            make("rambut", cap(1.05, 0.42, -0.6), H, head, C, line=LW)
+            make("rambut_blk", bm_sphere(0.27 * hr, 0.12 * hr, 0.36 * hr, 24, 12), H, head,
+                 C + Vector((0, 0.17 * hr, -0.22 * hr)), line=LW)
+        elif hmodel == "keriting":
+            make("rambut", cap(1.07, 0.38, -0.4), H, head, C, line=LW)
+            for i in range(11):
+                a = -math.pi * 0.62 + i * (math.pi * 1.24 / 10)
+                d = Vector((math.sin(a), math.cos(a) * 0.7 + 0.25, 0.42 - 0.25 * abs(math.cos(a))))
+                make("ikal", bm_sphere(0.085 * hr, seg=12, rings=8), H, head, surf(d.normalized(), 1.02), line=LW)
+        elif hmodel == "botak_tepi":
+            bm = shell(1.03)
+            cut(bm, (0, 0, 0.2 * RZ), (0, 0, -1))
+            cut(bm, (0, 0, -0.4 * RZ), (0, 0, 1))
+            cut(bm, (0, -0.3 * R, 0), (0, 1, 0))
+            make("rambut", bm, H, head, C, line=LW)
+        if hmodel == "kuncir":
+            make("kuncir_ikat", bm_sphere(0.06 * hr, seg=12, rings=8), H, head, C + Vector((0, R * 0.95, RZ * 0.22)),
+                 line=LW)
+            make("kuncir", bm_sphere(0.07 * hr, 0.07 * hr, 0.17 * hr, 16, 8), H, head,
+                 C + Vector((0, R * 1.14, -RZ * 0.05)), (-0.35, 0, 0), line=LW)
+        if hmodel == "sanggul":
+            make("sanggul", bm_sphere(0.11 * hr, seg=16, rings=8), H, head, C + Vector((0, R * 0.78, RZ * 0.48)), line=LW)
+
+    # --- penutup kepala
+    top_z = RZ * 1.06
+    if hat_m == "peci":
+        make("peci", bm_cone(R * 0.86, R * 0.84, R * 0.46, 28), T(hat_c), head, C + Vector((0, 0.008, RZ * 0.74)),
+             (-0.08, 0, 0), smooth_=False, line=LW)
+        top_z = RZ * 0.74 + R * 0.25
+    elif hat_m == "caping":
+        make("caping", bm_cone(0.56 * hr, 0.02, 0.22 * hr, 32), T(hat_c), head, C + Vector((0, 0, RZ * 0.9)),
+             smooth_=False, line=LW)
+        top_z = RZ * 0.9 + 0.11 * hr
+    elif hat_m == "topi":
+        make("topi", cap(1.05, 0.32, 0.18), T(hat_c), head, C, line=LW)
+        make("topi_lidah", bm_sphere(0.17 * hr, 0.15 * hr, 0.014, 20, 6), T(hat_c), head,
+             C + Vector((0, -R * 0.9, RZ * 0.36)), (0.15, 0, 0), line=LW)
+    elif hat_m == "hijab":
+        make("hijab", cut(shell(1.08, 1.0), (0, -0.84 * R * HEAD_D, -0.05 * R), (0, 1, 0.08)), T(hat_c), head, C, line=LW)
+        make("hijab_bawah", bm_cone(0.2 * max(ws, 1.0), 0.2 * hr, 0.2, 28), T(hat_c), head,
+             Vector((0, 0.012, -0.03)), line=LW)
+    elif hat_m == "blangkon":
+        make("blangkon", cap(1.055, 0.4, -0.25), T(hat_c, motif="batik", hex2=shade_hex(hat_c, 1.5)), head, C, line=LW)
+        make("mondolan", bm_sphere(0.085 * hr, seg=12, rings=8), T(hat_c), head, C + Vector((0, R * 0.93, -RZ * 0.05)),
+             line=LW)
+
+    # --- wajah tambahan
+    fh = hcol if hmodel != "botak" else "#3a2a22"
+    if face.get("kumis"):
+        for sx in (1, -1):
+            p, r = on_head(sx * 9, -13, 1.0)
+            make("kumis", bm_sphere(0.045 * hr, 0.016 * hr, 0.017 * hr, 12, 6), T(fh), head, p, (r[0], sx * 0.28, r[2]))
+    if face.get("jenggot"):  # di dagu, di bawah mulut (mulut tetap terlihat)
+        p, r = on_head(0, -52, 0.96)
+        make("jenggot", bm_sphere(0.09 * hr, 0.055 * hr, 0.065 * hr, 16, 8), T(fh), head, p, r, line=LW)
+    if face.get("kacamata"):
+        for sx in (1, -1):
+            p, r = on_head(sx * 22, 3, 1.08)
+            make("kacamata", bm_torus(0.062 * hr, 0.008 * hr, seg=20, seg_r=6), flat_cel("#2b2b2b"), head, p, r)
+        p, r = on_head(0, 5, 1.1)
+        make("kacamata_j", rot(bm_cone(0.006, 0.006, 0.05 * hr, 6), y=math.pi / 2), flat_cel("#2b2b2b"), head, p, r)
+
+    # --- aksesori (menempel di dada)
+    deep = 0.215 * max(ws, wb)   # tebal badan depan-belakang (selempang/tali tas menembus badan)
+    for acc in extras:
+        if acc == "dasi":
+            make("dasi", bm_box(0.04, 0.014, 0.17), T("#b3262b"), chest, (0, front(0.17) - 0.006, 0.185), smooth_=False)
+            make("dasi_simpul", bm_box(0.045, 0.02, 0.035), T("#8f1d22"), chest, (0, front(0.275) - 0.008, 0.28),
+                 smooth_=False)
+        elif acc == "syal":
+            make("syal", bm_cone(0.1, 0.078, 0.06, 20), T("#d9483b"), chest, (0, 0, 0.315), line=LW)
+            make("syal_ujung", bm_box(0.06, 0.024, 0.19), T("#d9483b"), chest, (0.05, front(0.2) - 0.012, 0.2), smooth_=False)
+        elif acc == "tas":
+            make("tas", bm_box(0.14, 0.075, 0.13), T("#7a5230"), chest, (0.165 * wm + 0.03, 0.0, -0.03), smooth_=False,
+                 line=LW)
+            make("tas_tali", bm_box(0.03, deep + 0.012, 0.4), T("#5a3b22"), chest, (0.01, 0, 0.13), (0, 0.58, 0),
+                 smooth_=False)
+        elif acc == "ransel":
+            make("ransel", bm_sphere(0.125, 0.075, 0.16, 16, 8), T("#3f6b4a"), chest, (0, 0.1 * ws + 0.05, 0.13), line=LW)
+        elif acc == "epolet":
+            for sx in (1, -1):
+                make("epolet", bm_box(0.075, 0.085, 0.02), T("#e0b84a"), chest, (sx * 0.158 * ws, 0, 0.283),
+                     smooth_=False)
+        elif acc == "celemek":
+            make("celemek", bm_sphere(0.115 * wm, 0.016, 0.17, 16, 8), T("#f2ede0"), chest, (0, front(0.03) - 0.006, 0.02))
+        elif acc == "selempang":
+            make("selempang", bm_box(0.05, deep + 0.012, 0.42), T("#c9a23a"), chest, (0, 0, 0.12), (0, -0.6, 0),
+                 smooth_=False)
+
+    for key, (parent, items) in buckets.items():
+        make_merged(key + ".bentuk", items, parent)
+    return dict(root=root, body=body, chest=chest, head=head, arm=arms, leg=legs, knee=knees, elbow=elbows, hand=hands,
+                foot=feet, wrist=wrists, armx={"L": sh_x, "R": -sh_x},
+                eyes=eyes, brows=brows, mouth=mouth, smile=smile, s=s, hr=hr, R=R,
+                top=C + Vector((0, 0, top_z)), face=on_head(0, 2, 1.0)[0], brim=hat_m == "caping",
+                legx={"L": 0.078 * hipw, "R": -0.078 * hipw},
+                skirt=long_skirt, hunch=0.13 if spec.get("usia") == "lansia" else 0.0)
+
+
+def _head_gear(aid, spec, rig):
+    """Penutup kepala, kumis/jenggot, kacamata tokoh manusia: bentuk kaku yang menempel di kepala (ikut menoleh)."""
+    lm = rig["lm"]
+    sk = lm["skull"]
+    c, rx, ry, rz = sk["c"], sk["rx"], sk["ry"], sk["rz"]
+    hat = spec.get("penutup_kepala") or {}
+    hat_m, hat_c = hat.get("model", "tidak_ada"), hat.get("warna", "#1c1c1f")
+    hair = spec.get("rambut") or {}
+    fh = hair.get("warna", "#2b1d16") if hair.get("model") != "botak" else "#3a2a22"
+    face = spec.get("wajah") or {}
+    items = []
+    top_z = sk["top"]
+
+    def put(bm, mat, loc=(0, 0, 0), rot_=(0, 0, 0), smooth_=True):
+        if any(rot_):
+            rot(bm, *rot_)
+        move(bm, *loc)
+        items.append((bm, mat, smooth_, 0))
+
+    def dome(kx, ky, kz, cut_z, cut_no=(0, 0, 1), zc=0.0):
+        bm = bm_sphere(rx * kx, ry * ky, rz * kz, 32, 16)
+        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1e-5, plane_co=(0, 0, cut_z),
+                               plane_no=Vector(cut_no).normalized(), clear_inner=True)
+        return move(bm, c.x, c.y, c.z + zc)
+
+    if hat_m == "peci":
+        h = 0.092
+        bm = bm_cone(1.0, 0.985, h, 36)
+        bmesh.ops.scale(bm, vec=(rx * 1.1, ry * 1.07, 1), verts=bm.verts)
+        put(bm, pbr(hat_c, "kain"), (c.x, c.y + 0.004, c.z + 0.34 * rz + h / 2), (-0.07, 0, 0), smooth_=False)
+        top_z = c.z + 0.34 * rz + h
+    elif hat_m == "caping":
+        put(bm_cone(0.3, 0.012, 0.17, 40), pbr(hat_c, "jerami"), (c.x, c.y, sk["top"] + 0.045), smooth_=False)
+        put(bm_cone(0.085, 0.085, 0.03, 20), pbr(shade_hex(hat_c, 0.7), "jerami"), (c.x, c.y, sk["top"] - 0.03))
+        top_z = sk["top"] + 0.13
+    elif hat_m == "topi":
+        items.append((dome(1.11, 1.08, 1.16, 0.02 * rz), pbr(hat_c, "kain"), True, 0))
+        vis = bm_sphere(rx * 0.98, 0.07, 0.006, 24, 6)
+        put(vis, pbr(shade_hex(hat_c, 0.8), "kulit"), (c.x, c.y - ry * 1.02 - 0.035, c.z + 0.07 * rz), (0.16, 0, 0))
+        band_ = bm_cone(1.0, 1.0, 0.028, 32)
+        bmesh.ops.scale(band_, vec=(rx * 1.115, ry * 1.085, 1), verts=band_.verts)
+        put(band_, pbr(shade_hex(hat_c, 0.75), "kain"), (c.x, c.y, c.z + 0.05 * rz))
+        top_z = c.z + rz * 1.16
+    elif hat_m == "blangkon":
+        items.append((dome(1.1, 1.08, 1.13, 0.0, (0, 0.28, 1)), pbr(hat_c, "kain", "batik", shade_hex(hat_c, 1.5)), True, 0))
+        put(bm_sphere(0.036, 0.03, 0.03, 14, 8), pbr(hat_c, "kain"), (c.x, c.y + ry * 1.05, c.z - 0.22 * rz))
+        top_z = c.z + rz * 1.13
+    elif hat_m == "hijab":
+        cloth = pbr(hat_c, "kain")
+        bm = bm_sphere(rx * 1.26, ry * 1.16, rz * 1.5, 36, 18)
+        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1e-5, plane_co=(0, -ry * 0.56, 0),
+                               plane_no=Vector((0, 1, -0.1)).normalized(), clear_inner=True)
+        put(bm, cloth, (c.x, c.y, c.z - 0.26 * rz))
+        chin = lm["chin"]
+        drape = bm_cone(0.21, rx * 1.3, 0.3, 32)
+        bmesh.ops.scale(drape, vec=(1, 0.82, 1), verts=drape.verts)
+        put(drape, cloth, (0, c.y + 0.01, chin.z - 0.115))
+        top_z = c.z + rz * 1.26
+    hairm = pbr(fh, "tali")
+    if face.get("kumis"):
+        for sx in (1, -1):
+            put(bm_sphere(0.021, 0.0075, 0.0065, 12, 6), hairm,
+                (sx * 0.0125, lm["lip_y"] - 0.002, lm["mouth_z"] + 0.0135), (0, sx * 0.22, 0))
+    if face.get("jenggot"):
+        ch = lm["chin"]
+        put(bm_sphere(0.027, 0.017, 0.024, 16, 8), hairm, (0, ch.y + 0.012, ch.z + 0.008))
+    if face.get("kacamata"):
+        ex, ez = lm["eye_x"], lm["eye_z"]
+        yl = min(lm["bridge_y"], lm["eye_y"]) - 0.011
+        dark = pbr("#262626", "plastik")
+        rr = 0.021
+        for sx in (1, -1):
+            put(bm_torus(rr, 0.0018, seg=24, seg_r=6), dark, (sx * ex, yl, ez))
+            ln = max(0.04, c.y - yl)
+            put(bm_box(0.0025, ln, 0.0035), dark, (sx * (ex + rr), yl + ln / 2, ez + 0.004), smooth_=False)
+        put(rot(bm_cone(0.0016, 0.0016, max(0.004, 2 * (ex - rr)), 6), y=math.pi / 2), dark, (0, yl, ez + 0.004))
+    if items:
+        make_merged(aid + ".kepala_bentuk", items, rig["head"])
+    rig["brim"] = hat_m == "caping"
+    rig["top"] = Vector((0, c.y, top_z))
+
+
+def build_character(aid, spec, lod=False):
+    """Tokoh kartun (bawaan). Tokoh manusia realistis (orang.py) hanya bila adegan memintanya & datanya terpasang."""
+    if not HUMAN:
+        return build_character_sederhana(aid, spec, lod)
+    rig = O.build(aid, spec, COLL, lod=lod)
+    O.pose(rig, dict(O.NETRAL), 1)
+    for side in ("L", "R"):
+        O.fingers(rig, side, 0.16)     # jari santai sedikit menekuk
+    O.attach_points(rig, COLL)
+    _head_gear(aid, spec, rig)
+    rig["h"] = (rig["head"].location.z + rig["top"].z) * rig["s"]
+    return rig
+
+
+# ------------------------------------------------------------------ gerak tokoh: sistem pose
+D2R = math.radians
+# bob = lonjakan tambahan (fase melayang saat lari); naik-turun badan saat jalan dihitung dari posisi kaki
+WALK = dict(speed=1.5, stride=0.62, leg=30, knee=52, arm=0.72, elbow=(12, 22), bob=0.0, lean=0.055)
+RUN = dict(speed=3.2, stride=1.1, leg=44, knee=94, arm=1.05, elbow=(80, 8), bob=0.05, lean=0.2)
+
+
+def _cyc(t, hz):
+    return (t * hz) % 1.0
+
+
+def _osc(t, hz, ph=0.0):
+    return math.sin(2 * math.pi * hz * t + ph)
+
+
+def _talk(t, seed):
+    v = 0.55 * _osc(t, 4.3, seed) + 0.35 * _osc(t, 2.1) + 0.2
+    return max(0.0, min(1.0, v))
+
+
+# Aksi = fungsi (t, u) -> nilai sendi. t = detik (tiap tokoh sedikit beda kecepatannya), u = 0..1 kemajuan aksi.
+# Sendi: a = bahu, e = siku, w = pergelangan tangan (x = menekuk ke depan, y = ke samping), h/k = pinggul/lutut,
+# f = telapak kaki, sh = bahu naik (meter), lean/tilt/twist = pinggul, ctw/ctilt = dada, nod/htilt/hturn = kepala.
+# Aturan gerak halus: bagian ujung (siku, pergelangan, kepala) MENYUSUL bagian pangkal (beda fase), dan pose yang
+# ditahan tetap bergerak sedikit, supaya tokoh tidak terlihat seperti patung.
+def g_chop(t, u):
+    c = _cyc(t, 1.25)
+    a = lerp(-38, -158, smooth(c / 0.55)) if c < 0.55 else lerp(-158, -38, min(1.0, ((c - 0.55) / 0.13)) ** 2)
+    down = 1 - (a + 38) / -120  # 1 = kapak di bawah
+    return dict(aRx=D2R(a), aLx=D2R(a), eRx=D2R(22), eLx=D2R(22), aRy=D2R(-10), aLy=D2R(-10),
+                wRx=D2R(-14 + 30 * down), wLx=D2R(-14 + 30 * down), ctw=D2R(7 - 12 * down),
+                lean=D2R(4 + 20 * down), dz=-0.02 * down, kL=D2R(14 * down), kR=D2R(14 * down), nod=D2R(6 * down))
+
+
+def g_dig(t, u):
+    c = _cyc(t, 1.05)
+    push = smooth(c / 0.4) if c < 0.4 else 1 - smooth((c - 0.4) / 0.6)
+    late = smooth((c - 0.08) / 0.4) if c < 0.48 else 1 - smooth((c - 0.48) / 0.52)   # pergelangan & kepala menyusul
+    return dict(aRx=D2R(lerp(-30, -72, push)), aLx=D2R(lerp(-30, -72, push)), eRx=D2R(lerp(55, 15, push)),
+                eLx=D2R(lerp(55, 15, push)), aRy=D2R(-8), aLy=D2R(-8), lean=D2R(12 + 22 * push),
+                wRx=D2R(lerp(18, -12, late)), wLx=D2R(lerp(18, -12, late)), ctw=D2R(5 * late), nod=D2R(4 + 7 * late),
+                kL=D2R(18 + 8 * push), kR=D2R(18 + 8 * push), hLx=D2R(-10 - 4 * push), hRx=D2R(-10 - 4 * push), dz=-0.03)
+
+
+def g_jump(t, u):
+    c = _cyc(t, 1.15)
+    crouch = smooth(c / 0.25) if c < 0.25 else max(0.0, 1 - (c - 0.25) / 0.12)
+    air = math.sin(math.pi * min(1.0, max(0.0, (c - 0.3) / 0.6)))
+    land = smooth((c - 0.9) / 0.1)   # mendarat: lutut meredam
+    return dict(jump=0.36 * air, kL=D2R(45 * crouch + 22 * land), kR=D2R(45 * crouch + 22 * land),
+                hLx=D2R(-22 * crouch - 11 * land), hRx=D2R(-22 * crouch - 11 * land), dz=-0.06 * crouch,
+                aRy=D2R(120 * air), aLy=D2R(120 * air), eRy=D2R(24 * air), eLy=D2R(24 * air),
+                aRx=D2R(26 * crouch), aLx=D2R(26 * crouch), lean=D2R(10 * crouch - 5 * air), mouth=0.5 * air)
+
+
+def g_throw(t, u):
+    a = lerp(-20, 95, smooth(u / 0.45)) if u < 0.45 else lerp(95, -120, min(1.0, (u - 0.45) / 0.15) ** 1.5)
+    snap = smooth((u - 0.5) / 0.12)   # pergelangan melecut paling akhir
+    return dict(aRx=D2R(-a) if u >= 0.45 else D2R(a * 0.6), aRy=D2R(25), eRx=D2R(60 if u < 0.45 else 10),
+                wRx=D2R(-25 + 55 * snap), lean=D2R(-8 if u < 0.45 else 14), twist=D2R(-18 if u < 0.45 else 12),
+                ctw=D2R(-14 if u < 0.45 else 16))
+
+
+def g_startle(t, u):
+    hop = math.sin(math.pi * min(1.0, u / 0.25))
+    return dict(aRy=D2R(46), aLy=D2R(46), eRx=D2R(72), eLx=D2R(72), aRx=D2R(-28), aLx=D2R(-28), lean=D2R(-11),
+                wRx=D2R(-30), wLx=D2R(-30), shL=0.012, shR=0.012, kL=D2R(10 * (1 - hop)), kR=D2R(10 * (1 - hop)),
+                jump=0.1 * hop, eye=1.3, mouth=0.85, brow=1.0)
+
+
+def g_fall(t, u):
+    k = min(1.0, (u / 0.35) ** 2)
+    return dict(fall=D2R(-86) * k, aRy=D2R(70 * k), aLy=D2R(70 * k), eye=0.4 + 0.6 * (1 - k), mouth=0.6)
+
+
+def g_wave(t, u):
+    return dict(aRy=D2R(118) + D2R(5) * _osc(t, 1.3, 0.4), eRy=D2R(42) + D2R(24) * _osc(t, 2.6),
+                wRy=D2R(20) * _osc(t, 2.6, -1.0), htilt=D2R(4) + D2R(2.5) * _osc(t, 1.3, -0.6),
+                ctilt=D2R(2.2) * _osc(t, 1.3, 0.3), ctw=D2R(-4))
+
+
+def g_point(t, u):
+    b = 0.5 + 0.5 * _osc(t, 1.15)     # tekanan kecil berulang, seperti orang menegaskan arah
+    return dict(aRx=D2R(-84) + D2R(3) * b, aRy=D2R(3), eRx=D2R(5) + D2R(5) * (0.5 + 0.5 * _osc(t, 1.15, -0.8)),
+                wRx=D2R(-4) + D2R(7) * (0.5 + 0.5 * _osc(t, 1.15, -1.5)), lean=D2R(4), ctw=D2R(8),
+                nod=D2R(2.5) * _osc(t, 1.15, -1.1), aLx=D2R(7))
+
+
+def g_clap(t, u):
+    c = 0.5 + 0.5 * _osc(t, 3.6)            # 0 = telapak bertemu, 1 = terbuka
+    late = 0.5 + 0.5 * _osc(t, 3.6, -0.8)   # pergelangan menyusul
+    return dict(aRx=D2R(-57), aLx=D2R(-57), eRx=D2R(60 - 7 * c), eLx=D2R(60 - 7 * c),
+                aRy=D2R(-7 + 13 * c), aLy=D2R(-7 + 13 * c), wRy=D2R(-9 + 18 * late), wLy=D2R(-9 + 18 * late),
+                dz=0.004 * _osc(t, 3.6, 0.5), nod=D2R(2.5) * _osc(t, 1.8), ctilt=D2R(1.5) * _osc(t, 0.9), mouth=0.35)
+
+
+def g_cheer(t, u):
+    b = abs(_osc(t, 1.6))                   # lompat-lompat kecil; mendarat = lutut meredam
+    return dict(aRy=D2R(150 + 12 * _osc(t, 3.0)), aLy=D2R(150 + 12 * _osc(t, 3.0, 1.5)),
+                eRy=D2R(10 + 14 * _osc(t, 3.0, -0.8)), eLy=D2R(10 + 14 * _osc(t, 3.0, 0.7)),
+                wRy=D2R(18 * _osc(t, 3.0, -1.6)), wLy=D2R(18 * _osc(t, 3.0, -0.1)),
+                jump=0.12 * b, kL=D2R(18 * (1 - b)), kR=D2R(18 * (1 - b)), hLx=D2R(-9 * (1 - b)), hRx=D2R(-9 * (1 - b)),
+                lean=D2R(-5 + 4 * (1 - b)), nod=D2R(-5), mouth=0.8, eye=1.1, brow=0.7)
+
+
+def g_shoot(t, u):
+    """Membidik lalu menembak berulang: kedua lengan lurus ke depan, badan menyamping, hentakan tiap letusan."""
+    c = _cyc(t, 1.25)
+    kick = math.exp(-c / 0.09)                       # hentakan sesaat setelah letusan, lalu kembali membidik
+    return dict(aRx=D2R(-86 - 7 * kick), aRy=D2R(-4), eRx=D2R(6 + 8 * kick), aLx=D2R(-74 - 5 * kick), aLy=D2R(-26),
+                eLx=D2R(34), wRx=D2R(-6 * kick), lean=D2R(7 - 5 * kick), twist=D2R(14), ctw=D2R(-10),
+                htilt=D2R(7), nod=D2R(3 - 3 * kick), shR=0.01 * kick, kL=D2R(10), kR=D2R(6), brow=-0.6, eye=0.8,
+                aim=1.0)
+
+
+def g_cover(t, u):
+    """Berlindung: meringkuk rendah dengan kedua tangan menutupi kepala, sedikit gemetar."""
+    sh = _osc(t, 7.0)
+    return dict(hLx=D2R(-72), hRx=D2R(-72), kL=D2R(112), kR=D2R(112), dz=-0.19, lean=D2R(34 + 1.5 * sh),
+                aRx=D2R(-150), aLx=D2R(-150), aRy=D2R(-14), aLy=D2R(-14), eRx=D2R(118 + 3 * sh), eLx=D2R(118 - 3 * sh),
+                nod=D2R(24), shL=0.012, shR=0.012, eye=0.5, sad=1.0, mouth=0.3)
+
+
+def g_punch(t, u):
+    """Memukul/berkelahi: tinju kanan dan kiri bergantian, badan ikut berputar."""
+    o = _osc(t, 2.1)
+    r, l = max(0.0, o) ** 0.7, max(0.0, -o) ** 0.7
+    return dict(aRx=D2R(-34 - 52 * r), eRx=D2R(96 - 86 * r), aLx=D2R(-34 - 52 * l), eLx=D2R(96 - 86 * l),
+                aRy=D2R(-6), aLy=D2R(-6), wRx=D2R(-10 * r), wLx=D2R(-10 * l), lean=D2R(9), twist=D2R(13 * (l - r)),
+                ctw=D2R(11 * (l - r)), kL=D2R(12), kR=D2R(12), nod=D2R(4), brow=-0.9, smile=-0.6)
+
+
+GEST = {
+    # --- menyapa / berkomunikasi
+    "lambai": g_wave,
+    "tunjuk": g_point,
+    "angguk": lambda t, u: dict(nod=D2R(14) * (0.5 - 0.5 * math.cos(2 * math.pi * 2.0 * t)),
+                                lean=D2R(2.5) * (0.5 - 0.5 * math.cos(2 * math.pi * 2.0 * t - 0.9))),
+    "geleng": lambda t, u: dict(hturn=D2R(24) * _osc(t, 2.0), ctw=D2R(4) * _osc(t, 2.0, -0.9),
+                                htilt=D2R(2) * _osc(t, 1.0)),
+    "hormat": lambda t, u: dict(aRy=D2R(78), eRy=D2R(118), wRy=D2R(-8), nod=D2R(-3), lean=D2R(-2), shR=0.006),
+    "membungkuk": lambda t, u: dict(lean=D2R(38), nod=D2R(12), aRx=D2R(-8), aLx=D2R(-8), eRx=D2R(10), eLx=D2R(10),
+                                    kL=D2R(6), kR=D2R(6)),
+    "tepuk_tangan": g_clap,
+    # --- emosi
+    "sorak": g_cheer,
+    "kaget": g_startle,
+    "tertawa": lambda t, u: dict(mouth=0.65 + 0.3 * _osc(t, 6.0), lean=D2R(-7 + 3 * _osc(t, 6.0)),
+                                 dz=0.008 * _osc(t, 6.0), shL=0.006 * _osc(t, 6.0, -0.5), shR=0.006 * _osc(t, 6.0, -0.5),
+                                 nod=D2R(-6 + 3 * _osc(t, 6.0, -1.0)), ctilt=D2R(3) * _osc(t, 0.8), eye=0.45, brow=0.5),
+    "sedih": lambda t, u: dict(nod=D2R(20) + D2R(2) * _osc(t, 0.3), lean=D2R(8) + D2R(1.5) * _osc(t, 0.3, -0.7),
+                               aRx=D2R(-30), eRx=D2R(128) + D2R(3) * _osc(t, 0.6), aRy=D2R(-6), wRx=D2R(18),
+                               hturn=D2R(6) * _osc(t, 0.45), shL=-0.009, shR=-0.009, sad=1.0, smile=-1.0),
+    "marah": lambda t, u: dict(brow=-1.0, smile=-0.9, aRx=D2R(-12), aLx=D2R(-12), eRx=D2R(80) + D2R(5) * _osc(t, 2.5),
+                               eLx=D2R(80) + D2R(5) * _osc(t, 2.5, 1.2), wRx=D2R(20), wLx=D2R(20), lean=D2R(7),
+                               shL=0.008, shR=0.008, nod=D2R(3) * _osc(t, 2.5, -0.8), jump=0.03 * abs(_osc(t, 2.5))),
+    "berpikir": lambda t, u: dict(aRx=D2R(-38), eRx=D2R(128) + D2R(3) * _osc(t, 1.4), aRy=D2R(-6), wRx=D2R(22),
+                                  htilt=D2R(8) + D2R(3) * _osc(t, 0.35), nod=D2R(4) - D2R(2.5) * _osc(t, 0.35, 1.0),
+                                  hturn=D2R(7) * _osc(t, 0.22), ctilt=D2R(2) * _osc(t, 0.35, -0.6), brow=-0.3),
+    "melihat_jauh": lambda t, u: dict(aRy=D2R(72), eRy=D2R(128), wRy=D2R(-10), nod=D2R(-6), lean=D2R(6), eye=1.08,
+                                      hturn=D2R(12) * _osc(t, 0.3), ctw=D2R(6) * _osc(t, 0.3, -0.6),
+                                      ctilt=D2R(2) * _osc(t, 0.3, -1.0)),
+    # --- bekerja / beraksi
+    "menebang": g_chop,
+    "menggali": g_dig,
+    "membawa": lambda t, u: dict(aRx=D2R(-62), aLx=D2R(-62), eRx=D2R(28) + D2R(2.5) * _osc(t, 1.1),
+                                 eLx=D2R(28) + D2R(2.5) * _osc(t, 1.1, 0.6), aRy=D2R(-6), aLy=D2R(-6),
+                                 wRx=D2R(10), wLx=D2R(10), lean=D2R(-4)),
+    "mendorong": lambda t, u: dict(lean=D2R(22), aRx=D2R(-78), aLx=D2R(-78), eRx=D2R(12) + D2R(6) * _osc(t, 1.5),
+                                   eLx=D2R(12) + D2R(6) * _osc(t, 1.5), wRx=D2R(-30), wLx=D2R(-30), nod=D2R(-8)),
+    # benda dipegang di depan perut/dada, agak ke samping: tidak boleh menutupi wajah
+    "memegang": lambda t, u: dict(aRx=D2R(-40) + D2R(2) * _osc(t, 0.5), eRx=D2R(62) + D2R(3) * _osc(t, 0.5, -0.8),
+                                  aRy=D2R(12), wRx=D2R(6) + D2R(4) * _osc(t, 0.5, -1.5), nod=D2R(5)),
+    "mengangkat_tinggi": lambda t, u: dict(aRx=D2R(-165), aRy=D2R(8) + D2R(4) * _osc(t, 1.2), eRx=D2R(6),
+                                           wRy=D2R(8) * _osc(t, 1.2, -1.0), ctilt=D2R(2) * _osc(t, 1.2, 0.4), nod=D2R(-8)),
+    "melempar": g_throw,
+    "menulis": lambda t, u: dict(aRx=D2R(-46), eRx=D2R(82) + D2R(3) * _osc(t, 3.0), wRx=D2R(10) + D2R(9) * _osc(t, 5.2),
+                                 wRy=D2R(8) * _osc(t, 3.9), nod=D2R(14) + D2R(1.5) * _osc(t, 0.8), lean=D2R(6),
+                                 hturn=D2R(3) * _osc(t, 0.6)),
+    "lompat": g_jump,
+    "menari": lambda t, u: dict(aRy=D2R(70 + 50 * _osc(t, 2.0)), aLy=D2R(70 - 50 * _osc(t, 2.0)),
+                                eRy=D2R(20 + 18 * _osc(t, 2.0, -0.8)), eLy=D2R(20 - 18 * _osc(t, 2.0, -0.8)),
+                                wRy=D2R(16 * _osc(t, 2.0, -1.6)), wLy=D2R(-16 * _osc(t, 2.0, -1.6)),
+                                twist=D2R(14) * _osc(t, 2.0), ctw=D2R(-10) * _osc(t, 2.0, -0.6), tilt=D2R(7) * _osc(t, 2.0, 0.5),
+                                htilt=D2R(5) * _osc(t, 2.0, -1.0), jump=0.05 * abs(_osc(t, 2.0)), kL=D2R(15), kR=D2R(15)),
+    "duduk": lambda t, u: dict(hLx=D2R(-82), hRx=D2R(-82), kL=D2R(84), kR=D2R(84), dz=-0.17, lean=D2R(-4)),
+    "jongkok": lambda t, u: dict(hLx=D2R(-75), hRx=D2R(-75), kL=D2R(115), kR=D2R(115), dz=-0.19, lean=D2R(18),
+                                 aRx=D2R(-40), aLx=D2R(-40), eRx=D2R(40), eLx=D2R(40)),
+    "jatuh": g_fall,
+    # --- adegan genting
+    "menembak": g_shoot,
+    "berlindung": g_cover,
+    "memukul": g_punch,
+}
+HOLD = {"duduk", "jongkok", "jatuh", "membawa", "memegang", "mendorong", "menembak", "berlindung"}  # pose yang ditahan (naik-turun cepat)
+RIGID = {"duduk", "jongkok", "jatuh", "berlindung"}   # seluruh badan pindah bersamaan (tanpa gerak susulan per sendi)
+EKSPRESI = {
+    "netral": {}, "senang": dict(brow=0.5, grin=1.0), "sedih": dict(sad=1.0, smile=-1.0),
+    "marah": dict(brow=-1.0, smile=-0.9), "kaget": dict(brow=1.0, eye=1.25, mouth=0.55),
+    "takut": dict(sad=1.0, eye=1.2, mouth=0.35), "serius": dict(brow=-0.45, smile=0.0),
+}
+# gerak susulan: kelompok sendi -> (jeda mulai [detik], seberapa jauh melewati sasaran sebelum menetap).
+# Badan bergerak dulu, lalu bahu, kepala, siku, dan terakhir pergelangan — bukan semuanya serempak seperti robot.
+LAG = {}
+for _keys, _lag, _over in ((("lean", "tilt", "twist", "ctw", "ctilt"), 0.0, 0.05),
+                           (("aRx", "aRy", "aLx", "aLy", "shL", "shR"), 0.03, 0.06),
+                           (("nod", "htilt", "hturn"), 0.06, 0.05),
+                           (("eRx", "eRy", "eLx", "eLy"), 0.09, 0.06),
+                           (("wRx", "wRy", "wLx", "wLy"), 0.14, 0.12)):
+    for _k in _keys:
+        LAG[_k] = (_lag, _over)
+
+
+def _ease_over(u, over):
+    """0 -> 1 halus; over > 0: sedikit melewati sasaran lalu kembali menetap (akhir gerak tidak 'mengerem mati')."""
+    if u <= 0:
+        return 0.0
+    v = smooth(u)
+    if over and 0.55 < u < 1.35:
+        v += over * math.sin(math.pi * (u - 0.55) / 0.8) ** 2
+    return v
+
+
+def _blend(t, s, e, ramp, lag=0.0, over=0.0):
+    """Bobot aksi 0..1 untuk satu kelompok sendi: masuk setelah jeda lalu sedikit lewat sasaran, keluar halus."""
+    if t <= s + lag or t >= e + lag:
+        return 0.0
+    r = max(1e-3, min(ramp, (e - s) / 2))
+    return _ease_over((t - s - lag) / r, over) * smooth((e + lag - t) / r)
+
+
+def _foot(fwd, mengayun):
+    """Kemiringan telapak (derajat; + = ujung kaki turun) selama satu langkah. fwd: -1 kaki di belakang .. 1 di depan."""
+    if mengayun:    # mengayun ke depan: ujung kaki tertinggal turun, lalu terangkat menjelang tumit mendarat
+        y = (fwd + 1) / 2
+        return lerp(8.0, 26.0, y / 0.12) if y < 0.12 else lerp(26.0, -13.0, smooth((y - 0.12) / 0.88))
+    x = (1 - fwd) / 2   # menapak: tumit mendarat -> telapak rata -> tumit mulai terangkat
+    if x < 0.2:
+        return lerp(-13.0, 0.0, smooth(x / 0.2))
+    return lerp(0.0, 8.0, smooth((x - 0.82) / 0.18)) if x > 0.82 else 0.0
+
+
+class Actor:
+    def __init__(self, data, rig, idx):
+        self.id = data["id"]
+        self.rig = rig
+        self.s = rig["s"]
+        if rig.get("kind") == "manusia":
+            self.h, self.w = rig["h"], rig["w"]
+        else:
+            r_, top_ = bounds(rig["root"])        # ukuran sebenarnya termasuk topi/rambut/lengan
+            self.h, self.w = max(top_, 1.3 * rig["s"]), max(2 * r_, 0.6 * rig["s"])
+        self.p0 = v2(data.get("posisi", [0, 0]))
+        self.aksi = sorted(data.get("aksi") or [], key=lambda a: float(a.get("mulai", 0)))
+        self.walks = [a for a in self.aksi if a.get("jenis") in ("jalan", "lari") and a.get("ke") is not None]
+        self.hadap = data.get("hadap", 0)
+        self.ekspresi = EKSPRESI.get(data.get("ekspresi") or "netral", {})
+        self.toff = float(data.get("_toff", 0.0))
+        self.held = None   # diisi attach_item kalau tokoh memegang benda
+        self.st = None     # keadaan gerak (diisi animate); tokoh lain membacanya: siapa yang sedang bicara
+        self.sub = 0       # berapa kali per frame geraknya dihitung (0 = cara lama)
+        self.seed = idx * 1.7 + 0.3
+        self.rate = 0.9 + 0.22 * ((idx * 0.6180339) % 1.0)   # tempo gerak tiap orang sedikit berbeda (tidak serempak)
+        rng = random.Random(idx + 11)
+        self.blinks, t = [], rng.uniform(0.6, 2.0)
+        while t < 600:
+            self.blinks.append(t)
+            t += rng.uniform(2.2, 4.6)
+
+    def path(self):
+        pts, cur = [self.p0], self.p0
+        for w in self.walks:
+            cur = v2(w["ke"])
+            pts.append(cur)
+        return pts
+
+    def pos(self, t):
+        cur = self.p0
+        for w in self.walks:
+            a, b, dst = float(w["mulai"]), float(w["selesai"]), v2(w["ke"])
+            if t <= a:
+                return cur
+            if t < b:
+                return cur.lerp(dst, _trapezoid((t - a) / (b - a), b - a))
+            cur = dst
+        return cur
+
+    def z(self, t):
+        return 0.0
+
+    def walking(self, t):
+        for w in self.walks:
+            if float(w["mulai"]) <= t < float(w["selesai"]):
+                return w
+        return None
+
+    def facing_target(self, t, actors, cam_xy):
+        val = self.hadap
+        for a in self.aksi:
+            if a.get("jenis") == "hadap" and float(a.get("mulai", 0)) <= t:
+                val = a.get("ke", val)
+        return _resolve_facing(val, self.pos(t), t, actors, cam_xy)
+
+
+def _trapezoid(u, dur, ramp=0.25):
+    """Posisi 0..1 dengan percepatan di awal & perlambatan di akhir (langkah terasa alami)."""
+    r = min(ramp / max(dur, 1e-3), 0.5)
+    v = 1 / (1 - r)
+    if u < r:
+        return 0.5 * v * u * u / r
+    if u > 1 - r:
+        return 1 - 0.5 * v * (1 - u) ** 2 / r
+    return 0.5 * v * r + v * (u - r)
+
+
+def _resolve_facing(val, p, t, actors, cam_xy):
+    if val is None:
+        return None
+    if isinstance(val, (int, float)):
+        return math.radians(val)
+    if isinstance(val, (list, tuple)) and len(val) >= 2:
+        target = v2(val)
+    elif val == "kamera" and cam_xy is not None:
+        target = cam_xy
+    elif val in actors:
+        target = actors[val].pos(t)
+    elif val in THINGS:
+        target = THINGS[val].pos(t)
+    else:
+        return None
+    d = target - p
+    return math.atan2(d.x, -d.y) if d.length > 1e-3 else None
+
+
+def _blink(actor, t):
+    c = 0.0
+    for b in actor.blinks:
+        if b - 0.1 <= t <= b + 0.16:
+            c = max(c, window(t, b - 0.1, b + 0.16, 0.09))
+        elif b > t + 1:
+            break
+    return 1.0 - 0.9 * c
+
+
+def _pose_lama(a, t, st, dt, actors, cam_xy):
+    """(Cara lama, dipakai tokoh manusia realistis dan pembanding.) Pose lengkap tokoh pada detik t: gerak dasar (diam/jalan/lari) lalu ditimpa aksi yang sedang berlangsung.
+
+    Lapisan gerak halus: (1) badan "hidup" saat berdiri (napas, pindah tumpuan kaki, kepala melirik pelan),
+    (2) tiap aksi masuk bertahap per sendi (badan -> bahu -> kepala -> siku -> pergelangan) dan sedikit melewati
+    sasaran sebelum menetap, (3) siku & pergelangan menyusul ayunan lengan saat berjalan, telapak kaki rata saat
+    menapak dan menekuk saat melangkah, (4) badan terbawa saat mulai/berhenti berjalan, kepala menoleh lebih dulu
+    sebelum badan berputar.
+    """
+    p = a.pos(t)
+    step = (p - st["prev"]).length
+    st["prev"] = p
+    speed = step / dt
+    w = a.walking(t)
+    run_t = 1.0 if (w is not None and w.get("jenis") == "lari") else 0.0
+    st["run"] += (run_t - st["run"]) * min(1.0, 8 * dt)
+    rw = st["run"]
+    M = {k: lerp(WALK[k], RUN[k], rw) for k in ("stride", "leg", "knee", "arm", "bob", "lean")}
+    if a.rig.get("kind") == "manusia":   # langkah mengikuti panjang kaki sebenarnya (telapak tidak meluncur)
+        M["leg"] *= 0.8
+        M["stride"] = 1.9 * (a.rig["thigh"] + a.rig["shin"]) * a.s * math.sin(D2R(M["leg"]))
+    if a.rig.get("skirt"):   # rok panjang/sarung: langkah kecil supaya kaki tidak menembus kain
+        M["stride"], M["leg"], M["knee"] = M["stride"] * 0.6, M["leg"] * 0.58, M["knee"] * 0.5
+    st["amp"] += (min(1.0, speed / 0.6) - st["amp"]) * min(1.0, 9 * dt)
+    amp = st["amp"]
+    still = 1.0 - amp
+    st["dist"] += step
+    # badan terbawa: condong tertinggal saat mulai melangkah, terdorong ke depan lalu menetap saat berhenti
+    acc = max(-12.0, min(12.0, (speed - st["spd"]) / dt))
+    st["spd"] = speed
+    st["rock_v"] += (-0.45 * acc - 70.0 * st["rock"] - 10.0 * st["rock_v"]) * dt
+    st["rock"] += st["rock_v"] * dt
+    if w is not None and speed > 0.03:
+        d = v2(w["ke"]) - a.pos(float(w["mulai"]))
+        target = math.atan2(d.x, -d.y)
+    else:
+        target = a.facing_target(t, actors, cam_xy)
+    lead = 0.0
+    if st["heading"] is None:
+        st["heading"] = target if target is not None else 0.0
+    elif target is not None:
+        st["turn_v"] += (wrap(target - st["heading"]) * 110.0 - st["turn_v"] * 19.0) * dt
+        st["heading"] += st["turn_v"] * dt
+        lead = max(-0.5, min(0.5, 0.5 * wrap(target - st["heading"])))   # kepala menoleh lebih dulu daripada badan
+    st["lead"] += (lead - st["lead"]) * min(1.0, 13 * dt)
+    phase = st["dist"] / M["stride"] * math.pi
+    sw, cw = math.sin(phase), math.cos(phase)
+    swl = math.sin(phase - 0.55)            # siku menyusul ayunan bahu
+    swing = D2R(M["leg"]) * amp * sw
+    tt = t + a.toff
+    sd = a.seed
+    breath = math.sin(2 * math.pi * tt / 3.3 + sd)
+    sway = math.sin(2 * math.pi * tt / 5.3 + sd * 2)
+    e0 = lerp(WALK["elbow"][0], RUN["elbow"][0], rw)
+    e1 = lerp(WALK["elbow"][1], RUN["elbow"][1], rw)
+    wr = D2R(10) * amp * cw                 # pergelangan tertinggal dari lengan bawah
+    P = dict(
+        x=p.x, y=p.y, heading=st["heading"], jump=0.0, fall=0.0,
+        dx=0.016 * amp * sw, dz=M["bob"] * amp * (0.5 - 0.5 * math.cos(2 * phase)) + 0.004 * breath,
+        lean=a.rig["hunch"] + M["lean"] * amp + 0.012 * breath + st["rock"],
+        tilt=0.03 * amp * sw + 0.012 * sway * still,
+        twist=0.07 * amp * sw + 0.03 * still * _noise(tt, sd + 7.0, 0.09),
+        ctw=-0.17 * amp * sw, ctilt=0.0, lroll=0.0,   # pinggul ikut kaki, dada berlawanan arah (alami)
+        hLx=-swing, hRx=swing, kL=D2R(M["knee"]) * amp * smooth(cw), kR=D2R(M["knee"]) * amp * smooth(-cw),
+        fL=D2R(_foot(sw, cw > 0)) * amp, fR=D2R(_foot(-sw, cw < 0)) * amp,
+        aLx=M["arm"] * swing + 0.04 * still * _noise(tt, sd + 2.0, 0.21),
+        aRx=-M["arm"] * swing + 0.04 * still * _noise(tt, sd + 3.3, 0.19),
+        aLy=0.02 * breath, aRy=0.02 * breath, shL=0.004 * breath, shR=0.004 * breath,
+        eLx=D2R(e0 + e1 * amp * (0.5 - 0.5 * swl) + 4 * still * _noise(tt, sd + 4.1, 0.23)),
+        eRx=D2R(e0 + e1 * amp * (0.5 + 0.5 * swl) + 4 * still * _noise(tt, sd + 5.2, 0.2)), eLy=0.0, eRy=0.0,
+        wLx=wr, wRx=-wr, wLy=0.0, wRy=0.0,
+        nod=-a.rig["hunch"] * 0.6 - 0.02 * amp * math.cos(2 * phase) + D2R(2.5) * still * _noise(tt, sd + 9.0, 0.16),
+        htilt=D2R(2.5) * math.sin(2 * math.pi * tt / 4.1 + sd),
+        hturn=-0.04 * amp * sw + D2R(7) * still * _noise(tt, sd + 5.0, 0.12) + st["lead"],
+        mouth=0.0, smile=1.0, brow=0.0, sad=0.0, eye=1.0, grin=0.0)
+    P.update(a.ekspresi)
+    dz0 = P["dz"]
+    talk, calm = 0.0, 0.0
+    for act in a.aksi:
+        kind = act.get("jenis")
+        s, e = float(act.get("mulai", 0)), float(act.get("selesai", act.get("mulai", 0) + 1))
+        if kind == "bicara":
+            if s <= t <= e:
+                words = act.get("kata")
+                if words:
+                    for ws, we in words:
+                        if ws <= t <= we:
+                            u = (t - ws) / max(we - ws, 1e-3)
+                            talk = max(talk, math.sin(math.pi * u) ** 0.6 * (0.65 + 0.35 * _osc(t, 9.0)))
+                else:
+                    talk = max(talk, _talk(tt, sd) * window(t, s, e, 0.1))
+            if s < t < e + 0.2:   # tangan ikut "bicara": lengan, lalu siku, lalu pergelangan
+                for key, val in dict(aRx=D2R(-26) + D2R(4) * _osc(tt, 0.85), eRx=D2R(60) + D2R(16) * _osc(tt, 1.7),
+                                     wRx=D2R(10) + D2R(14) * _osc(tt, 1.7, -0.9), aLx=D2R(-16),
+                                     eLx=D2R(46) + D2R(12) * _osc(tt, 1.3, 1.0),
+                                     wLx=D2R(8) + D2R(10) * _osc(tt, 1.3, 0.1)).items():
+                    lag, over = LAG.get(key, (0.0, 0.0))
+                    P[key] = lerp(P[key], val, _blend(t, s, e, 0.25, lag, over))
+            continue
+        fn = GEST.get(kind)
+        if fn is None:
+            continue
+        ramp = 0.22 if kind in HOLD else 0.34
+        k0 = window(t, s, e, ramp)
+        done = kind == "jatuh" and t >= e    # yang sudah jatuh tetap tergeletak
+        if k0 <= 0 and not done and t >= e + 0.2:
+            continue
+        if t <= s:
+            continue
+        u = (t - s) / max(e - s, 1e-3)
+        vals = fn(tt * a.rate, min(1.0, max(0.0, u)))
+        if kind in ("memegang", "menulis") and a.held and a.held["wide"]:
+            # benda lebar dipegang rendah (lengan bawah mendatar setinggi perut), wajah tetap terlihat
+            vals = dict(aRx=D2R(-14), eRx=D2R(76), aRy=D2R(8), nod=D2R(8 if kind == "memegang" else 16))
+        if kind in RIGID:
+            calm = max(calm, 1.0 if done else k0)
+        for key, val in vals.items():
+            if done:
+                k = 1.0
+            elif kind in RIGID or key not in LAG:
+                k = k0
+            else:
+                k = _blend(t, s, e, ramp, *LAG[key])
+            if k:
+                base = 1.0 if key in ("eye", "smile") else 0.0
+                P[key] = lerp(P.get(key, base), val, k)
+    st["mouth"] += (talk - st["mouth"]) * min(1.0, 24 * dt)
+    P["mouth"] = max(P["mouth"], st["mouth"])
+    # berdiri santai: berat badan pindah pelan dari satu kaki ke kaki lain (pinggul bergeser, bahu miring
+    # berlawanan, lutut kaki yang bebas sedikit menekuk) — telapak kaki tetap di tempat
+    lt, ls = a.rig.get("thigh", L_THIGH), a.rig.get("shin", L_SHIN)
+    rest = still * (1.0 - calm)
+    ws_ = _noise(tt, sd * 1.3, 0.085) * rest
+    shift = 0.02 * ws_
+    P["dx"] += shift
+    P["lroll"] = shift / (lt + ls + 0.05)
+    P["tilt"] += -0.08 * ws_
+    P["ctilt"] += 0.07 * ws_
+    P["htilt"] += -0.03 * ws_
+    P["kR"] += D2R(9) * max(0.0, ws_)
+    P["hRx"] -= D2R(5) * max(0.0, ws_)
+    P["kL"] += D2R(9) * max(0.0, -ws_)
+    P["hLx"] -= D2R(5) * max(0.0, -ws_)
+    # gerak kecil yang selalu ada (juga saat pose ditahan), supaya tidak ada sendi yang benar-benar beku
+    P["aRx"] += D2R(1.2) * _noise(tt, sd + 11.0, 0.43)
+    P["aLx"] += D2R(1.2) * _noise(tt, sd + 12.7, 0.39)
+    P["eRx"] += D2R(2.0) * _noise(tt, sd + 13.9, 0.47)
+    P["eLx"] += D2R(2.0) * _noise(tt, sd + 15.2, 0.41)
+    P["wRx"] += D2R(4.0) * _noise(tt, sd + 16.6, 0.53)
+    P["wLx"] += D2R(4.0) * _noise(tt, sd + 18.1, 0.49)
+    P["hturn"] += D2R(1.5) * _noise(tt, sd + 19.4, 0.37)
+    P["nod"] += D2R(1.2) * _noise(tt, sd + 20.8, 0.33)
+    if a.held:   # tangan yang menggenggam benda: pergelangan hampir diam, supaya benda panjang tidak berayun liar
+        P["wRx"] *= 0.3
+        P["wRy"] *= 0.3
+    air = min(1.0, P["jump"] / 0.12)       # di udara: ujung kaki menjuntai
+    P["fL"] += D2R(22) * air
+    P["fR"] += D2R(22) * air
+    # tinggi pinggul mengikuti kaki: telapak kaki penopang selalu menapak tanah (jalan, jongkok, duduk, menggali)
+    reach = max(lt * math.cos(P[h]) + ls * math.cos(P[h] + P[k]) for h, k in (("hLx", "kL"), ("hRx", "kR")))
+    P["bz"] = (reach - lt - ls) * (1 - 0.45 * rw * amp) + dz0 * a.rig.get("k", 1.0)
+    P["nod"] += D2R(3) * st["mouth"]
+    return P
+
+
+# gerak susulan versi pegas: sendi -> (kecepatan mengejar [Hz], redaman; < 1 = sedikit melewati sasaran lalu menetap)
+PEGAS = {}
+for _keys, _hz, _z in ((("lean", "tilt", "twist", "ctw", "ctilt"), 3.4, 0.85),
+                       (("aRx", "aRy", "aLx", "aLy"), 4.6, 0.62), (("shL", "shR"), 4.5, 0.75),
+                       (("nod", "htilt", "hturn"), 3.6, 0.8),
+                       (("eRx", "eRy", "eLx", "eLy"), 4.3, 0.56), (("wRx", "wRy", "wLx", "wLy"), 3.9, 0.5)):
+    for _k in _keys:
+        PEGAS[_k] = (_hz, _z)
+# isyarat yang diperhalus untuk gerak baru (lengan tidak terkunci lurus, badan ikut bekerja)
+GEST_BARU = {
+    "tunjuk": lambda t, u: dict(
+        aRx=D2R(-74) + D2R(4) * (0.5 + 0.5 * _osc(t, 1.05)), aRy=D2R(9),
+        eRx=D2R(15) + D2R(7) * (0.5 + 0.5 * _osc(t, 1.05, -0.8)), wRx=D2R(-5) + D2R(8) * (0.5 + 0.5 * _osc(t, 1.05, -1.5)),
+        lean=D2R(6), ctw=D2R(10), twist=D2R(4), nod=D2R(2.5) * _osc(t, 1.05, -1.1) - D2R(2),
+        aLx=D2R(10), eLx=D2R(30), aLy=D2R(3)),
+    "hormat": lambda t, u: dict(aRy=D2R(76), eRy=D2R(116), wRy=D2R(-8), nod=D2R(-3), lean=D2R(-3), shR=0.006,
+                                aLx=D2R(4), eLx=D2R(8), ctilt=D2R(1.5)),
+    "lambai": lambda t, u: dict(
+        aRy=D2R(116) + D2R(6) * _osc(t, 1.3, 0.4), eRy=D2R(40) + D2R(24) * _osc(t, 2.6),
+        wRy=D2R(22) * _osc(t, 2.6, -1.0), htilt=D2R(5) + D2R(2.5) * _osc(t, 1.3, -0.6),
+        ctilt=D2R(2.5) * _osc(t, 1.3, 0.3), ctw=D2R(-5), tilt=D2R(2) * _osc(t, 1.3, 0.9), aLx=D2R(6), eLx=D2R(26)),
+}
+
+
+def _ik_arm(r, side, target, atas=None):
+    """Sudut bahu & siku supaya telapak tangan sisi `side` berada di `target` (koordinat dada tokoh, satuan tokoh).
+    atas = True: siku di depan/atas (tangan ke wajah, meraih ke atas); False: siku di bawah (tangan di depan perut);
+    None = dipilih dari tinggi sasaran. Dua cara itu tidak boleh berganti di tengah satu gerakan (lengan melompat)."""
+    sx = 1.0 if side == "L" else -1.0
+    v = Vector(target) - Vector((sx * abs(r["armx"]["L"]), 0.0, SHOULDER))
+    lu, lf = L_UPPER, L_FORE + 0.036
+    d = max(abs(lu - lf) + 0.01, min(lu + lf - 0.004, v.length))
+    if v.length > 1e-6:
+        v = v * (d / v.length)
+    e = math.pi - math.acos(max(-1.0, min(1.0, (lu * lu + lf * lf - d * d) / (2 * lu * lf))))
+    y0, z0 = -lf * math.sin(e), -lu - lf * math.cos(e)
+    hyp = math.hypot(v.x, v.z)
+    if (v.z > 0.0) if atas is None else atas:
+        z1, phi = hyp, math.atan2(v.x, v.z)
+    else:
+        z1, phi = -hyp, math.atan2(-v.x, -v.z)
+    ax = wrap(math.atan2(z1, v.y) - math.atan2(z0, y0))
+    ay = (phi - D2R(7)) if side == "R" else (-phi - D2R(7))
+    return {f"a{side}x": ax, f"a{side}y": ay, f"e{side}x": e, f"e{side}y": 0.0}
+
+
+def _mixp(p0, p1, k):
+    """Campur dua pose (kamus sudut) dengan bobot k: gerak dari pose p0 ke p1 lewat busur yang alami."""
+    return {key: lerp(p0.get(key, 0.0), p1.get(key, 0.0), k) for key in set(p0) | set(p1)}
+
+
+def _face(r, dz=0.0, out=0.035):
+    """Titik di depan wajah (koordinat dada): dz = lebih tinggi/rendah dari tengah wajah, out = jarak dari kulit."""
+    f = r["face"]
+    return Vector((0.0, f.y - out, NECK + f.z + dz))
+
+
+def _circ(t, hz, ph=0.0):
+    return math.cos(2 * math.pi * hz * t + ph), math.sin(2 * math.pi * hz * t + ph)
+
+
+# Aksi yang tangannya harus SAMPAI ke sasaran (wajah, mulut, benda di depan badan): fungsi (t, u, rangka) -> pose.
+def gi_cuci_muka(t, u, r):
+    c, s_ = _circ(t, 1.5)
+    F, w = _face(r, -0.02), 0.42 * r["R"]
+    P = dict(wRx=D2R(-22), wLx=D2R(-22), lean=D2R(14), nod=D2R(12), eye=0.1, smile=0.7, shL=0.01, shR=0.01)
+    P.update(_ik_arm(r, "R", (-w + 0.02 * c, F.y, F.z + 0.035 * s_), True))
+    P.update(_ik_arm(r, "L", (w - 0.02 * c, F.y, F.z + 0.035 * s_), True))
+    return P
+
+
+def gi_gosok_tangan(t, u, r):
+    c, s_ = _circ(t, 2.2)
+    P = dict(nod=D2R(14), lean=D2R(6), wRx=D2R(12), wLx=D2R(12))
+    P.update(_ik_arm(r, "R", (-0.022, -0.21 + 0.024 * c, 0.1 + 0.02 * s_), False))
+    P.update(_ik_arm(r, "L", (0.022, -0.21 - 0.024 * c, 0.1 - 0.02 * s_), False))
+    return P
+
+
+def _to_mouth(r, k, low, dz, out, extra):
+    """Tangan kanan dari posisi rendah `low` ke depan mulut/hidung (k 0..1)."""
+    M = _face(r, dz, out)
+    P = _mixp(_ik_arm(r, "R", low, False), _ik_arm(r, "R", (-0.025, M.y, M.z), True), k)
+    P.update(extra)
+    return P
+
+
+def gi_minum(t, u, r):
+    k = smooth(u / 0.3) * (1 - smooth((u - 0.8) / 0.2))      # angkat - tahan sambil mendongak - turunkan
+    return _to_mouth(r, k, (-0.2, -0.17, 0.02), -0.36 * r["R"], 0.06,
+                     dict(nod=D2R(-14) * smooth((k - 0.7) / 0.3), wRx=D2R(-38) * k, eye=1 - 0.55 * k, lean=D2R(-3) * k))
+
+
+def gi_makan(t, u, r):
+    k = smooth(0.5 - 0.5 * math.cos(2 * math.pi * 0.85 * t))  # 0 = di piring, 1 = di mulut
+    P = _to_mouth(r, k, (-0.1, -0.21, 0.07), -0.36 * r["R"], 0.045,
+                  dict(mouth=0.8 * smooth((k - 0.55) / 0.4), nod=D2R(7) * (1 - k), wRx=D2R(-20) * k))
+    P.update(_ik_arm(r, "L", (0.11, -0.21, 0.05), False))    # tangan kiri memegang piring/mangkuk
+    return P
+
+
+def gi_mencium(t, u, r):
+    k = smooth(u / 0.3) * (1 - smooth((u - 0.82) / 0.18))
+    br = 0.5 + 0.5 * math.sin(2 * math.pi * 0.5 * t)
+    return _to_mouth(r, k, (-0.19, -0.17, 0.04), -0.1 * r["R"], 0.07,
+                     dict(eye=1 - 0.88 * k, nod=D2R(8) * k, shL=0.012 * br * k, shR=0.012 * br * k, lean=D2R(4) * k,
+                          grin=0.7 * k, wRx=D2R(-18) * k))
+
+
+def gi_mengoles(t, u, r):
+    c, s_ = _circ(t, 1.3)
+    F = _face(r, -0.08 * r["R"], 0.03)
+    P = dict(htilt=D2R(7), hturn=D2R(9), wRx=D2R(-16), eye=0.7, lean=D2R(3))
+    P.update(_ik_arm(r, "R", (-0.5 * r["R"] + 0.02 * c, F.y + 0.012, F.z - 0.02 + 0.03 * s_), True))
+    return P
+
+
+def gi_menuang(t, u, r):
+    k = smooth(u / 0.35) * (1 - smooth((u - 0.82) / 0.18))
+    P = dict(wRx=D2R(-70) * k, lean=D2R(8), nod=D2R(12), ctw=D2R(8))
+    P.update(_ik_arm(r, "R", (-0.12, -0.31, 0.19 + 0.04 * k), False))
+    P.update(_ik_arm(r, "L", (0.1, -0.23, 0.03), False))
+    return P
+
+
+def gi_mengaduk(t, u, r):
+    c, s_ = _circ(t, 1.3)
+    P = dict(nod=D2R(14), lean=D2R(8), ctw=D2R(3) * c)
+    P.update(_ik_arm(r, "R", (-0.07 + 0.05 * c, -0.27 + 0.05 * s_, 0.1), False))
+    P.update(_ik_arm(r, "L", (0.11, -0.22, 0.04), False))
+    return P
+
+
+def gi_memetik(t, u, r):
+    k = smooth(0.5 - 0.5 * math.cos(2 * math.pi * 0.75 * t))  # 0 = menarik ke dada, 1 = meraih ke atas
+    P = _mixp(_ik_arm(r, "R", (-0.12, -0.2, 0.14), False), _ik_arm(r, "R", (-0.15, -0.2, 0.64), True), k)
+    P.update(dict(nod=D2R(-15) * k + D2R(7) * (1 - k), lean=D2R(-3) * k, wRx=D2R(-25) * k, ctilt=D2R(-4) * k))
+    P.update(_ik_arm(r, "L", (0.1, -0.22, 0.07), False))     # tangan kiri menadah hasil petikan
+    return P
+
+
+def gi_mengelus(t, u, r):
+    s_ = math.sin(2 * math.pi * 0.9 * t)
+    P = dict(lean=D2R(13), nod=D2R(10), wRx=D2R(16), ctw=D2R(6) * s_, grin=0.5)
+    P.update(_ik_arm(r, "R", (-0.1 + 0.1 * s_, -0.34, 0.03), False))
+    return P
+
+
+GEST_IK = {"cuci_muka": gi_cuci_muka, "gosok_tangan": gi_gosok_tangan, "minum": gi_minum, "makan": gi_makan,
+           "mencium": gi_mencium, "mengoles": gi_mengoles, "menuang": gi_menuang, "mengaduk": gi_mengaduk,
+           "memetik": gi_memetik, "mengelus": gi_mengelus}
+
+
+def _pose_baru(a, t, st, dt, actors, cam_xy):
+    """Pose lengkap tokoh pada detik t — GERAK HALUS (bawaan). Bedanya dengan _pose_lama:
+
+    (1) kaki digerakkan dari PIJAKAN (gerak.Langkah): telapak yang menapak terkunci di tanah, lutut dan pinggul
+        mengikuti; tokoh yang berbalik di tempat melangkah, dan saat berhenti kakinya merapat sendiri,
+    (2) berdiri santai: kaki sedikit terbuka, berat badan bertumpu di satu kaki lalu berpindah, lengan menggantung
+        lemas dengan siku sedikit menekuk (bukan sikap tegak seperti patung),
+    (3) setiap sendi badan atas mengejar sasarannya lewat peredam pegas: tidak ada yang berangkat/berhenti mendadak,
+        ujung lengan menyusul dan sedikit berayun sebelum menetap,
+    (4) badan ikut bekerja: bahu naik dan dada berputar/miring mengikuti lengan yang terangkat,
+    (5) isyarat tangan saat bicara mengikuti waktu tiap kata; irama isyarat berulang dibuat tidak persis sama.
+    """
+    r = a.rig
+    p = a.pos(t)
+    step = (p - st["prev"]).length
+    st["prev"] = p
+    speed = step / dt
+    w = a.walking(t)
+    run_t = 1.0 if (w is not None and w.get("jenis") == "lari") else 0.0
+    st["run"] += (run_t - st["run"]) * min(1.0, 8 * dt)
+    rw = st["run"]
+    st["amp"] += (min(1.0, speed / 0.6) - st["amp"]) * min(1.0, 9 * dt)
+    amp = st["amp"]
+    still = 1.0 - amp
+    # badan terbawa: condong tertinggal saat mulai melangkah, terdorong ke depan lalu menetap saat berhenti
+    acc = max(-12.0, min(12.0, (speed - st["spd"]) / dt))
+    st["spd"] = speed
+    st["rock_v"] += (-0.45 * acc - 70.0 * st["rock"] - 10.0 * st["rock_v"]) * dt
+    st["rock"] += st["rock_v"] * dt
+    if w is not None and speed > 0.03:
+        d = v2(w["ke"]) - a.pos(float(w["mulai"]))
+        target = math.atan2(d.x, -d.y)
+        kq, cq = 110.0, 19.0
+    else:
+        target = a.facing_target(t, actors, cam_xy)
+        kq, cq = 64.0, 15.0      # berbalik di tempat sedikit lebih tenang: kakinya sempat melangkah
+    lead = 0.0
+    if st["heading"] is None:
+        st["heading"] = target if target is not None else 0.0
+    elif target is not None:
+        st["turn_v"] += (wrap(target - st["heading"]) * kq - st["turn_v"] * cq) * dt
+        st["heading"] += st["turn_v"] * dt
+        lead = max(-0.5, min(0.5, 0.5 * wrap(target - st["heading"])))   # kepala menoleh lebih dulu daripada badan
+    st["lead"] += (lead - st["lead"]) * min(1.0, 13 * dt)
+    h = st["heading"]
+    tt = t + a.toff
+    sd = a.seed
+    lt, ls = L_THIGH, L_SHIN
+    legx = abs(r["legx"]["L"])
+    breath = math.sin(2 * math.pi * tt / 3.3 + sd)
+    rest = still * (1.0 - st["calm"])
+    # berat badan bertumpu di satu kaki cukup lama, lalu pindah ke kaki lain (bukan bergoyang terus-menerus)
+    ws_ = math.tanh(2.6 * _noise(tt, sd * 1.3, 0.06)) * rest
+
+    # --- kaki: pijakan -> sudut pinggul & lutut, tinggi dan geser pinggul
+    feet = st["kaki"].update(t, dt, h, target if target is not None else h, rw)
+    kb = G.kaki_badan(feet, (p.x, p.y), h, a.s, legx, lt, ls, HIP - lt - ls, st["dxp"].y, 0.5 * st["tilt_f"],
+                      D2R(lerp(5.0, 12.0, amp) + 22.0 * rw * amp), 0.004 + 0.045 * amp, st["pel"], dt)
+    st["dxp"].step(0.30 * kb["cx"] * amp + 0.023 * ws_, dt, 2.4, 1.0)   # pinggul bergeser ke atas kaki penumpu
+    k_ = min(1.0, dt / 0.06)                   # ayunan lengan & pinggul mengikuti kaki dengan lembut
+    st["thL"] += (kb["thL"] - st["thL"]) * k_
+    st["thR"] += (kb["thR"] - st["thR"]) * k_
+    st["sw"] += (kb["swL"] - kb["swR"] - st["sw"]) * k_
+    thL, thR = st["thL"], st["thR"]            # seberapa jauh tiap kaki di depan badan (radian)
+    lift = st["sw"]                            # kaki mana yang sedang terangkat
+    gait = thL - thR
+    armk = lerp(WALK["arm"], RUN["arm"], rw) * amp
+    e0 = lerp(20.0, RUN["elbow"][0], rw)
+    e1 = lerp(WALK["elbow"][1], RUN["elbow"][1], rw)
+    asym = st["asym"]
+    twist = -0.09 * gait * amp + 0.03 * still * _noise(tt, sd + 7.0, 0.09)   # pinggul ikut kaki yang maju
+    ctw = 0.2 * gait * amp                                                   # dada berlawanan arah (alami)
+    P = dict(
+        x=p.x, y=p.y, heading=h, jump=0.0, fall=0.0, dx=st["dxp"].y, dz=0.0, lroll=0.0,
+        lean=r["hunch"] + lerp(WALK["lean"], RUN["lean"], rw) * amp + 0.012 * breath + st["rock"],
+        tilt=0.17 * ws_ + 0.11 * lift * amp, twist=twist, ctw=ctw, ctilt=-0.15 * ws_ - 0.07 * lift * amp,
+        hLx=kb["hLx"], hRx=kb["hRx"], kL=kb["kL"], kR=kb["kR"], fL=kb["fL"], fR=kb["fR"],
+        rollL=kb["rollL"], rollR=kb["rollR"], yawL=kb["yawL"], yawR=kb["yawR"], hzL=kb["hzL"], hzR=kb["hzR"],
+        # lengan mengayun berlawanan dengan kaki di sisinya; saat diam menggantung lemas sedikit di depan badan
+        aLx=armk * thL - D2R(3.0 + 2.0 * asym) * still + 0.04 * still * _noise(tt, sd + 2.0, 0.21),
+        aRx=armk * thR - D2R(3.0 - 2.0 * asym) * still + 0.04 * still * _noise(tt, sd + 3.3, 0.19),
+        aLy=0.02 * breath + D2R(2.0) * still, aRy=0.02 * breath + D2R(2.0) * still,
+        shL=0.004 * breath, shR=0.004 * breath,
+        eLx=D2R(e0 + 6.0 * asym * still + e1 * amp * max(0.0, min(1.0, 0.5 - thL / 0.55))
+                + 4 * still * _noise(tt, sd + 4.1, 0.23)),
+        eRx=D2R(e0 - 6.0 * asym * still + e1 * amp * max(0.0, min(1.0, 0.5 - thR / 0.55))
+                + 4 * still * _noise(tt, sd + 5.2, 0.2)),
+        eLy=0.0, eRy=0.0, wLx=D2R(7.0) * still - 0.3 * armk * thL, wRx=D2R(7.0) * still - 0.3 * armk * thR,
+        wLy=0.0, wRy=0.0,
+        nod=-r["hunch"] * 0.6 + D2R(2.5) * still * _noise(tt, sd + 9.0, 0.16),
+        htilt=D2R(2.5) * math.sin(2 * math.pi * tt / 4.1 + sd) - 0.03 * ws_,
+        # kepala tetap menghadap arah jalan walau dada dan pinggul berputar
+        hturn=-0.7 * (twist + ctw) + D2R(7) * still * _noise(tt, sd + 5.0, 0.12) + st["lead"],
+        mouth=0.0, smile=1.0, brow=0.0, sad=0.0, eye=1.0, grin=0.0)
+    P.update(a.ekspresi)
+    # irama isyarat berulang tidak pernah persis sama (bukan metronom)
+    st["gt"] += dt * a.rate * (1.0 + 0.2 * _noise(tt, sd + 31.0, 0.31))
+    talk, calm, speaking = 0.0, 0.0, False
+    for act in a.aksi:
+        kind = act.get("jenis")
+        s, e = float(act.get("mulai", 0)), float(act.get("selesai", act.get("mulai", 0) + 1))
+        if kind == "bicara":
+            words = act.get("kata")
+            if s <= t <= e:
+                speaking = True
+                if words:
+                    for ws, we in words:
+                        if ws <= t <= we:
+                            u = (t - ws) / max(we - ws, 1e-3)
+                            talk = max(talk, math.sin(math.pi * u) ** 0.6 * (0.65 + 0.35 * _osc(t, 9.0)))
+                else:
+                    talk = max(talk, _talk(tt, sd) * window(t, s, e, 0.1))
+            if s < t < e + 0.2:   # tangan ikut "bicara": menekan pada kata, bergantian tangan tiap beberapa kata
+                b, phrase = G.ketukan(t if words else tt, words, sd)
+                v = phrase % 3
+                if v == 0:      # tangan kanan terbuka
+                    tgt = dict(aRx=D2R(-34 - 20 * b), eRx=D2R(72 + 14 * b), wRx=D2R(4 - 22 * b), aRy=D2R(7 + 12 * b),
+                               aLx=D2R(-8), eLx=D2R(34))
+                elif v == 1:    # kedua tangan membuka
+                    tgt = dict(aRx=D2R(-30 - 16 * b), eRx=D2R(68 + 12 * b), wRx=D2R(-16 * b), aRy=D2R(10 + 16 * b),
+                               aLx=D2R(-30 - 16 * b), eLx=D2R(68 + 12 * b), wLx=D2R(-16 * b), aLy=D2R(10 + 16 * b))
+                else:           # tangan kiri, kanan beristirahat
+                    tgt = dict(aLx=D2R(-33 - 19 * b), eLx=D2R(72 + 14 * b), wLx=D2R(4 - 20 * b), aLy=D2R(7 + 11 * b),
+                               aRx=D2R(-10), eRx=D2R(36))
+                tgt["nod"] = P["nod"] + D2R(4.5) * b
+                tgt["lean"] = P["lean"] + D2R(1.5) * b
+                for key, val in tgt.items():
+                    P[key] = lerp(P[key], val, _blend(t, s, e, 0.25, LAG.get(key, (0.0, 0.0))[0], 0.0))
+            continue
+        ik = GEST_IK.get(kind)
+        fn = GEST_BARU.get(kind) or GEST.get(kind)
+        if fn is None and ik is None:
+            continue
+        ramp = 0.22 if kind in HOLD else 0.34
+        k0 = window(t, s, e, ramp)
+        done = kind == "jatuh" and t >= e    # yang sudah jatuh tetap tergeletak
+        if k0 <= 0 and not done and t >= e + 0.2:
+            continue
+        if t <= s:
+            continue
+        u = (t - s) / max(e - s, 1e-3)
+        uu = min(1.0, max(0.0, u))
+        vals = ik(st["gt"], uu, r) if ik else fn(st["gt"], uu)   # ik: tangan dihitung supaya sampai ke sasarannya
+        if kind in ("memegang", "menulis") and a.held and a.held["wide"]:
+            # benda lebar dipegang rendah (lengan bawah mendatar setinggi perut), wajah tetap terlihat
+            vals = dict(aRx=D2R(-14), eRx=D2R(76), aRy=D2R(8), nod=D2R(8 if kind == "memegang" else 16))
+        if kind in RIGID:
+            calm = max(calm, 1.0 if done else k0)
+        for key, val in vals.items():
+            if done:
+                k = 1.0
+            elif kind in RIGID or key not in LAG:
+                k = k0
+            elif ik:
+                k = _blend(t, s, e, ramp, 0.0, 0.0)           # lengan satu kesatuan (bahu + siku) menuju sasaran
+            else:
+                k = _blend(t, s, e, ramp, LAG[key][0], 0.0)   # tanpa "lewat sasaran" buatan: pegas yang mengerjakannya
+            if k:
+                base = 1.0 if key in ("eye", "smile") else 0.0
+                P[key] = lerp(P.get(key, base), val, k)
+    st["calm"] = calm
+    st["speaking"] = speaking
+    st["mouth"] += (talk - st["mouth"]) * min(1.0, 24 * dt)
+    P["mouth"] = max(P["mouth"], st["mouth"])
+    # pendengar menoleh ke yang sedang bicara (kepala saja, tidak sampai membelakangi kamera)
+    look = 0.0
+    if not speaking and calm < 0.5:
+        who = next((o for o in actors.values() if o is not a and o.st and o.st.get("speaking")), None)
+        if who is not None:
+            d = who.pos(t) - p
+            if 0.3 < d.length < 9.0:
+                look = max(-0.55, min(0.55, 0.6 * wrap(math.atan2(d.x, -d.y) - h)))
+                if cam_xy is not None:
+                    c = cam_xy - p
+                    off = wrap(h + look - math.atan2(c.x, -c.y))
+                    if abs(off) > 1.0:   # kepala jangan berpaling lebih dari ±57 derajat dari kamera
+                        look -= math.copysign(abs(off) - 1.0, off)
+    st["look"] += (look - st["look"]) * min(1.0, 5 * dt)
+    P["hturn"] += st["look"]
+    # badan ikut bekerja: bahu naik bersama lengan yang terangkat, dada berputar ke arah lengan yang menjangkau
+    for side, sg in (("L", 1.0), ("R", -1.0)):
+        ax, ay = P["a" + side + "x"], P["a" + side + "y"]
+        up = smooth((max(-ax, ay) - D2R(35)) / D2R(95))
+        fw = smooth((-ax - D2R(30)) / D2R(70)) * (1.0 - smooth((ay - D2R(40)) / D2R(50)))
+        P["sh" + side] += 0.016 * up
+        P["ctilt"] += -sg * 0.045 * up
+        P["ctw"] += -sg * 0.09 * fw
+    # gerak kecil yang selalu ada (juga saat pose ditahan), supaya tidak ada sendi yang benar-benar beku
+    P["aRx"] += D2R(1.2) * _noise(tt, sd + 11.0, 0.43)
+    P["aLx"] += D2R(1.2) * _noise(tt, sd + 12.7, 0.39)
+    P["eRx"] += D2R(2.0) * _noise(tt, sd + 13.9, 0.47)
+    P["eLx"] += D2R(2.0) * _noise(tt, sd + 15.2, 0.41)
+    P["wRx"] += D2R(4.0) * _noise(tt, sd + 16.6, 0.53)
+    P["wLx"] += D2R(4.0) * _noise(tt, sd + 18.1, 0.49)
+    P["hturn"] += D2R(1.5) * _noise(tt, sd + 19.4, 0.37)
+    P["nod"] += D2R(1.2) * _noise(tt, sd + 20.8, 0.33) + D2R(3) * st["mouth"]
+    if a.held:   # tangan yang menggenggam benda: pergelangan hampir diam, supaya benda panjang tidak berayun liar
+        P["wRx"] *= 0.3
+        P["wRy"] *= 0.3
+    # peredam pegas tiap sendi badan atas
+    flt = st["f"]
+    stiff = 1.0 + 0.8 * calm          # pose seluruh badan (duduk, jongkok, jatuh): ikut lebih rapat
+    for key, (hz, z) in PEGAS.items():
+        f = flt.get(key)
+        if f is None:
+            f = flt[key] = G.Pegas(P[key])
+        P[key] = f.step(P[key], dt, hz * stiff, z)
+    st["tilt_f"] = P["tilt"]
+    air = min(1.0, P["jump"] / 0.12)       # di udara: ujung kaki menjuntai
+    P["fL"] += D2R(22) * air
+    P["fR"] += D2R(22) * air
+    # tinggi pinggul mengikuti kaki: telapak penumpu selalu menapak tanah (jalan, jongkok, duduk, menggali)
+    drop = [lt * math.cos(P[hk]) + ls * math.cos(P[hk] + P[kk]) for hk, kk in (("hLx", "kL"), ("hRx", "kR"))]
+    P["bz"] = max(drop[0] * math.cos(P["rollL"]) + feet["L"].lift / a.s - P["hzL"],
+                  drop[1] * math.cos(P["rollR"]) + feet["R"].lift / a.s - P["hzR"]) - lt - ls
+    return P
+
+
+def _apply(a, P, f, light=False):
+    r = a.rig
+    held = a.held.get("ob") if a.held else None
+    if held is not None and (P.get("aim") or a.held.get("aimed")):
+        # membidik: benda genggam (senapan, pistol, busur) direbahkan sehingga ujungnya mengarah ke depan sepanjang lengan
+        a.held["aimed"] = True
+        held.rotation_euler.x = a.held["rx"] + AIM_TURN * min(1.0, max(0.0, P.get("aim", 0.0)))
+        held.keyframe_insert("rotation_euler", frame=f)
+    if r.get("kind") == "manusia":
+        P["_blink"] = _blink(a, P["_t"])
+        O.pose(r, P, f)
+        return
+    rest = D2R(7)
+    r["root"].location = (P["x"], P["y"], P["jump"])
+    r["root"].rotation_euler = (P["fall"], 0, P["heading"])
+    r["body"].location = (P["dx"], 0, HIP + P["bz"])
+    for side in ("L", "R"):   # pangkal kaki ikut naik-turun bersama pinggul
+        r["leg"][side].location = (r["legx"][side] + P["dx"], 0, HIP + P["bz"] + P.get("hz" + side, 0.0))
+        r["leg"][side].keyframe_insert("location", frame=f)
+        r["arm"][side].location = (r["armx"][side], 0, SHOULDER + P["sh" + side])   # bahu naik-turun (napas, kaget)
+        r["arm"][side].keyframe_insert("location", frame=f)
+    # condong & miring dibagi antara pinggul dan dada, sehingga badan melengkung (tidak kaku seperti papan)
+    r["body"].rotation_euler = (P["lean"] * 0.38, P["tilt"] * 0.5, P["twist"])
+    r["chest"].rotation_euler = (P["lean"] * 0.62, P["tilt"] * 0.5 + P["ctilt"], P.get("ctw", 0.0))
+    r["leg"]["L"].rotation_euler = (P["hLx"], P.get("rollL", P["lroll"]), 0)
+    r["leg"]["R"].rotation_euler = (P["hRx"], P.get("rollR", P["lroll"]), 0)
+    r["knee"]["L"].rotation_euler = (P["kL"], 0, 0)
+    r["knee"]["R"].rotation_euler = (P["kR"], 0, 0)
+    for side, h, k in (("L", "hLx", "kL"), ("R", "hRx", "kR")):
+        # telapak: kemiringan yang diminta dikurangi kemiringan betis -> rata di tanah saat menapak/jongkok
+        r["foot"][side].rotation_euler = (max(-0.96, min(0.96, P["f" + side] - P[h] - P[k])),
+                                          -P.get("roll" + side, P["lroll"]), P.get("yaw" + side, 0.0))
+    r["arm"]["L"].rotation_euler = (P["aLx"], -(rest + P["aLy"]), 0)
+    r["arm"]["R"].rotation_euler = (P["aRx"], rest + P["aRy"], 0)
+    r["elbow"]["L"].rotation_euler = (-P["eLx"], -P["eLy"], 0)
+    r["elbow"]["R"].rotation_euler = (-P["eRx"], P["eRy"], 0)
+    r["wrist"]["L"].rotation_euler = (-P["wLx"], -P["wLy"], 0)
+    r["wrist"]["R"].rotation_euler = (-P["wRx"], P["wRy"], 0)
+    r["head"].rotation_euler = (P["nod"], P["htilt"], P["hturn"])
+    for ob in (r["root"], r["body"]):
+        ob.keyframe_insert("location", frame=f)
+    for ob in (r["root"], r["body"], r["chest"], r["head"], *r["leg"].values(), *r["knee"].values(),
+               *r["foot"].values(), *r["arm"].values(), *r["elbow"].values(), *r["wrist"].values()):
+        ob.keyframe_insert("rotation_euler", frame=f)
+    blink = _blink(a, P["_t"])
+    for e in r["eyes"]:
+        e.scale = (P["eye"], 1, blink * P["eye"])
+        e.keyframe_insert("scale", frame=f)
+    m = P["mouth"]
+    r["mouth"].scale = (1 - 0.15 * m, 1, max(0.001, m))
+    g = 1 + 0.35 * P["grin"]
+    r["smile"].scale = (g, 1, P["smile"] * g if abs(P["smile"]) > 0.05 else 0.05) if m < 0.12 else (0.001,) * 3
+    r["mouth"].keyframe_insert("scale", frame=f)
+    r["smile"].keyframe_insert("scale", frame=f)
+    for b, sx, loc, rot0 in r["brows"]:
+        up, angry = max(0.0, P["brow"]), max(0.0, -P["brow"])
+        b.location = loc + Vector((0, 0, (0.016 * up - 0.008 * angry + 0.006 * P["sad"]) * r["hr"]))
+        b.rotation_euler = (rot0[0], rot0[1] + sx * (-0.42 * angry + 0.38 * P["sad"]), rot0[2])
+        b.keyframe_insert("location", frame=f)
+        b.keyframe_insert("rotation_euler", frame=f)
+
+
+def animate(actors, cam_track, fps, nframes):
+    """Hitung pose tiap tokoh untuk tiap frame. Gerak halus dihitung beberapa kali per frame (pegas dan pijakan
+    lebih teliti) dan dipanaskan 1 detik sebelum frame pertama supaya tokoh sudah berdiri tenang saat adegan mulai."""
+    dt = 1.0 / fps
+    for a in actors.values():
+        a.st = dict(prev=a.pos(0.0), dist=0.0, amp=0.0, run=0.0, heading=None, turn_v=0.0, mouth=0.0,
+                    spd=0.0, rock=0.0, rock_v=0.0, lead=0.0)
+        if GERAK_LAMA or a.rig.get("kind") == "manusia":
+            continue
+        a.sub = 2 if a.id.startswith("fig") else 4
+        plan = G.Langkah(lambda q, a=a: tuple(a.pos(q)), a.s, abs(a.rig["legx"]["L"]), L_THIGH + L_SHIN, a.seed)
+        if a.rig.get("skirt"):   # rok panjang/sarung: langkah kecil supaya kaki tidak menembus kain
+            plan.pendek = 0.62
+        a.st.update(kaki=plan, pel=G.Pegas(HIP), dxp=G.Pegas(0.0), f={}, tilt_f=0.0, calm=0.0, gt=a.toff * a.rate,
+                    look=0.0, speaking=False, asym=math.sin(a.seed * 5.1), thL=0.0, thR=0.0, sw=0.0)
+    live = [a for a in actors.values() if a.sub]
+    if live:      # semua tokoh maju bersama langkah demi langkah (pendengar perlu tahu siapa yang sedang bicara)
+        sub = max(a.sub for a in live)
+        h = dt / sub
+        cam0 = cam_track[0][0].xy
+        for j in range(int(round(1.0 / h))):
+            for a in live:
+                k = sub // a.sub
+                if j % k == 0:
+                    _pose_baru(a, -1.0 + j * h, a.st, h * k, actors, cam0)
+        for f in range(1, nframes + 1):
+            cam_xy = cam_track[f - 1][0].xy
+            for j in range(sub):
+                t = (f - 1) * dt - (sub - 1 - j) * h
+                for a in live:
+                    k = sub // a.sub
+                    if (j + 1) % k == 0:
+                        a.P = _pose_baru(a, t, a.st, h * k, actors, cam_xy)
+            for a in live:
+                a.P["_t"] = (f - 1) * dt + a.toff
+                _apply(a, a.P, f)
+                if DUMP is not None and not a.id.startswith("fig"):
+                    DUMP.setdefault(a.id, []).append({k: round(float(v), 5) for k, v in a.P.items()
+                                                      if isinstance(v, (int, float))})
+    for a in actors.values():
+        if a.sub:
+            continue
+        for f in range(1, nframes + 1):
+            t = (f - 1) * dt
+            P = _pose_lama(a, t, a.st, dt, actors, cam_track[f - 1][0].xy)
+            P["_t"] = t + a.toff
+            _apply(a, P, f)
+            if DUMP is not None and not a.id.startswith("fig"):
+                DUMP.setdefault(a.id, []).append({k: round(float(v), 5) for k, v in P.items() if isinstance(v, (int, float))})
+    if DUMP is not None:
+        OUT.mkdir(parents=True, exist_ok=True)
+        (OUT / "pose.json").write_text(json.dumps(DUMP), encoding="utf-8")
+
+
+DUMP = {} if os.environ.get("STUDIO3D_DUMP") else None   # pose tiap frame -> pose.json (alat periksa kehalusan gerak)
+AIM_TURN = math.radians(90)   # putaran benda genggam saat membidik (aksi "menembak")
+
+
+def attach_item(actor, kind, seed):
+    """Benda genggam (kapak, obor, bendera, ...): ditempel di tangan kanan dan ikut semua gerakan lengan."""
+    fn = prop_builder(kind)
+    if not fn:
+        warn(f"benda genggam '{kind}' belum ada di koleksi — dilewati")
+        return
+    ob = fn(f"{actor.id}.{kind}", random.Random(seed), 1.0, None, {})
+    x0, x1, _y0, _y1, top = extent(ob)
+    ob.parent = actor.rig["hand"]["R"]
+    ob.location = (0, 0, 0)
+    k = 1.0 / max(actor.s, 0.3)
+    ob.scale = (k, k, k)   # ukuran asli (tidak ikut mengecil bersama tokoh anak-anak)
+    wide = (x1 - x0) >= 0.28 and top >= 0.3
+    actor.held = {"jenis": kind, "tinggi": top, "lebar": x1 - x0, "wide": wide, "ob": ob, "rx": 0.0}
+    if actor.rig.get("kind") == "manusia":
+        O.fingers(actor.rig, "R", 0.85)   # jari menggenggam benda
+    if wide:
+        # lembaran lebar (peta, buku besar, papan nama) akan menutupi wajah kalau ditegakkan di depan dada:
+        # dimiringkan ke depan sehingga ujung atasnya tidak melewati dagu saat dipegang setinggi perut
+        room = (0.26 * actor.h) if actor.rig.get("kind") == "manusia" else 0.37 * actor.s   # tangan ke dagu
+        ob.rotation_euler.x = math.acos(max(0.2, min(1.0, room / top)))
+        actor.held["rx"] = ob.rotation_euler.x
+
+
+# ------------------------------------------------------------------ kerumunan (figuran)
+def crowd_data(groups, dur, seed, taken, paths=()):
+    """Ubah `figuran` menjadi daftar tokoh sederhana: posisi tersebar, warna bervariasi, aksi tidak serempak.
+
+    SETIAP figuran yang diminta naskah pasti ditempatkan: kalau areanya penuh/tertutup benda, area diperluas sedikit
+    demi sedikit (tidak ada lagi figuran yang hilang diam-diam). Hasilnya dicatat di laporan pemeriksaan.
+    """
+    import colorsys
+    out, n, used = [], 0, list(taken)
+    for gi, g in enumerate(groups or []):
+        rng = random.Random(seed * 31 + gi)
+        try:
+            base = complete_spec(g.get("_spec") or load_character(g.get("dasar") or g.get("karakter")))
+        except SystemExit:
+            problem(f"figuran: tokoh dasar '{g.get('dasar')}' tidak ada, {g.get('jumlah')} figuran tidak dibuat", True)
+            continue
+        x0, x1, y0, y1 = g.get("area", [-4, 4, 2, 8])
+        x0, x1, y0, y1 = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
+        want = int(max(1, min(60, g.get("jumlah", 6))))
+        spots, moved = [], 0
+        for _ in range(want):
+            p = None
+            # mula-mula di dalam area; kalau penuh/tertutup benda: rapatkan sedikit, lalu perluas area bertahap
+            for grow, gap in ((0.0, 0.72), (0.0, 0.6), (0.8, 0.6), (1.8, 0.6), (3.0, 0.56), (4.5, 0.56), (7.0, 0.5), (11.0, 0.5)):
+                for _try in range(45):
+                    q = Vector((rng.uniform(x0 - grow, x1 + grow), rng.uniform(y0 - grow, y1 + grow)))
+                    if (all((q - s).length > gap for s in used) and _free_spot(q, 0.3, avoid_paths=False, flat=False)
+                            and all(_dist_seg(q, a, b) > 0.6 for a, b in paths)):
+                        p = q
+                        break
+                if p is not None:
+                    moved += grow > 0
+                    break
+            if p is None:   # jalan terakhir: tetap ditempatkan (hanya menjaga jarak antarorang)
+                for _try in range(400):
+                    q = Vector((rng.uniform(x0 - 12, x1 + 12), rng.uniform(y0 - 12, y1 + 12)))
+                    if all((q - s).length > 0.5 for s in used):
+                        p = q
+                        break
+                moved += 1
+            if p is None:
+                continue
+            spots.append(p)
+            used.append(p)
+        REPORT["figuran"].append({"dasar": g.get("dasar"), "diminta": int(g.get("jumlah", 6)), "ditempatkan": len(spots),
+                                  "di_luar_area": int(moved)})
+        if len(spots) < int(g.get("jumlah", 6)):
+            problem(f"figuran '{g.get('dasar')}': diminta {g.get('jumlah')}, hanya {len(spots)} yang bisa ditempatkan", True)
+        elif moved:
+            problem(f"figuran '{g.get('dasar')}': {moved} dari {len(spots)} orang ditempatkan di luar area "
+                    f"{[round(v, 1) for v in (x0, x1, y0, y1)]} karena areanya penuh/tertutup benda — perluas areanya "
+                    "atau pindahkan dari benda")
+        act = g.get("aksi") or "diam"
+        for p in spots:
+            spec = json.loads(json.dumps(base))
+            h, l, s_ = colorsys.rgb_to_hls(*[int(spec.get("baju", {}).get("warna", "#888888").lstrip("#")[i:i + 2], 16) / 255
+                                             for i in (0, 2, 4)])
+            r_, g_, b_ = colorsys.hls_to_rgb((h + rng.uniform(-0.09, 0.09)) % 1, min(0.8, max(0.25, l + rng.uniform(-0.12, 0.12))),
+                                             s_ * rng.uniform(0.7, 1.0))
+            spec.setdefault("baju", {})["warna"] = "#%02x%02x%02x" % (int(r_ * 255), int(g_ * 255), int(b_ * 255))
+            spec["tinggi"] = float(spec.get("tinggi") or 1.0) * rng.uniform(0.92, 1.06)
+            spec["badan"] = rng.choice(["kurus", "sedang", "sedang", "gemuk"])
+            if (spec.get("penutup_kepala") or {}).get("model") not in ("hijab",) and rng.random() < 0.3:
+                spec["penutup_kepala"] = {"model": "tidak_ada", "warna": "#000000"}
+            if (spec.get("rambut") or {}).get("model") in ("pendek", "cepak"):
+                spec["rambut"]["model"] = rng.choice(["pendek", "cepak"])
+            d = {"id": f"fig{n}", "posisi": [p.x, p.y], "hadap": g.get("hadap", "kamera"), "pegang": g.get("pegang"),
+                 "ekspresi": g.get("ekspresi"), "_spec": spec, "_lod": True, "_toff": rng.uniform(0, 3.0), "aksi": []}
+            if act in ("jalan", "lari"):
+                sp = (RUN if act == "lari" else WALK)["speed"] * rng.uniform(0.85, 1.1)
+                for _try in range(20):
+                    q = Vector((rng.uniform(x0, x1), rng.uniform(y0, y1)))
+                    if (q - p).length > 1.5:
+                        break
+                st = rng.uniform(0, 0.6)
+                d["aksi"].append({"jenis": act, "ke": [q.x, q.y], "mulai": st, "selesai": st + (q - p).length / sp})
+            elif act != "diam":
+                d["aksi"].append({"jenis": act, "mulai": float(g.get("mulai", 0.0)), "selesai": float(g.get("selesai", dur))})
+            out.append(d)
+            n += 1
+    return out
+
+
+# ------------------------------------------------------------------ kamera
+SENSOR_W = 36.0 * 1080 / 1920  # lebar sensor efektif (mm); nilai awal = layar tegak, diperbarui di main() dari `resolusi`
+SENSOR_H = 36.0
+# bidikan -> jendela gambar di sekitar target:
+#   atas   = ruang kosong di atas kepala (pecahan tinggi target)
+#   bawah  = ruang di bawah kaki; None = bingkai dihitung dari kepala ke bawah sejauh `turun`
+#   samping = lebar bingkai minimal sebagai kelipatan lebar target (kepala/topi/lengan tidak boleh terpotong)
+BIDIKAN = {
+    # closeup: manusia realistis = kepala sampai pinggul (wajah terbaca); tokoh sederhana berkepala besar = sampai lutut
+    "closeup": dict(atas=0.12, bawah=None, turun=0.6 if HUMAN else 0.85, samping=1.35, tepi=0.3),
+    "medium": dict(atas=0.16, bawah=0.10, samping=1.5, tepi=0.45),                 # seluruh badan, rapat
+    "full": dict(atas=0.34, bawah=0.28, samping=1.95, tepi=0.9),                  # seluruh badan + sedikit lingkungan
+    "lebar": dict(atas=0.8, bawah=0.6, samping=2.7, tepi=1.8),                    # target + lingkungan
+}
+PITCH = {"rendah": -9, "normal": 5, "tinggi": 22, "burung": 52}
+
+
+def _frame(targets, times, kind, ang, lens, pitch=0.0):
+    """Jarak & titik pandang supaya SEMUA target utuh di layar sepanjang rentang waktu `times`.
+
+    Layar tegak 9:16: lebar layar sempit, jadi lebar target (kepala, topi, lengan, sayap) yang menentukan jarak, bukan
+    hanya tingginya. Layar mendatar 16:9: biasanya tinggi target yang menentukan; di bawah kaki disisakan sedikit
+    tanah supaya teks di tepi bawah tidak menutupi kaki tokoh.
+    """
+    B = BIDIKAN.get(kind, BIDIKAN["full"])
+    with_actor = any(isinstance(x, Actor) for x in targets)
+
+    def ext(x):
+        if isinstance(x, Thing):
+            if with_actor:   # benda besar bersama tokoh: sebagian benda boleh di luar layar, tokoh tidak
+                return min(x.w, 5.0), min(x.h, 3.4)
+            w = min(x.w, x.wc) if x.wc else x.w
+            return min(w, max(2.6 * x.h, 3.5)), x.h   # benda sangat lebar: ujungnya boleh sedikit terpotong
+        return x.w, x.h
+
+    pts = []   # (posisi, target) untuk tiap waktu contoh: tokoh yang berjalan tetap di dalam bingkai
+    for t in times:
+        for x in targets:
+            pts.append((x.mid(t) if (isinstance(x, Thing) and not with_actor) else x.pos(t), x, x.z(t)))
+    acts = [p for p, x, _z in pts if isinstance(x, Actor)]
+    if acts and with_actor and len(acts) < len(pts):   # benda ditarik mendekat ke tokoh (untuk hitungan bingkai)
+        ac = sum(acts, Vector((0, 0))) / len(acts)
+        pts = [(p if isinstance(x, Actor) else ac + (p - ac) * min(1.0, 3.5 / max((p - ac).length, 1e-3)), x, z)
+               for p, x, z in pts]
+    ps = [p for p, _x, _z in pts]
+    right = Vector((math.cos(ang), math.sin(ang)))
+    fwd = Vector((-math.sin(ang), math.cos(ang)))
+    c0 = sum(ps, Vector((0, 0))) / len(ps)
+    lo = min((p - c0).dot(right) - ext(x)[0] / 2 for p, x, _z in pts)
+    hi = max((p - c0).dot(right) + ext(x)[0] / 2 for p, x, _z in pts)
+    tp = c0 + right * ((lo + hi) / 2)            # tengah bingkai = tengah rentang, bukan rata-rata posisi
+    zmin = min(z for _p, _x, z in pts)
+    ztop = max(z + ext(x)[1] for _p, x, z in pts)
+    hg = max(ztop - zmin, 0.3)
+    m = min(hg, 2.2)   # ruang kosong dihitung dari ukuran tokoh, bukan dari benda raksasa
+    edge = B["tepi"]
+    if SPACE and not with_actor:   # benda langit: ruang kosong mengikuti ukuran bendanya
+        m = max(m, 0.4 * hg)
+        edge *= m / 2.2
+    z_hi = ztop + B["atas"] * m
+    z_lo = zmin - B["bawah"] * m if B["bawah"] is not None else ztop - max(B["turun"] * m, hg * 0.6)
+    if SENSOR_W > SENSOR_H and B["bawah"] is not None:
+        z_lo -= 0.09 * m   # layar mendatar: jalur teks ada di tepi bawah
+    wmax = max(ext(x)[0] for _p, x, _z in pts)
+    width = (hi - lo) + min(wmax * (B["samping"] - 1.0), edge)
+    deps = [p.dot(fwd) for p in ps]
+    if pitch > math.radians(15) and max(deps) - min(deps) > 1.0:
+        # kamera dari atas: kedalaman kerumunan ikut memanjang ke atas-bawah layar, jadi harus muat juga
+        tp = right * tp.dot(right) + fwd * ((min(deps) + max(deps)) / 2)
+        depth = max(0.0, max((tp - p).dot(fwd) for p in ps))
+        need = (max(deps) - min(deps)) * math.sin(pitch) + (z_hi - z_lo) * math.cos(pitch)
+        d = max(need * lens / SENSOR_H, width * lens / SENSOR_W + depth * math.cos(pitch), 1.0)
+        hv = d * SENSOR_H / lens
+        slack = hv - need
+        if slack / 2 > 0.3 * hv:
+            # bingkai ditentukan lebar: kerumunan diturunkan ke sepertiga bawah layar (di atas teks), sisanya latar di
+            # belakang mereka, bukan tanah kosong di depan kamera
+            tp = tp + fwd * ((slack / 2 - 0.3 * hv) / math.sin(pitch))
+        return tp, (zmin + ztop) / 2, d
+    depth = max(0.0, max((tp - p).dot(fwd) for p in ps))   # target yang lebih dekat ke kamera tampak lebih lebar
+    d = max((z_hi - z_lo) * lens / SENSOR_H, width * lens / SENSOR_W + depth, 1.0)
+    lz = (z_hi + z_lo) / 2
+    hv = d * SENSOR_H / lens   # tinggi bidang gambar di jarak target
+    if not with_actor and B["bawah"] is not None and hv > (z_hi - z_lo) * 1.03 and SENSOR_W < SENSOR_H:
+        # bidikan benda saja di layar tegak: benda di tengah agak ke atas (di atas jalur teks), bukan di sepertiga bawah
+        lz = (zmin + ztop) / 2 - 0.05 * hv
+    elif B["bawah"] is not None and hv > (z_hi - z_lo) * 1.03:
+        # bingkai ditentukan lebar (ada sisa ruang tegak): tokoh diturunkan sehingga kakinya di sepertiga bawah layar,
+        # tepat di atas teks — sisa ruang berisi latar & langit, bukan tanah kosong di bawah kaki
+        lz = min(max(zmin + 0.16 * hv, z_hi - hv / 2), z_lo + hv / 2)
+    return tp, lz, d
+
+
+def _shot_cam(sh, t, targets, off=0.0):
+    """Posisi kamera & titik pandang sebuah shot pada detik t (tanpa penghalusan/goyangan)."""
+    t0 = float(sh.get("mulai", 0))
+    t1 = float(sh.get("selesai", t0 + 5))
+    u = smooth((t - t0) / max(t1 - t0, 1e-3))
+    kind = sh.get("jenis", "ikuti")
+    tt = t0 if kind in ("dorong", "diam", "naik", "turun") else t
+    lens = float(sh.get("lensa", 35))
+    ang = math.radians(lerp(float(sh.get("sudut", 0)), float(sh.get("sudut_akhir", sh.get("sudut", 0))), u) + off)
+    pitch_deg = sh.get("_pitch", PITCH.get(sh.get("ketinggian"), 5))
+    if kind in ("naik", "turun") and "_pitch" not in sh:
+        # derek: kamera naik dari dekat tanah sampai `ketinggian` (naik) atau turun dari sana (turun)
+        low = max(pitch_deg - 24, -9)
+        pitch_deg = lerp(low, pitch_deg, u) if kind == "naik" else lerp(pitch_deg, low, u)
+    pitch = math.radians(pitch_deg)
+    if kind == "diam" and sh.get("posisi"):
+        return Vector(sh["posisi"]), Vector(sh.get("lihat") or [0, 0, 0.8]), None
+    if not targets:
+        look = Vector((0, 0, 0.9))
+        d = lerp(float(sh.get("jarak", 4)), float(sh.get("jarak_akhir", sh.get("jarak", 4))), u)
+        return look + Vector((d * math.sin(ang), -d * math.cos(ang), 0.35)), look, None
+    if sh.get("bidikan") or "jarak" not in sh:
+        b0 = sh.get("bidikan") or "full"
+        # ikuti: bingkai mengikuti posisi saat ini; dorong/putar: bingkai memuat seluruh gerak selama shot
+        times = [tt] if kind in ("ikuti", "genggam") else [lerp(t0, t1, k) for k in (0.0, 0.25, 0.5, 0.75, 1.0)]
+        tp, lz, d = _frame(targets, times, b0, ang, lens, pitch)
+        if sh.get("bidikan_akhir") and sh["bidikan_akhir"] != b0:
+            _tp, lz2, d2 = _frame(targets, times, sh["bidikan_akhir"], ang, lens, pitch)
+            lz, d = lerp(lz, lz2, u), lerp(d, d2, u)
+        elif kind in ("dorong", "ikuti", "genggam"):
+            d *= lerp(1.07, 0.93, u)   # dorongan halus supaya gambar tidak pernah benar-benar diam
+        elif kind in ("naik", "turun"):
+            d *= lerp(0.95, 1.06, u) if kind == "naik" else lerp(1.06, 0.95, u)   # naik sambil sedikit mundur
+        offset = Vector((d * math.sin(ang) * math.cos(pitch), -d * math.cos(ang) * math.cos(pitch), d * math.sin(pitch)))
+        return Vector((tp.x, tp.y, lz)) + offset, Vector((tp.x, tp.y, lz)), offset
+    # gaya lama: jarak/tinggi dalam meter
+    tp = sum((x.pos(tt) for x in targets), Vector((0, 0))) / len(targets)
+    th = sum(x.s for x in targets) / len(targets)
+    look = Vector((tp.x, tp.y, float(sh.get("lihat_tinggi", 0.9 * th))))
+    d = lerp(float(sh.get("jarak", 4)), float(sh.get("jarak_akhir", sh.get("jarak", 4))), u)
+    hgt = lerp(float(sh.get("tinggi", 1.2)), float(sh.get("tinggi_akhir", sh.get("tinggi", 1.2))), u)
+    if len(targets) > 1:
+        right = Vector((math.cos(ang), math.sin(ang)))
+        xs = [(x.pos(tt) - tp).dot(right) for x in targets]
+        d = max(d, ((max(xs) - min(xs)) + 0.9 * th) / 2 / math.tan(math.atan(SENSOR_W / 2 / lens)) * 1.2)
+    cam = Vector((look.x + d * math.sin(ang), look.y - d * math.cos(ang), hgt))
+    return cam, look, cam - look
+
+
+def _blocked(sh, targets, others, off):
+    """Berapa kali pandangan kamera terhalang tokoh/benda lain (dicek di awal, tengah, akhir shot)."""
+    t0 = float(sh.get("mulai", 0))
+    t1 = float(sh.get("selesai", t0 + 5))
+    n = 0
+    for k in (0.04, 0.2, 0.36, 0.52, 0.68, 0.84, 0.97):
+        t = lerp(t0, t1, k)
+        cam, look, _o = _shot_cam(sh, t, targets, off)
+        seg = look.xy - cam.xy
+        for o in others:
+            if o.z(t) > 2.5:
+                continue
+            p = o.pos(t)
+            if isinstance(o, Thing) and getattr(o, "fp", None):
+                if getattr(o, "flat", False):
+                    continue   # alas datar (rel, jalan) tidak menghalangi pandangan
+                pts_, rr = [p + q for q in o.fp], o.fr   # bentuk benda sebenarnya, bukan lingkaran raksasa
+            else:
+                pts_, rr = [p], o.w / 2
+            top = o.z(t) + o.h
+            for c in pts_:
+                near = (c - cam.xy).length < rr + 0.85 and cam.z < top + 0.4
+                u = max(0.0, min(1.0, (c - cam.xy).dot(seg) / max(seg.length_squared, 1e-6)))
+                sight = cam.z + (look.z - cam.z) * u   # tinggi garis pandang di atas benda itu
+                if near or (_dist_seg(c, cam.xy, look.xy) < rr + 0.22 and top > sight - 0.25):
+                    n += 1
+                    break
+    return n
+
+
+CUTS = set()   # frame pertama tiap shot baru (perpindahan kamera seketika)
+
+
+def camera_track(shots, actors, fps, nframes):
+    """Hitung posisi, arah pandang, lensa & fokus kamera untuk setiap frame."""
+    dt = 1.0 / fps
+    principals = [a for a in actors.values() if not a.id.startswith("fig")]
+    things = [x for k, x in THINGS.items() if k.startswith("_p") and x.h < 12]
+    shots = sorted(shots or [{"jenis": "dorong", "bidikan": "full", "target": []}], key=lambda s: float(s.get("mulai", 0)))
+    shots = [dict(sh) for sh in shots]
+    crowd = [a for a in actors.values() if a.id.startswith("fig")]
+
+    def _names(sh):
+        names = sh.get("target")
+        return [names] if isinstance(names, str) else list(names or [])
+
+    if crowd and not any("figuran" in _names(sh) for sh in shots):
+        # naskah menyebut orang banyak -> minimal SATU shot wajib memperlihatkan seluruh kerumunan
+        wide = next((sh for sh in shots if sh.get("bidikan") == "lebar"), shots[0])
+        wide["target"] = _names(wide) + ["figuran"]
+        wide["bidikan"] = wide["bidikan_akhir"] = "lebar"
+        if wide.get("ketinggian") in (None, "normal", "rendah"):
+            wide["ketinggian"] = "tinggi"
+        info(f"kamera: tidak ada shot yang membidik kerumunan — shot mulai {float(wide.get('mulai', 0)):.1f} dtk "
+             "dijadikan shot lebar yang memuat seluruh figuran")
+    plan = []
+    for sh in shots:
+        names = _names(sh)
+        targets = [x for x in (actors.get(n) or THINGS.get(n) for n in names) if x is not None]
+        if "figuran" in names:   # "figuran" = seluruh kerumunan ikut dibingkai
+            targets += crowd
+        # topi bertepi lebar (caping) menutupi wajah kalau kamera dari atas: kamera diturunkan ke setinggi mata
+        if (sh.get("bidikan") in ("closeup", "medium", "full") and sh.get("ketinggian") in ("tinggi", "burung")
+                and any(isinstance(x, Actor) and x.rig.get("brim") for x in targets)):
+            sh["ketinggian"] = "normal"
+        if not targets:
+            targets = principals or [x for k, x in THINGS.items() if not k.startswith("_p")][:1]
+        others = [o for o in list(actors.values()) + things if all(o is not x for x in targets)]
+        best, best_n = 0.0, None
+        if "figuran" in names and len(crowd) >= 6 and sh.get("bidikan") == "lebar":
+            # layar tegak & sempit: kerumunan yang melebar membuat semua orang kecil. Coba beberapa sudut dan pakai yang
+            # paling dekat (kamera memandang sepanjang kerumunan sehingga orang mengisi layar dari bawah ke atas).
+            if sh.get("ketinggian") != "burung":
+                sh["_pitch"] = 34   # cukup tinggi supaya kerumunan mengisi layar, cukup rendah supaya badan tetap terlihat
+            tm = lerp(float(sh.get("mulai", 0)), float(sh.get("selesai", float(sh.get("mulai", 0)) + 5)), 0.5)
+            for off in (0, 25, -25, 45, -45, 65, -65, 90, -90):
+                cam, look, _o = _shot_cam(sh, tm, targets, off)
+                score = _blocked(sh, targets, others, off) * 50 + (cam - look).length * (1.0 if off == 0 else 1.1)
+                if best_n is None or score < best_n:
+                    best, best_n = off, score
+        else:
+            for off in (0, 14, -14, 28, -28, 45, -45, 65, -65, 90, -90, 125, -125, 180):   # geser sudut kalau terhalang
+                n = _blocked(sh, targets, others, off) if targets else 0
+                if best_n is None or n < best_n:
+                    best, best_n = off, n
+                if n == 0:
+                    break
+        plan.append((sh, targets, best))
+    # ledakan mengguncang kamera sesaat (makin besar ledakannya makin kuat), lalu reda
+    blasts = [(float(e.get("mulai") or 0.0), min(0.05, 0.02 * float(e.get("skala") or 1.0)))
+              for e in SPEC.get("efek") or [] if isinstance(e, dict) and e.get("jenis") == "ledakan"]
+    track, smooth_off, cur = [], None, None
+    for f in range(1, nframes + 1):
+        t = (f - 1) * dt
+        item = plan[0]
+        for it in plan:
+            if float(it[0].get("mulai", 0)) <= t:
+                item = it
+        sh, targets, off = item
+        if sh is not cur:
+            if cur is not None:
+                CUTS.add(f)     # frame pertama shot baru: kamera melompat ke sini (bukan bergerak)
+            cur, smooth_look = sh, None
+        cam, look, offset = _shot_cam(sh, t, targets, off)
+        if sh.get("jenis", "ikuti") in ("ikuti", "genggam") and offset is not None:   # ikuti: kamera menyusul dengan lembut
+            smooth_look = look if smooth_look is None else smooth_look.lerp(look, min(1.0, 11 * dt))
+            look, cam = smooth_look, smooth_look + offset
+        cam.z = max(cam.z, 0.12)
+        shake = float(sh.get("goyang", 1.0))
+        cam = cam + Vector((0.008 * math.sin(0.9 * t + 0.4) + 0.003 * math.sin(2.3 * t), 0.0,
+                            0.006 * math.sin(1.1 * t + 1.1) + 0.002 * math.sin(2.9 * t))) * shake
+        dist = (cam - look).length
+        if sh.get("jenis") == "genggam":   # kamera dipanggul: goyangan tangan yang terasa (kejar-kejaran, kepanikan)
+            cam = cam + Vector((_noise(t, 1.3, 0.9), 0.4 * _noise(t, 4.1, 0.7), _noise(t, 2.6, 1.1))) * 0.035
+            look = look + Vector((_noise(t, 5.2, 1.3), 0.0, _noise(t, 6.7, 1.5))) * (0.011 * dist)
+        for ts, amp in blasts:
+            if 0.0 <= t - ts < 1.0:
+                k = amp * math.exp(-(t - ts) / 0.2) * dist
+                look = look + Vector((k * math.sin(61.0 * t), 0.0, k * math.sin(83.0 * t + 1.0)))
+                cam = cam + Vector((0.5 * k * math.sin(47.0 * t + 2.0), 0.0, 0.5 * k * math.sin(71.0 * t)))
+        cam.z = max(cam.z, 0.12)
+        track.append((cam, look, float(sh.get("lensa", 35)), float(sh.get("blur", 0.5))))
+    return track, plan
+
+
+# ------------------------------------------------------------------ pemeriksaan adegan (laporan.json)
+def audit(actors, plan, fps, nframes):
+    """Periksa susunan adegan SEBELUM dirender: apakah yang disebut naskah benar-benar tampak di layar.
+
+    Tiap shot dicek di 3 waktu: tokoh di dalam layar? wajahnya terlihat (tidak membelakangi kamera, tidak tertutup
+    topi/benda)? seberapa besar tokoh di layar? berapa figuran yang terlihat? Hasilnya ditulis ke laporan.json dan
+    dipakai sutradara (agents/director3d.py) untuk memperbaiki rencana.
+    """
+    from bpy_extras.object_utils import world_to_camera_view
+    sc = bpy.context.scene
+    cam = sc.camera
+    principals = [a for a in actors.values() if not a.id.startswith("fig")]
+    crowd = [a for a in actors.values() if a.id.startswith("fig")]
+    dur = nframes / fps
+    seen = {a.id: 0.0 for a in principals}
+    crowd_best, shots = 0, []
+
+    def ndc(p):
+        v = world_to_camera_view(sc, cam, p)
+        return v.x, v.y, v.z
+
+    def inside(p, m=0.015):
+        x, y, z = ndc(p)
+        return z > 0 and m < x < 1 - m and m < y < 1 - m
+
+    for i, (sh, targets, _off) in enumerate(plan):
+        t0 = float(sh.get("mulai", 0))
+        t1 = min(float(sh.get("selesai", dur)), dur)
+        if i + 1 < len(plan):
+            t1 = min(t1, float(plan[i + 1][0].get("mulai", t1)))
+        if t1 - t0 < 0.05:
+            continue
+        names = sh.get("target")
+        names = [names] if isinstance(names, str) else list(names or [])
+        rec = {"shot": i + 1, "mulai": round(t0, 2), "selesai": round(t1, 2), "bidikan": sh.get("bidikan"),
+               "ketinggian": sh.get("ketinggian"), "target": names, "tokoh": {}, "figuran_di_layar": 0}
+        acc = {a.id: [0, 0, 0.0] for a in principals}   # di layar, wajah terlihat, tinggi di layar
+        samples = [lerp(t0, t1, k) for k in (0.12, 0.32, 0.52, 0.72, 0.92)]
+        fig_n = 0
+        for t in samples:
+            sc.frame_set(min(nframes, max(1, int(round(t * fps)) + 1)))
+            dg = bpy.context.evaluated_depsgraph_get()
+            cpos = cam.matrix_world.translation.copy()
+            for a in principals:
+                r = a.rig
+                top = r["head"].matrix_world @ r["top"]
+                face = r["head"].matrix_world @ r["face"]
+                feet = r["root"].matrix_world.translation
+                if inside(top) and inside(face):
+                    acc[a.id][0] += 1
+                    # kamera sejajar melihat dari atas: tinggi tokoh di layar memendek; bidikannya dinilai seperti kamera biasa
+                    acc[a.id][2] += abs(ndc(top)[1] - ndc(feet)[1]) / (math.cos(ISO_ELEV) if cam.data.type == "ORTHO" else 1.0)
+                    if cam.data.type == "ORTHO":   # kamera sejajar (gaya isometrik): sinar pandang sejajar arah kamera
+                        zc = cam.matrix_world.to_quaternion() @ Vector((0.0, 0.0, -1.0))
+                        cpos = face - zc * max((face - cam.matrix_world.translation).dot(zc), 1.0)
+                    d = face - cpos
+                    ok, loc, _n, _i, _ob, _m = sc.ray_cast(dg, cpos, d.normalized(), distance=d.length + 0.02)
+                    if cam.data.type == "ORTHO":   # dari atas, rambut/topi wajar menutupi sebagian wajah: tidak dinilai
+                        ok = False
+                    if not ok or (loc - face).length < max(0.3 * r["R"], 0.05) * a.s:
+                        acc[a.id][1] += 1
+            fig_n = max(fig_n, sum(1 for a in crowd if inside(a.rig["head"].matrix_world @ a.rig["top"], 0.0)))
+        for a in principals:
+            n_in, n_face, hsum = acc[a.id]
+            if n_in:
+                rec["tokoh"][a.id] = {"di_layar": round(n_in / len(samples), 2), "wajah": round(n_face / len(samples), 2),
+                                      "tinggi_layar": round(hsum / n_in, 2)}
+                seen[a.id] = max(seen[a.id], n_in / len(samples))
+        rec["figuran_di_layar"] = fig_n
+        crowd_best = max(crowd_best, fig_n)
+        shots.append(rec)
+        tgt_actors = [x for x in targets if isinstance(x, Actor) and not x.id.startswith("fig")]
+        label = f"shot {i + 1} ({t0:.1f}-{t1:.1f} dtk, {sh.get('bidikan') or 'full'})"
+        for a in tgt_actors:
+            st = rec["tokoh"].get(a.id)
+            if not st or st["di_layar"] < 0.5:
+                problem(f"{label}: tokoh target '{a.id}' tidak utuh di layar (terpotong / di luar bingkai)", True)
+        main_ = tgt_actors[0] if tgt_actors else None
+        st = rec["tokoh"].get(main_.id) if main_ else None
+        if st and sh.get("bidikan") in ("closeup", "medium", "full"):
+            for a2 in tgt_actors[:2]:
+                s2 = rec["tokoh"].get(a2.id)
+                if s2 and s2["wajah"] < 0.45:
+                    problem(f"{label}: wajah '{a2.id}' hampir tidak terlihat ({int(s2['wajah'] * 100)}% waktu shot): "
+                            "membelakangi kamera, atau tertutup topi/benda yang dipegang/tokoh lain — ubah `hadap`, "
+                            "sudut kamera, atau posisi")
+            if st["tinggi_layar"] < 0.2 and sh.get("bidikan") in ("medium", "full"):
+                problem(f"{label}: tokoh hanya {int(st['tinggi_layar'] * 100)}% tinggi layar padahal bidikan "
+                        f"{sh.get('bidikan')} — target terlalu berjauhan; rapatkan posisi tokoh (jarak 0.9-1.2 m, "
+                        "berselang depan-belakang) atau bidik 1-2 tokoh saja")
+    for a in principals:
+        if seen[a.id] == 0:
+            problem(f"tokoh '{a.id}' tidak pernah terlihat di layar sepanjang adegan — masukkan ke `target` salah satu shot", True)
+    if crowd and crowd_best < 0.7 * len(crowd):
+        problem(f"kerumunan {len(crowd)} figuran tidak pernah terlihat utuh (paling banyak {crowd_best} orang di layar) — "
+                "beri satu shot `lebar` + `tinggi` dengan target \"figuran\"", True)
+    # benda bergerak menabrak tokoh / tokoh berdiri menembus benda padat
+    movers = [x for x in {id(x): x for x in THINGS.values()}.values()
+              if any(k.get("jenis") == "gerak" for k in x.acts) and not getattr(x, "flat", False) and hasattr(x, "fp")]
+    for a in principals:
+        hit = None
+        for k in range(13):
+            t = dur * k / 12
+            p = a.pos(t)
+            hit = next((x for x in movers if x.z(t) < 1.2 and any((p - (x.pos(t) + o)).length < x.fr * 0.8 + 0.12
+                                                                 for o in x.fp)), None)
+            if hit:
+                problem(f"benda bergerak '{hit.name}' menabrak/menembus tokoh '{a.id}' sekitar detik {t:.1f} — geser tokoh "
+                        "atau lintasan benda", True)
+                break
+        p = a.pos(0.0)
+        for name, pts, rr in SOLID:
+            if any((p - c).length < rr * 0.7 for c in pts):
+                problem(f"tokoh '{a.id}' berdiri menembus benda '{name}' — geser sedikit kecuali memang menaiki benda itu")
+                break
+    for i, a in enumerate(principals):
+        for b in principals[i + 1:]:
+            if any((a.pos(t) - b.pos(t)).length < 0.5 for t in (0.0, dur * 0.5, dur * 0.98)):
+                problem(f"tokoh '{a.id}' dan '{b.id}' saling menimpa (jarak < 0.5 m)", True)
+    # benda raksasa (bukit, tebing, gedung) yang ditaruh terlalu dekat "menelan" panggung: tokoh berdiri di dalamnya
+    # dan kamera hanya melihat dindingnya
+    try:
+        owner = {}
+        bigs = [x for x in {id(x): x for x in THINGS.values()}.values()
+                if x.r >= 6.0 and not getattr(x, "flat", False) and not x.acts]
+        for th in bigs:
+            for o in [th.ob] + list(th.ob.children_recursive):
+                owner[o.name] = th
+        told = set()
+        if bigs:
+            sc.frame_set(1)
+            dg = bpy.context.evaluated_depsgraph_get()
+        for a in principals if bigs else ():
+            if max((rec["tokoh"].get(a.id, {}).get("wajah", 0.0) for rec in shots), default=0.0) >= 0.2:
+                continue   # wajahnya terlihat: bukan tertelan (mis. berdiri di bawah atap stasiun)
+            p = a.pos(0.0)
+            ok, loc, _n, _i, ob, _m = sc.ray_cast(dg, Vector((p.x, p.y, 300.0)), Vector((0.0, 0.0, -1.0)), distance=299.0)
+            th = owner.get(ob.name) if ok and ob is not None else None
+            if th is None or loc.z < a.h + 0.4 or th.name in told:
+                continue
+            ys = [(o.matrix_world @ Vector(c)).y for o in [th.ob] + list(th.ob.children_recursive) if o.type == "MESH"
+                  for c in o.bound_box]
+            shift = max(2.0, 6.0 - min(ys)) if ys else th.r
+            told.add(th.name)
+            problem(f"benda besar '{th.name}' menelan panggung: tokoh '{a.id}' berada di dalamnya sehingga tidak terlihat — "
+                    f"pindahkan benda itu {shift:.0f} m ke belakang (y = {th.base.y + shift:.0f}) atau perkecil `skala`-nya", True)
+    except Exception as e:   # noqa: BLE001 - pemeriksaan tambahan tidak boleh menggagalkan laporan
+        warn(f"pemeriksaan benda besar dilewati: {e!r}")
+    REPORT["shot"] = shots
+    REPORT["jumlah_figuran"] = len(crowd)
+    REPORT["figuran_terlihat_maks"] = crowd_best
+    sc.frame_set(1)
+    return REPORT
+
+
+def build_camera(track):
+    cd = bpy.data.cameras.new("Kamera")
+    cd.sensor_fit = "AUTO"
+    cd.clip_start, cd.clip_end = 0.05, 600
+    cam = bpy.data.objects.new("Kamera", cd)
+    COLL.objects.link(cam)
+    bpy.context.scene.camera = cam
+    cam.rotation_mode = "QUATERNION"
+    cd.dof.use_dof = True
+    iso = bool(GY and GY.get("iso")) and len(ISO_SKALA) == len(track)
+    if iso:   # gaya isometrik: kamera sejajar, semuanya tajam
+        cd.type = "ORTHO"
+        cd.clip_start, cd.clip_end = 0.5, 2000
+        cd.dof.use_dof = False
+    # gaya sinematik: latar lebih kabur (lensa terbuka lebar); tidak dipakai kalau ada gambar milik pengguna
+    fokus = float(GY.get("fokus") or 0.0) if (GY and not PAPAN) else 0.0
+    prev_q = None
+    for f, (pos, look, lens, blur) in enumerate(track, start=1):
+        q = (look - pos).to_track_quat("-Z", "Y")
+        if prev_q is not None and q.dot(prev_q) < 0:
+            q.negate()
+        prev_q = q
+        cam.location = pos
+        cam.rotation_quaternion = q
+        cd.lens = lens
+        cd.dof.focus_distance = (look - pos).length
+        cd.dof.aperture_fstop = 64.0 if blur <= 0 else max(1.2, 8.0 - 6.6 * min(blur, 1.0))
+        if fokus:
+            cd.dof.aperture_fstop = 4.0 if blur <= 0 else max(1.0, cd.dof.aperture_fstop * fokus)
+        if iso:
+            cd.ortho_scale = ISO_SKALA[f - 1]
+            cd.keyframe_insert("ortho_scale", frame=f)
+        cam.keyframe_insert("location", frame=f)
+        cam.keyframe_insert("rotation_quaternion", frame=f)
+        cd.keyframe_insert("lens", frame=f)
+        cd.keyframe_insert("dof.focus_distance", frame=f)
+        cd.keyframe_insert("dof.aperture_fstop", frame=f)
+    # perpindahan shot = lompatan seketika: frame terakhir shot lama menahan nilainya sampai frame potong, supaya
+    # blur gerak (yang menghitung posisi di antara dua frame) tidak mengira kamera melesat ke posisi baru
+    for idb in (cam, cd):
+        for fc in _fcurves(idb):
+            for kp in fc.keyframe_points:
+                if int(round(kp.co.x)) + 1 in CUTS:
+                    kp.interpolation = "CONSTANT"
+
+
+def _fcurves(idblock):
+    """Semua kurva animasi sebuah data (tahan terhadap perubahan susunan Action antarversi Blender)."""
+    ad = getattr(idblock, "animation_data", None)
+    act = ad.action if ad else None
+    if act is None:
+        return []
+    try:
+        fcs = list(act.fcurves)
+        if fcs:
+            return fcs
+    except (AttributeError, RuntimeError):
+        pass
+    out = []
+    for layer in getattr(act, "layers", []):
+        for strip in layer.strips:
+            for bag in getattr(strip, "channelbags", []):
+                out += list(bag.fcurves)
+    return out
+
+
+# ------------------------------------------------------------------ dunia hidup: cuaca, efek udara, latar bawaan baru
+# Semua di bagian ini MENAMBAH kehidupan ke adegan (tidak mengubah susunan tokoh/benda/kamera):
+#   lokasi.cuaca   : cerah | berangin | hujan | badai | salju  -> cahaya, awan, hujan/salju/daun terbang, goyangan pohon
+#   efek[]         : asap, uap, api, ledakan, debu, percikan, burung (lihat build_effects)
+#   properti baru  : gunung, pinus, kelapa, ilalang, gedung, sungai, jalan, jalan_aspal
+# cuaca -> seberapa mendung (0..1), kecepatan angin (m/dtk, bertiup ke arah +X), goyangan tumbuhan (derajat)
+CUACA = {
+    "cerah": dict(mendung=0.0, angin=1.0, goyang=0.7),
+    "berangin": dict(mendung=0.15, angin=7.0, goyang=3.2),
+    "hujan": dict(mendung=0.8, angin=2.0, goyang=1.4),
+    "badai": dict(mendung=1.0, angin=10.0, goyang=4.5),
+    "salju": dict(mendung=0.65, angin=1.2, goyang=0.8),
+}
+FAR = ("bukit", "gunung")   # latar sangat jauh: tidak ikut hitungan tapak/tabrakan
+SWAYING = {"pohon": 1.0, "pinus": 0.8, "kelapa": 1.5, "semak": 0.6, "ilalang": 2.4, "pohon_mati": 0.25}
+SWAY = []                   # (objek tumbuhan, kelenturan): digoyang angin oleh animate_sway
+
+
+def mix_hex(a, b, k):
+    """Campur dua warna heksa "#rrggbb" (k = 0 -> a, 1 -> b)."""
+    pa = [int(a.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)]
+    pb = [int(b.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)]
+    return "#" + "".join(f"{int(round(x + (y - x) * max(0.0, min(1.0, k)))):02x}" for x, y in zip(pa, pb))
+
+
+def weather_light(cuaca, waktu):
+    """Sesuaikan cahaya & awan dengan cuaca: hujan/badai/salju = langit tertutup awan, matahari redup."""
+    w = CUACA.get(cuaca) or CUACA["cerah"]
+    k = w["mendung"]
+    L["angin"], L["goyang"] = w["angin"], w["goyang"]
+    L["basah"] = cuaca in ("hujan", "badai")
+    a = AWAN.get(waktu, AWAN["siang"])
+    L["awan"] = a
+    if k <= 0:
+        return 0.0
+    if waktu == "malam":       # malam tetap malam: hanya lebih gelap dan lebih berawan
+        L["energy"] *= 1 - 0.35 * k
+        L["awan"] = (lerp(a[0], 0.4, k), lerp(a[1], 0.62, k), mix_hex(a[2], "#262c48", k), lerp(a[3], 0.85, k))
+        return k
+    M = WAKTU["mendung"]
+    for key in ("sun", "top", "mid", "horizon", "ambient", "lit", "midt", "shadow", "line"):
+        L[key] = mix_hex(L[key], M[key], k)
+    dark = 0.78 if cuaca == "badai" else 1.0
+    L["energy"] = lerp(L["energy"], M["energy"], k) * dark
+    L["amb"] = lerp(L["amb"], M["amb"], k) * dark
+    L["sky"] = lerp(L["sky"], M["sky"], k) * (0.8 if cuaca == "badai" else 1.0)
+    if k > 0.5:
+        L["glow"] = None
+    m = AWAN["mendung"]
+    L["awan"] = (lerp(a[0], m[0], k), lerp(a[1], m[1], k),
+                 mix_hex(mix_hex(a[2], m[2], k), "#6b7078", 0.5 if cuaca == "badai" else 0.0), lerp(a[3], m[3], k))
+    return k
+
+
+def _bake(idb, path, rows, first=1):
+    """Isi kurva animasi `path` untuk frame first, first+1, ... sekaligus (jauh lebih cepat daripada keyframe_insert
+    per frame). rows = [nilai, ...] atau [(x, y, z), ...] satu baris per frame; antarframe lurus (LINEAR)."""
+    n = len(rows)
+    if not n:
+        return
+    idb.keyframe_insert(path, frame=first)
+    for fc in _fcurves(idb):
+        if fc.data_path != path:
+            continue
+        i = fc.array_index
+        kp = fc.keyframe_points
+        if len(kp) < n:
+            kp.add(n - len(kp))
+        co = [0.0] * (2 * n)
+        for k, v in enumerate(rows):
+            co[2 * k] = first + k
+            co[2 * k + 1] = v[i] if isinstance(v, (tuple, list)) else v
+        kp.foreach_set("co", co)
+        try:
+            kp.foreach_set("interpolation", [1] * n)   # 1 = LINEAR
+        except (TypeError, RuntimeError):
+            for p in kp:
+                p.interpolation = "LINEAR"
+        fc.update()
+
+
+def animate_sway(fps, nframes):
+    """Pohon, semak dan ilalang bawaan bergoyang ditiup angin (pelan saat cerah, kencang saat berangin/badai)."""
+    amp0 = math.radians(L.get("goyang", 0.7))
+    for ob, k in SWAY:
+        try:
+            rz, x, y = ob.rotation_euler.z, ob.location.x, ob.location.y
+        except ReferenceError:   # benda sebaran yang tidak mendapat tempat sudah dihapus
+            continue
+        seed = (x * 1.7 + y * 0.9) % 6.283
+        rows = []
+        for f in range(nframes + 1):
+            t = f / fps
+            gust = 0.62 + 0.38 * math.sin(0.55 * t - 0.12 * x + 0.5)   # hembusan merambat searah angin
+            a = amp0 * k * gust
+            rows.append((a * 0.45 * _noise(t, seed + 2.0, 0.4), a * (0.4 + 0.8 * _noise(t, seed, 0.33)), rz))
+        _bake(ob, "rotation_euler", rows)
+
+
+# ---- latar bawaan baru
+def p_gunung(nm, rng, sc, col, it):
+    """Gunung tinggi di kejauhan: lereng hijau, bagian atas berbatu dengan punggungan; bersalju di lokasi salju atau
+    kalau sangat tinggi (skala >= 1.35)."""
+    from mathutils import noise
+    lok = SPEC.get("lokasi") or {}
+    waktu, tanah = lok.get("waktu"), lok.get("tanah")
+    rock = col or {"senja": "#6f5d68", "malam": "#151b36", "mendung": "#5d656e"}.get(waktu, "#66706c")
+    low = {"senja": "#77685a", "malam": "#1b2344", "mendung": "#66735f"}.get(waktu, "#64835a")
+    snow = {"senja": "#f3d9cf", "malam": "#56618f", "mendung": "#d9dde2"}.get(waktu, "#f4f6fa")
+    if tanah == "salju":
+        low = mix_hex(snow, rock, 0.25)
+    elif tanah in ("pasir", "retak"):
+        low = mix_hex(low, "#b89a6a", 0.6)
+    W, H = 62.0 * sc, rng.uniform(34.0, 46.0) * sc
+    seed = Vector((rng.uniform(0, 90), rng.uniform(0, 90), 0))
+    bm = bmesh.new()
+    bmesh.ops.create_grid(bm, x_segments=46, y_segments=46, size=1.0)
+    for v in bm.verts:
+        r = math.hypot(v.co.x, v.co.y)
+        q = Vector((v.co.x, v.co.y, 0.0))
+        ridge = noise.noise(q * 2.6 + seed) + 0.5 * noise.noise(q * 6.5 + seed)
+        v.co.z = max(0.0, 1.0 - r) ** 1.25 * (1.0 + 0.32 * ridge) if r < 1.0 else -0.03
+    bmesh.ops.scale(bm, vec=(W, W, H), verts=bm.verts)
+    ob = make(nm, bm, pbr(rock, "batu"))
+    me = ob.data
+    me.materials.append(pbr(low, "tanah"))
+    snowy = tanah == "salju" or lok.get("cuaca") == "salju" or sc >= 1.35
+    if snowy:
+        me.materials.append(pbr(snow, "salju"))
+    for p in me.polygons:
+        z = p.center.z / H + 0.07 * noise.noise(Vector((p.center.x * 0.09, p.center.y * 0.09, 5.0)))
+        p.material_index = 2 if (snowy and z > 0.6) else 0 if z > 0.38 else 1
+    return ob
+
+
+def p_pinus(nm, rng, sc, col, it):
+    """Pohon pinus/cemara: batang lurus dengan tajuk kerucut bertingkat."""
+    wood, items = pbr("#5a4333", "kayu"), []
+    h = rng.uniform(4.2, 5.6) * sc
+    items.append((_tube([(0, 0, -0.1), (0, 0, h * 0.5), (0, 0, h * 0.96)], [0.16 * sc, 0.1 * sc, 0.03 * sc], 10),
+                  wood, True, 0))
+    leaf = col or rng.choice(["#2f5d3a", "#2a5334", "#356640"])
+    tones = [pbr(leaf, "daun"), pbr(shade_hex(leaf, 0.8), "daun")]
+    n = rng.randint(5, 6)
+    for i in range(n):
+        u = i / (n - 1)
+        z0 = h * (0.22 + 0.6 * u)
+        r = (1.3 - 1.0 * u) * sc * rng.uniform(0.9, 1.1)
+        d = (1.55 - 0.5 * u) * sc
+        cone = bm_cone(r, 0.03 * sc, d, 14)
+        for v in cone.verts:      # tepi bawah tiap tingkat bergerigi tak rata seperti ranting
+            if v.co.z < 0:
+                k = rng.uniform(0.8, 1.12)
+                v.co.x, v.co.y, v.co.z = v.co.x * k, v.co.y * k, v.co.z + rng.uniform(-0.12, 0.1) * sc
+        items.append((move(cone, z=z0 + d / 2), tones[i % 2], False, 0))
+    return make_merged(nm, items)
+
+
+def p_kelapa(nm, rng, sc, col, it):
+    """Pohon kelapa/palem: batang ramping melengkung, mahkota pelepah yang menjuntai, beberapa buah."""
+    wood, items = pbr("#7a6a58", "kayu"), []
+    h = rng.uniform(5.5, 7.5) * sc
+    bend = rng.uniform(0.5, 1.3) * sc * rng.choice((-1, 1))
+    pts = [(0, 0, -0.1), (bend * 0.15, 0, h * 0.35), (bend * 0.55, 0, h * 0.7), (bend, 0, h)]
+    items.append((_tube(pts, [0.2 * sc, 0.15 * sc, 0.13 * sc, 0.11 * sc], 10), wood, True, 0))
+    top = Vector((bend, 0, h))
+    leaf = col or rng.choice(["#4b8a3a", "#3f7d33", "#568f3e"])
+    tones = [pbr(leaf, "daun"), pbr(shade_hex(leaf, 0.78), "daun")]
+    bms = [bmesh.new(), bmesh.new()]
+    nfr = rng.randint(10, 13)
+    for i in range(nfr):
+        a = 2 * math.pi * i / nfr + rng.uniform(-0.2, 0.2)
+        ln = rng.uniform(2.3, 3.1) * sc
+        up = rng.uniform(0.1, 0.95)            # sudut awal pelepah terhadap bidang datar
+        bm = bms[i % 2]
+        prev = None
+        for k in range(9):                      # pelepah = pita berpenampang V yang melengkung ke bawah
+            u = k / 8
+            rad = math.cos(up) * ln * u
+            z = math.sin(up) * ln * u - 0.5 * ln * u * u * (1.25 - 0.5 * up)
+            c = top + Vector((math.cos(a) * rad, math.sin(a) * rad, z + 0.1 * sc))
+            wdt = 0.4 * sc * math.sin(math.pi * min(1.0, u * 0.94 + 0.06)) ** 0.7 + 0.015
+            side = Vector((-math.sin(a), math.cos(a), 0)) * wdt
+            drop = Vector((0, 0, -0.5 * wdt))
+            row = [bm.verts.new(c - side + drop), bm.verts.new(c), bm.verts.new(c + side + drop)]
+            if prev:
+                for j in range(2):
+                    try:
+                        bm.faces.new((prev[j], prev[j + 1], row[j + 1], row[j]))
+                    except ValueError:
+                        pass
+            prev = row
+    for bm, mt in zip(bms, tones):
+        items.append((bm, mt, False, 0))
+    for _ in range(rng.randint(3, 5)):
+        a = rng.uniform(0, 6.283)
+        items.append((move(bm_sphere(0.13 * sc, seg=10, rings=6), top.x + math.cos(a) * 0.2 * sc,
+                           top.y + math.sin(a) * 0.2 * sc, top.z - 0.2 * sc), pbr("#6f5a2e", "kayu"), True, 0))
+    return make_merged(nm, items)
+
+
+def p_ilalang(nm, rng, sc, col, it):
+    """Rumpun ilalang/rumput tinggi (0,6-1,2 m): mengisi tepi sungai, padang dan ladang."""
+    cols = [col] if col else ["#8a9a4a", "#a8a455", "#6f8f42", "#b9a860"]
+    bms = [bmesh.new() for _ in cols]
+    for _ in range(int(80 * max(sc, 0.4))):
+        bm = rng.choice(bms)
+        a, r = rng.uniform(0, 6.283), 0.5 * sc * rng.random() ** 0.6
+        h, w = rng.uniform(0.55, 1.15) * sc, rng.uniform(0.012, 0.022)
+        la = rng.uniform(0, 6.283)
+        lean = Vector((math.cos(la), math.sin(la), 0)) * rng.uniform(0.1, 0.45) * h
+        wd = Vector((-math.sin(la), math.cos(la), 0)) * w
+        base = Vector((math.cos(a) * r, math.sin(a) * r, 0))
+        prev = None
+        for k in range(4):
+            u = k / 3
+            c = base + lean * (u * u) + Vector((0, 0, h * u * (1 - 0.12 * u)))
+            ww = wd * (1 - 0.85 * u)
+            row = (bm.verts.new(c - ww), bm.verts.new(c + ww))
+            if prev:
+                try:
+                    bm.faces.new((prev[0], prev[1], row[1], row[0]))
+                except ValueError:
+                    pass
+            prev = row
+    return make_merged(nm, [(bm, pbr(c, "daun"), False, 0) for bm, c in zip(bms, cols)])
+
+
+def p_gedung(nm, rng, sc, col, it):
+    """Gedung kota bertingkat (3-7 lantai): dinding bercat atau bata, deretan jendela berkusen di tiga sisi, pintu,
+    lis antarlantai, atap datar bertepi dengan rumah tangga. Malam/senja: sebagian jendela menyala."""
+    k_ = (1.0 if HUMAN else 0.88) * sc
+    fl = int(it.get("lantai") or rng.randint(3, 7))
+    fh = 3.0 * k_
+    ncol = rng.randint(4, 7)
+    w, d, h = ncol * 2.1 * k_, rng.uniform(7.0, 10.0) * k_, fl * fh
+    wall_hex = col or rng.choice(["#cfc4b0", "#b9ada0", "#a8644e", "#d8d2c4", "#9aa3a8", "#c9b48f", "#8f5b48"])
+    brick = wall_hex in ("#a8644e", "#8f5b48")
+    wall = pbr(wall_hex, "bata" if brick else "tembok")
+    trim = pbr(shade_hex(wall_hex, 0.72), "tembok")
+    frame = pbr("#e8e2d4" if brick else shade_hex(wall_hex, 0.55), "cat")
+    glass, lamp = pbr("#27343f", "kaca"), flat("#ffd98a")
+    lit = {"malam": 0.45, "senja": 0.16}.get((SPEC.get("lokasi") or {}).get("waktu"), 0.0)
+    items = [(move(bm_box(w, d, h), z=h / 2), wall, False, 0),
+             (move(bm_box(w + 0.3 * k_, d + 0.3 * k_, 0.35 * k_), z=h + 0.1 * k_), trim, False, 0),     # tepi atap
+             (move(bm_box(w + 0.12 * k_, d + 0.12 * k_, 0.5 * k_), z=0.25 * k_), trim, False, 0),       # kaki bangunan
+             (move(bm_box(2.4 * k_, 2.2 * k_, 1.7 * k_), x=rng.uniform(-0.25, 0.25) * w, y=rng.uniform(-0.1, 0.2) * d,
+                   z=h + 1.1 * k_), trim, False, 0)]                                                   # rumah tangga
+    ww, wh, t = 1.05 * k_, 1.35 * k_, 0.07 * k_
+
+    def win(cx, cy, cz, along_x):
+        pane = lamp if rng.random() < lit else glass
+        if along_x:
+            s = -1 if cy < 0 else 1
+            items.append((move(bm_box(ww + 0.16 * k_, t, wh + 0.16 * k_), cx, cy, cz), frame, False, 0))
+            items.append((move(bm_box(ww, t, wh), cx, cy + s * t * 0.4, cz), pane, False, 0))
+        else:
+            s = -1 if cx < 0 else 1
+            items.append((move(bm_box(t, ww + 0.16 * k_, wh + 0.16 * k_), cx, cy, cz), frame, False, 0))
+            items.append((move(bm_box(t, ww, wh), cx + s * t * 0.4, cy, cz), pane, False, 0))
+
+    door = ncol // 2
+    nd = max(2, int(d / (2.3 * k_)))
+    for f in range(fl):
+        cz = f * fh + fh * 0.58
+        for c in range(ncol):
+            if f == 0 and c == door:
+                continue
+            win(-w / 2 + w * (c + 0.5) / ncol, -d / 2, cz, True)
+        for c in range(nd):
+            for sx in (-1, 1):
+                win(sx * w / 2, -d / 2 + d * (c + 0.5) / nd, cz, False)
+    cx = -w / 2 + w * (door + 0.5) / ncol
+    dw, dh = 1.3 * k_, 2.25 * k_
+    items.append((move(bm_box(dw + 0.2 * k_, 0.1 * k_, dh + 0.12 * k_), cx, -d / 2 - 0.02 * k_, dh / 2 + 0.03), frame, False, 0))
+    items.append((move(bm_box(dw, 0.1 * k_, dh), cx, -d / 2 - 0.05 * k_, dh / 2), pbr("#4a3528", "kayu"), False, 0))
+    for f in range(1, fl):       # lis antarlantai
+        items.append((move(bm_box(w + 0.07 * k_, d + 0.07 * k_, 0.1 * k_), z=f * fh), trim, False, 0))
+    return make_merged(nm, items, bevel=0.02)
+
+
+def p_sungai(nm, rng, sc, col, it):
+    """Sungai/kanal lurus sepanjang sumbu X (lebar ±6 m x skala, panjang 90 m): air dengan tepian tanah basah & batu."""
+    ln, wd = 90.0, 6.0 * sc
+    items = [(move(bm_box(ln, wd, 0.05), z=0.012), pbr(col or "#2f6f8f", "air"), False, 0)]
+    bank = pbr("#6b5a45", "tanah")
+    for s in (-1, 1):
+        items.append((move(bm_box(ln, 0.8, 0.07), y=s * (wd / 2 + 0.3), z=0.015), bank, False, 0))
+    stone = pbr("#8a857c", "batu")
+    for _ in range(50):
+        r = rng.uniform(0.1, 0.3)
+        b = _rough(bm_ico(1.0, 2), 0.3, 1.4, rng.uniform(0, 60))
+        bmesh.ops.scale(b, vec=(r, r * rng.uniform(0.7, 1.2), r * 0.55), verts=b.verts)
+        items.append((move(b, rng.uniform(-ln / 2, ln / 2), rng.choice((-1, 1)) * (wd / 2 + rng.uniform(-0.1, 0.55)),
+                           r * 0.2), stone, True, 0))
+    return make_merged(nm, items)
+
+
+def _jalan(nm, rng, sc, aspal):
+    ln, wd = 90.0, 5.0 * sc
+    items = []
+    if aspal:
+        items.append((move(bm_box(ln, wd, 0.04), z=0.012), pbr("#3b3d41", "tembok"), False, 0))
+        mark = pbr("#e6e2d6", "cat")
+        for i in range(int(ln / 4.5)):
+            items.append((move(bm_box(2.0, 0.12, 0.01), x=-ln / 2 + 2.25 + i * 4.5, z=0.034), mark, False, 0))
+        for s in (-1, 1):
+            items.append((move(bm_box(ln, 0.1, 0.01), y=s * (wd / 2 - 0.22), z=0.034), mark, False, 0))
+            items.append((move(bm_box(ln, 0.22, 0.12), y=s * (wd / 2 + 0.11), z=0.05), pbr("#9a968e", "batu"), False, 0))
+    else:
+        items.append((move(bm_box(ln, wd, 0.03), z=0.008), pbr("#8d7350", "tanah"), False, 0))
+        rut = pbr("#6b563c", "tanah")
+        for s in (-1, 1):
+            items.append((move(bm_box(ln, 0.38, 0.01), y=s * wd * 0.2, z=0.022), rut, False, 0))
+        stone = pbr("#8a8073", "batu")
+        for _ in range(60):
+            r = rng.uniform(0.04, 0.1)
+            b = bm_ico(1.0, 1)
+            bmesh.ops.scale(b, vec=(r, r * rng.uniform(0.7, 1.2), r * 0.5), verts=b.verts)
+            items.append((move(b, rng.uniform(-ln / 2, ln / 2), rng.uniform(-wd / 2, wd / 2), r * 0.15 + 0.02), stone, True, 0))
+    return make_merged(nm, items)
+
+
+def p_jalan(nm, rng, sc, col, it):
+    """Jalan tanah lurus sepanjang sumbu X (lebar ±5 m x skala, panjang 90 m) dengan dua alur roda dan kerikil."""
+    return _jalan(nm, rng, sc, False)
+
+
+def p_jalan_aspal(nm, rng, sc, col, it):
+    """Jalan aspal lurus sepanjang sumbu X (lebar ±5 m x skala): garis putus-putus di tengah, garis tepi, kerb."""
+    return _jalan(nm, rng, sc, True)
+
+
+# ------------------------------------------------------------------ luar angkasa: langit berbintang & benda langit
+STAR_R = 3.0    # jari-jari benda "bintang" pada skala 1
+
+
+def find_star(items):
+    """Pusat benda "bintang" pertama di set. Planet bawaan diterangi dari titik itu (sisi siang & malamnya benar di
+    posisi mana pun pada orbitnya) dan lampu matahari adegan diarahkan dari sana."""
+    for it in items or []:
+        di = it.get("di") or []
+        if it.get("jenis") != "bintang" or not di:
+            continue
+        sp = di if isinstance(di[0], (int, float)) else di[0]
+        sc = it.get("skala", 1.0)
+        sc = float(sc[0] if isinstance(sc, (list, tuple)) else sc)
+        STAR[0] = Vector((float(sp[0]), float(sp[1]), (float(sp[2]) if len(sp) > 2 else 0.0) + STAR_R * sc))
+        return
+
+
+def aim_sun():
+    """Lampu matahari adegan menyinar dari bintang ke tengah benda-benda lain (untuk benda rakitan: satelit, wahana)."""
+    sun = bpy.data.objects.get("Matahari")
+    if STAR[0] is None or sun is None:
+        return
+    pts = [Vector((t.base.x, t.base.y, t.base.z + t.h / 2)) for k, t in THINGS.items()
+           if k.startswith("_p") and getattr(t, "kind", "") != "bintang"]
+    c = sum(pts, Vector((0, 0, 0))) / len(pts) if pts else Vector((0.0, 10.0, 8.0))
+    d = c - STAR[0]
+    if d.length > 0.5:
+        sun.rotation_quaternion = d.normalized().to_track_quat("-Z", "Y")
+
+
+def space_fill():
+    """Luar angkasa: cahaya pengisi lemah dari arah kamera, supaya benda rakitan (satelit, wahana) yang membelakangi
+    bintang tidak menjadi siluet hitam. Planet bawaan tidak terpengaruh: siang-malamnya dihitung bahannya sendiri."""
+    ld = bpy.data.lights.new("Pengisi", type="SUN")
+    ld.energy = 1.2
+    ld.color = (0.75, 0.83, 1.0)
+    try:
+        ld.use_shadow = False
+    except AttributeError:
+        pass
+    ob = bpy.data.objects.new("Pengisi", ld)
+    COLL.objects.link(ob)
+    ob.rotation_mode = "QUATERNION"
+    ob.rotation_quaternion = Vector((0.3, 1.0, -0.35)).normalized().to_track_quat("-Z", "Y")
+
+
+def _nd_math(nt, op, a, b=None, clamp=False):
+    n = nt.nodes.new("ShaderNodeMath")
+    n.operation, n.use_clamp = op, clamp
+    for i, v in enumerate((a, b)):
+        if v is None:
+            continue
+        if isinstance(v, (int, float)):
+            n.inputs[i].default_value = v
+        else:
+            nt.links.new(v, n.inputs[i])
+    return n.outputs[0]
+
+
+def _nd_range(nt, v, a, b, c=0.0, d=1.0, soft=False):
+    n = nt.nodes.new("ShaderNodeMapRange")
+    n.clamp = True
+    if soft:
+        n.interpolation_type = "SMOOTHSTEP"
+    n.inputs["From Min"].default_value, n.inputs["From Max"].default_value = a, b
+    n.inputs["To Min"].default_value, n.inputs["To Max"].default_value = c, d
+    nt.links.new(v, n.inputs["Value"])
+    return n.outputs["Result"]
+
+
+def _nd_mix(nt, fac, a, b, blend="MIX"):
+    """Campur dua warna; fac/a/b boleh soket, angka (fac) atau warna heksa."""
+    n = nt.nodes.new("ShaderNodeMix")
+    n.data_type, n.blend_type = "RGBA", blend
+    n.clamp_factor = True
+    for idx, v in ((0, fac), (6, a), (7, b)):
+        if isinstance(v, (int, float)):
+            n.inputs[idx].default_value = v
+        elif isinstance(v, str):
+            n.inputs[idx].default_value = lin(v)
+        else:
+            nt.links.new(v, n.inputs[idx])
+    return n.outputs[2]
+
+
+def _nd_noise(nt, vec, scale, detail=4.0, rough=0.55):
+    n = nt.nodes.new("ShaderNodeTexNoise")
+    n.inputs["Scale"].default_value = scale
+    n.inputs["Detail"].default_value = detail
+    n.inputs["Roughness"].default_value = rough
+    nt.links.new(vec, n.inputs["Vector"])
+    return n.outputs["Fac"]
+
+
+def build_space_world():
+    """Langit luar angkasa: hitam kebiruan, dua lapis bintang (rapat-kecil dan jarang-terang) dan nebula tipis."""
+    w = bpy.data.worlds.new("Angkasa")
+    bpy.context.scene.world = w
+    w.use_nodes = True
+    nt = w.node_tree
+    N, Lk = nt.nodes, nt.links.new
+    N.clear()
+    tc = N.new("ShaderNodeTexCoord")
+    nrm = N.new("ShaderNodeVectorMath")
+    nrm.operation = "NORMALIZE"
+    Lk(tc.outputs["Generated"], nrm.inputs[0])
+    seed = float(SPEC.get("benih", 7))
+
+    def shifted(dx, dy, dz):
+        off = N.new("ShaderNodeVectorMath")
+        off.operation = "ADD"
+        off.inputs[1].default_value = (dx, dy, dz)
+        Lk(nrm.outputs["Vector"], off.inputs[0])
+        return off.outputs["Vector"]
+
+    sky = _nd_mix(nt, _nd_math(nt, "MULTIPLY", _nd_range(nt, _nd_noise(nt, shifted(seed * 0.7, 1.3, 4.1), 1.3, 6.0, 0.6),
+                                                         0.47, 0.8, soft=True), 0.6), "#02030b", "#172768", "ADD")
+    sky = _nd_mix(nt, _nd_math(nt, "MULTIPLY", _nd_range(nt, _nd_noise(nt, shifted(9.2, seed * 0.4, 2.7), 2.3, 5.0, 0.6),
+                                                         0.52, 0.82, soft=True), 0.42), sky, "#431a52", "ADD")
+    for scale, radius, keep, gain in ((95.0, 0.11, 0.62, 1.0), (34.0, 0.065, 0.78, 1.6)):
+        vor = N.new("ShaderNodeTexVoronoi")
+        vor.inputs["Scale"].default_value = scale
+        Lk(shifted(seed * 1.37, scale * 0.11, 3.1), vor.inputs["Vector"])
+        dot = _nd_range(nt, vor.outputs["Distance"], 0.0, radius, 1.0, 0.0, soft=True)
+        bw = N.new("ShaderNodeRGBToBW")
+        Lk(vor.outputs["Color"], bw.inputs[0])
+        bright = _nd_math(nt, "POWER", _nd_range(nt, bw.outputs[0], keep, 1.0), 1.6)
+        val = _nd_math(nt, "MULTIPLY", _nd_math(nt, "MULTIPLY", dot, bright), gain, clamp=True)
+        sky = _nd_mix(nt, val, sky, _nd_mix(nt, 0.3, "#ffffff", vor.outputs["Color"]), "ADD")
+    bg_cam = N.new("ShaderNodeBackground")
+    Lk(sky, bg_cam.inputs["Color"])
+    bg_amb = N.new("ShaderNodeBackground")       # cahaya pantul pada benda: sangat redup (sisi bayangan hampir hitam)
+    bg_amb.inputs["Color"].default_value = lin(L["ambient"])
+    bg_amb.inputs["Strength"].default_value = L["amb"]
+    lp = N.new("ShaderNodeLightPath")
+    mix = N.new("ShaderNodeMixShader")
+    Lk(lp.outputs["Is Camera Ray"], mix.inputs[0])
+    Lk(bg_amb.outputs[0], mix.inputs[1])
+    Lk(bg_cam.outputs[0], mix.inputs[2])
+    out = N.new("ShaderNodeOutputWorld")
+    Lk(mix.outputs[0], out.inputs["Surface"])
+
+
+def _daylight(nt, normal=None):
+    """Faktor siang 0..1 di tiap titik permukaan benda langit: yang menghadap bintang = siang."""
+    N, Lk = nt.nodes, nt.links.new
+    geo = N.new("ShaderNodeNewGeometry")
+    if STAR[0] is not None:
+        to = N.new("ShaderNodeVectorMath")
+        to.operation = "SUBTRACT"
+        to.inputs[0].default_value = STAR[0]
+        Lk(geo.outputs["Position"], to.inputs[1])
+        nl = N.new("ShaderNodeVectorMath")
+        nl.operation = "NORMALIZE"
+        Lk(to.outputs["Vector"], nl.inputs[0])
+        ldir = nl.outputs["Vector"]
+    else:   # tanpa bintang di set: searah matahari adegan
+        e, a = math.radians(L.get("elev", 30)), math.radians(L.get("azim", 230))
+        cv = N.new("ShaderNodeCombineXYZ")
+        for k, v in zip("XYZ", (math.cos(e) * math.cos(a), math.cos(e) * math.sin(a), math.sin(e))):
+            cv.inputs[k].default_value = v
+        ldir = cv.outputs[0]
+    dot = N.new("ShaderNodeVectorMath")
+    dot.operation = "DOT_PRODUCT"
+    Lk(normal if normal is not None else geo.outputs["Normal"], dot.inputs[0])
+    Lk(ldir, dot.inputs[1])
+    return _nd_range(nt, dot.outputs["Value"], -0.1, 0.32, soft=True)
+
+
+def _planet_finish(m, nt, albedo, day, air=None, night=0.03):
+    """Warna akhir benda langit: sisi siang = warna aslinya, sisi malam hampir gelap; air = pendar atmosfer di tepi."""
+    N, Lk = nt.nodes, nt.links.new
+    col = _nd_mix(nt, 1.0, albedo, _nd_range(nt, day, 0.0, 1.0, night, 1.0), "MULTIPLY")
+    if air:
+        lw = N.new("ShaderNodeLayerWeight")
+        lw.inputs["Blend"].default_value = 0.35
+        rim = _nd_math(nt, "MULTIPLY", _nd_math(nt, "POWER", lw.outputs["Facing"], 2.2),
+                       _nd_math(nt, "MULTIPLY", day, 0.9), clamp=True)
+        col = _nd_mix(nt, rim, col, air, "SCREEN")
+    em = N.new("ShaderNodeEmission")
+    Lk(col, em.inputs["Color"])
+    out = N.new("ShaderNodeOutputMaterial")
+    Lk(em.outputs[0], out.inputs["Surface"])
+    return m
+
+
+def planet_mat(kind, hex_, R, seed):
+    """Bahan planet bawaan (prosedural): gas bergaris, berbatu berkawah, atau mirip Bumi."""
+    key = ("planet", kind, hex_, round(R, 2), seed, tuple(STAR[0]) if STAR[0] is not None else None)
+    if key in MATS:
+        return MATS[key]
+    m, nt = _new_mat(f"{kind} {hex_}")
+    N, Lk = nt.nodes, nt.links.new
+    rng = random.Random(seed * 7 + 1)
+    tc = N.new("ShaderNodeTexCoord")
+
+    def mapped(scale, shift=0.0):
+        mp = N.new("ShaderNodeMapping")
+        mp.inputs["Scale"].default_value = (scale[0] / R, scale[1] / R, scale[2] / R)
+        mp.inputs["Location"].default_value = (shift * 1.7, shift * 0.9, shift * 2.3)
+        Lk(tc.outputs["Object"], mp.inputs["Vector"])
+        return mp.outputs["Vector"]
+
+    unit = mapped((1, 1, 1))                 # titik permukaan pada bola satuan
+    pos = mapped((1, 1, 1), 1.0 + seed % 97)  # sama, digeser acak: tiap planet berbeda
+    normal, air = None, None
+    if kind in ("planet_gas", "planet_cincin"):
+        sep = N.new("ShaderNodeSeparateXYZ")
+        Lk(unit, sep.inputs[0])
+        wob = _nd_noise(nt, mapped((1.2, 1.2, 4.0), 2.0 + seed % 53), 2.0, 5.0, 0.6)   # garis berombak, tidak lurus kaku
+        lat = _nd_math(nt, "ADD", _nd_math(nt, "MULTIPLY", sep.outputs["Z"], 0.5),
+                       _nd_math(nt, "MULTIPLY", wob, 0.16))
+        ramp = N.new("ShaderNodeValToRGB")
+        cr = ramp.color_ramp
+        tones = [shade_hex(hex_, 0.7), shade_hex(hex_, 1.16), shade_hex(hex_, 0.88), mix_hex(hex_, "#f4e8d4", 0.55),
+                 shade_hex(hex_, 0.64), shade_hex(hex_, 1.06), mix_hex(hex_, "#ffffff", 0.4), shade_hex(hex_, 0.78),
+                 shade_hex(hex_, 1.0), shade_hex(hex_, 0.6), mix_hex(hex_, "#f4e8d4", 0.35)]
+        n = len(tones)
+        stops = sorted(min(0.98, max(0.02, (i + 0.5) / n + rng.uniform(-0.3, 0.3) / n)) for i in range(n))
+        cr.elements[0].position, cr.elements[0].color = stops[0], lin(tones[0])
+        cr.elements[1].position, cr.elements[1].color = stops[-1], lin(tones[-1])
+        for p, t in zip(stops[1:-1], tones[1:-1]):
+            cr.elements.new(p).color = lin(t)
+        Lk(_nd_math(nt, "ADD", lat, 0.42), ramp.inputs["Fac"])
+        streak = _nd_range(nt, _nd_noise(nt, mapped((0.7, 0.7, 13.0), 3.0), 7.0, 5.0, 0.6), 0.25, 0.8, 0.86, 1.1)
+        albedo = _nd_mix(nt, 1.0, ramp.outputs["Color"], streak, "MULTIPLY")
+        air = mix_hex(hex_, "#ffffff", 0.6)
+    elif kind == "planet_bumi":
+        land = _nd_range(nt, _nd_noise(nt, pos, 2.1, 7.0, 0.62), 0.5, 0.535, soft=True)
+        ocean = _nd_mix(nt, _nd_noise(nt, pos, 3.0, 3.0), "#0d3a80", "#1e66b8")
+        ground = _nd_mix(nt, _nd_range(nt, _nd_noise(nt, pos, 4.2, 5.0), 0.42, 0.68), "#3d7a36", "#b89c63")
+        albedo = _nd_mix(nt, land, ocean, ground)
+        sep = N.new("ShaderNodeSeparateXYZ")
+        Lk(unit, sep.inputs[0])
+        ice = _nd_range(nt, _nd_math(nt, "ABSOLUTE", sep.outputs["Z"]), 0.8, 0.9, soft=True)
+        albedo = _nd_mix(nt, ice, albedo, "#f3f7fb")
+        cloud = _nd_range(nt, _nd_noise(nt, mapped((1.0, 1.0, 1.9), 5.0 + seed % 31), 3.4, 8.0, 0.66), 0.54, 0.72, 0.0, 0.88,
+                          soft=True)
+        albedo = _nd_mix(nt, cloud, albedo, "#ffffff")
+        air = "#7db4ff"
+    else:   # planet_batu: berbatu, berkawah (Bulan, Merkurius, Mars)
+        albedo = _nd_mix(nt, _nd_range(nt, _nd_noise(nt, pos, 1.7, 6.0, 0.6), 0.3, 0.72), shade_hex(hex_, 0.7),
+                         shade_hex(hex_, 1.14))
+        albedo = _nd_mix(nt, _nd_range(nt, _nd_noise(nt, pos, 0.9, 3.0), 0.56, 0.7, 0.0, 0.6, soft=True), albedo,
+                         shade_hex(hex_, 0.5))
+        heights = []
+        for scale, depth in ((5.5, 1.0), (13.0, 0.4)):
+            vor = N.new("ShaderNodeTexVoronoi")
+            vor.inputs["Scale"].default_value = scale
+            Lk(pos, vor.inputs["Vector"])
+            bowl = _nd_range(nt, vor.outputs["Distance"], 0.0, 0.34, soft=True)     # kawah: dasar rendah, bibir tinggi
+            heights.append(_nd_math(nt, "MULTIPLY", bowl, depth))
+            if depth == 1.0:
+                albedo = _nd_mix(nt, 1.0, albedo, _nd_range(nt, vor.outputs["Distance"], 0.0, 0.3, 0.8, 1.0), "MULTIPLY")
+        hgt = _nd_math(nt, "ADD", _nd_math(nt, "ADD", heights[0], heights[1]),
+                       _nd_math(nt, "MULTIPLY", _nd_noise(nt, pos, 22.0, 4.0), 0.12))
+        bump = N.new("ShaderNodeBump")
+        bump.inputs["Strength"].default_value = 0.85
+        bump.inputs["Distance"].default_value = 0.05 * R
+        Lk(hgt, bump.inputs["Height"])
+        normal = bump.outputs["Normal"]
+    MATS[key] = _planet_finish(m, nt, albedo, _daylight(nt, normal), air)
+    return MATS[key]
+
+
+def ring_mat(hex_, r0, r1, seed):
+    """Cincin planet: pita-pita tembus pandang dengan celah gelap."""
+    m, nt = _new_mat(f"cincin {hex_}")
+    N, Lk = nt.nodes, nt.links.new
+    rng = random.Random(seed * 3 + 5)
+    tc = N.new("ShaderNodeTexCoord")
+    ln = N.new("ShaderNodeVectorMath")
+    ln.operation = "LENGTH"
+    Lk(tc.outputs["Object"], ln.inputs[0])
+    ramp = N.new("ShaderNodeValToRGB")
+    cr = ramp.color_ramp
+    gap = rng.uniform(0.52, 0.66)
+    rows = [(0.0, 0.0, 0.8), (0.04, 0.55, 0.8), (0.2, 0.8, 1.0), (0.38, 0.6, 0.86), (gap - 0.03, 0.85, 1.08),
+            (gap, 0.05, 0.6), (gap + 0.05, 0.75, 0.95), (0.86, 0.5, 0.82), (0.96, 0.25, 0.7), (1.0, 0.0, 0.7)]
+    for i, (p, a, k) in enumerate(rows):
+        e = cr.elements[i] if i < 2 else cr.elements.new(p)
+        e.position = p
+        c = lin(shade_hex(hex_, k))
+        e.color = (c[0], c[1], c[2], a)
+    Lk(_nd_range(nt, ln.outputs["Value"], r0, r1), ramp.inputs["Fac"])
+    em = N.new("ShaderNodeEmission")
+    Lk(ramp.outputs["Color"], em.inputs["Color"])
+    em.inputs["Strength"].default_value = 0.9
+    tr = N.new("ShaderNodeBsdfTransparent")
+    mix = N.new("ShaderNodeMixShader")
+    Lk(ramp.outputs["Alpha"], mix.inputs[0])
+    Lk(tr.outputs[0], mix.inputs[1])
+    Lk(em.outputs[0], mix.inputs[2])
+    out = N.new("ShaderNodeOutputMaterial")
+    Lk(mix.outputs[0], out.inputs["Surface"])
+    for attr, val in (("surface_render_method", "BLENDED"), ("blend_method", "BLEND"), ("use_backface_culling", False),
+                      ("use_transparency_overlap", True), ("show_transparent_back", True)):
+        if hasattr(m, attr):
+            try:
+                setattr(m, attr, val)
+            except (TypeError, AttributeError):
+                pass
+    return m
+
+
+def star_mat(hex_, R):
+    """Permukaan bintang: memancar sendiri, berbutir, tepinya sedikit lebih jingga."""
+    key = ("bintang", hex_, round(R, 2))
+    if key in MATS:
+        return MATS[key]
+    m, nt = _new_mat(f"bintang {hex_}")
+    N, Lk = nt.nodes, nt.links.new
+    tc = N.new("ShaderNodeTexCoord")
+    mp = N.new("ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = (1 / R, 1 / R, 1 / R)
+    Lk(tc.outputs["Object"], mp.inputs["Vector"])
+    grain = _nd_range(nt, _nd_noise(nt, mp.outputs["Vector"], 7.0, 6.0, 0.62), 0.3, 0.75)
+    col = _nd_mix(nt, grain, shade_hex(hex_, 0.88), mix_hex(hex_, "#ffffff", 0.3))
+    lw = N.new("ShaderNodeLayerWeight")
+    lw.inputs["Blend"].default_value = 0.5
+    centre = _nd_math(nt, "POWER", _nd_math(nt, "SUBTRACT", 1.0, lw.outputs["Facing"], clamp=True), 2.0)
+    col = _nd_mix(nt, _nd_math(nt, "MULTIPLY", centre, 0.5), col, mix_hex(hex_, "#ffffff", 0.8))   # tengah lebih terang
+    em = N.new("ShaderNodeEmission")
+    Lk(col, em.inputs["Color"])
+    em.inputs["Strength"].default_value = 1.12
+    out = N.new("ShaderNodeOutputMaterial")
+    Lk(em.outputs[0], out.inputs["Surface"])
+    MATS[key] = m
+    return m
+
+
+def bm_annulus(r0, r1, seg=96):
+    bm = bmesh.new()
+    ring = [[bm.verts.new((r * math.cos(2 * math.pi * i / seg), r * math.sin(2 * math.pi * i / seg), 0.0))
+             for i in range(seg)] for r in (r0, r1)]
+    for i in range(seg):
+        j = (i + 1) % seg
+        bm.faces.new([ring[0][i], ring[1][i], ring[1][j], ring[0][j]])
+    return bm
+
+
+def _spin(ob, period):
+    """Benda langit berputar pelan pada porosnya sepanjang adegan (satu putaran tiap `period` detik)."""
+    nf, fps = ANIM
+    if nf <= 1:
+        return
+    ob.keyframe_insert("rotation_euler", frame=1)
+    ob.rotation_euler = (0.0, 0.0, 2 * math.pi * (nf / fps) / period)
+    ob.keyframe_insert("rotation_euler", frame=nf + 1)
+    for fc in _fcurves(ob):
+        for kp in fc.keyframe_points:
+            kp.interpolation = "LINEAR"
+
+
+def _body(nm, R, mat, tilt, period, seg=64):
+    """Benda langit: titik asal di dasar bola (z = titik terendah), poros miring `tilt` derajat, berputar sendiri."""
+    root = empty(nm)
+    axis = empty(nm + ".sumbu", root, (0, 0, R))
+    axis.rotation_euler = (math.radians(tilt), 0.0, 0.0)
+    ball = make(nm + ".bola", bm_sphere(R, seg=seg, rings=seg // 2), mat, axis)
+    _spin(ball, period)
+    return root, axis
+
+
+def p_planet_gas(nm, rng, sc, col, it):
+    R = 4.0 * sc
+    return _body(nm, R, planet_mat("planet_gas", col or "#c9a06a", R, rng.randrange(1000)), rng.uniform(4, 14), 38.0)[0]
+
+
+def p_planet_cincin(nm, rng, sc, col, it):
+    R, hex_ = 3.5 * sc, col or "#d8bf8a"
+    root, axis = _body(nm, R, planet_mat("planet_cincin", hex_, R, rng.randrange(1000)), rng.uniform(15, 24), 42.0)
+    make(nm + ".cincin", bm_annulus(1.35 * R, 2.3 * R), ring_mat(mix_hex(hex_, "#efe6d2", 0.4), 1.35 * R, 2.3 * R,
+                                                                  rng.randrange(1000)), axis, smooth_=False)
+    return root
+
+
+def p_planet_batu(nm, rng, sc, col, it):
+    R = 2.5 * sc
+    return _body(nm, R, planet_mat("planet_batu", col or "#9c968f", R, rng.randrange(1000)), rng.uniform(2, 9), 70.0)[0]
+
+
+def p_planet_bumi(nm, rng, sc, col, it):
+    R = 3.0 * sc
+    return _body(nm, R, planet_mat("planet_bumi", "#1e66b8", R, rng.randrange(1000)), 21.0, 46.0)[0]
+
+
+def p_bintang(nm, rng, sc, col, it):
+    R, hex_ = STAR_R * sc, col or "#ffcf6e"
+    root, axis = _body(nm, R, star_mat(hex_, R), 0.0, 120.0, seg=48)
+    for k, soft, a in ((1.6, 4.0, 0.8), (2.6, 6.0, 0.32)):   # pendar tipis: bola tembus pandang yang memudar ke tepi
+        halo = make(nm + ".pendar", bm_sphere(R * k, seg=32, rings=16),
+                    fx_mat(mix_hex(hex_, "#ffffff", 0.2), glow=1.1, soft=soft, alpha=a, lit=False, add=True), axis)
+        try:
+            halo.visible_shadow = False
+        except AttributeError:
+            pass
+    root["_dim"] = (R, 2 * R)   # ukuran untuk kamera = bolanya saja, bukan pendarnya
+    return root
+
+
+PROPS.update({"planet_gas": p_planet_gas, "planet_cincin": p_planet_cincin, "planet_batu": p_planet_batu,
+              "planet_bumi": p_planet_bumi, "bintang": p_bintang})
+
+
+PROPS.update({"gunung": p_gunung, "pinus": p_pinus, "kelapa": p_kelapa, "ilalang": p_ilalang, "gedung": p_gedung,
+              "sungai": p_sungai, "jalan": p_jalan, "jalan_aspal": p_jalan_aspal})
+NATURAL = NATURAL + ("gunung", "pinus", "kelapa", "ilalang")
+
+
+# ---- bahan & bentuk efek udara
+def fx_mat(hex_, glow=0.0, soft=1.4, alpha=1.0, lit=True, add=False, cull=True, near=0.0):
+    """Bahan efek udara (asap, debu, api, hujan): tembus pandang. Kepekatan tiap objek = alpha warna objeknya
+    (dianimasikan), tepi gumpalan memudar (`soft`) supaya tidak tampak seperti bola. glow = pancaran sendiri (asap:
+    kecil, supaya sisi gelapnya tidak hitam; api: besar); add = menambah terang latar (api, kilat ledakan); near =
+    jarak (m) dari kamera tempat efek mulai memudar, supaya butiran tepat di depan lensa tidak menutupi gambar."""
+    key = ("fx", hex_, glow, soft, alpha, lit, add, cull, near)
+    if key in MATS:
+        return MATS[key]
+    m, nt = _new_mat(f"efek {hex_}")
+    N, Lk = nt.nodes, nt.links.new
+    col = lin(hex_)
+    em = N.new("ShaderNodeEmission")
+    em.inputs["Color"].default_value = col
+    em.inputs["Strength"].default_value = glow
+    body = em.outputs[0]
+    if lit:
+        df = N.new("ShaderNodeBsdfDiffuse")
+        df.inputs["Color"].default_value = col
+        ad = N.new("ShaderNodeAddShader")
+        Lk(df.outputs[0], ad.inputs[0])
+        Lk(em.outputs[0], ad.inputs[1])
+        body = ad.outputs[0]
+    tr = N.new("ShaderNodeBsdfTransparent")
+    if add:
+        ad2 = N.new("ShaderNodeAddShader")
+        Lk(tr.outputs[0], ad2.inputs[0])
+        Lk(body, ad2.inputs[1])
+        body = ad2.outputs[0]
+    else:                        # kabut jarak seperti benda lain
+        fog = N.new("ShaderNodeEmission")
+        fog.inputs["Color"].default_value = lin(L["horizon"])
+        fog.inputs["Strength"].default_value = L.get("sky", 1.0)
+        fm = N.new("ShaderNodeMixShader")
+        Lk(_fog_fac(nt), fm.inputs[0])
+        Lk(body, fm.inputs[1])
+        Lk(fog.outputs[0], fm.inputs[2])
+        body = fm.outputs[0]
+    oi = N.new("ShaderNodeObjectInfo")
+    fac = N.new("ShaderNodeMath")
+    fac.operation = "MULTIPLY"
+    fac.inputs[1].default_value = alpha
+    Lk(oi.outputs["Alpha"], fac.inputs[0])
+    out_fac = fac.outputs[0]
+    if soft > 0:
+        lw = N.new("ShaderNodeLayerWeight")
+        lw.inputs["Blend"].default_value = 0.5
+        inv = N.new("ShaderNodeMath")
+        inv.operation = "SUBTRACT"
+        inv.inputs[0].default_value = 1.0
+        Lk(lw.outputs["Facing"], inv.inputs[1])
+        pw = N.new("ShaderNodeMath")
+        pw.operation = "POWER"
+        pw.inputs[1].default_value = soft
+        Lk(inv.outputs[0], pw.inputs[0])
+        mu = N.new("ShaderNodeMath")
+        mu.operation = "MULTIPLY"
+        mu.use_clamp = True
+        Lk(out_fac, mu.inputs[0])
+        Lk(pw.outputs[0], mu.inputs[1])
+        out_fac = mu.outputs[0]
+    if near > 0:
+        cd = N.new("ShaderNodeCameraData")
+        nr = N.new("ShaderNodeMapRange")
+        nr.clamp = True
+        nr.interpolation_type = "SMOOTHSTEP"
+        nr.inputs["From Min"].default_value = near * 0.35
+        nr.inputs["From Max"].default_value = near
+        Lk(cd.outputs["View Distance"], nr.inputs["Value"])
+        mn = N.new("ShaderNodeMath")
+        mn.operation = "MULTIPLY"
+        Lk(out_fac, mn.inputs[0])
+        Lk(nr.outputs["Result"], mn.inputs[1])
+        out_fac = mn.outputs[0]
+    mix = N.new("ShaderNodeMixShader")
+    Lk(out_fac, mix.inputs[0])
+    Lk(tr.outputs[0], mix.inputs[1])
+    Lk(body, mix.inputs[2])
+    out = N.new("ShaderNodeOutputMaterial")
+    Lk(mix.outputs[0], out.inputs["Surface"])
+    for attr, val in (("surface_render_method", "BLENDED"), ("blend_method", "BLEND"), ("use_backface_culling", cull),
+                      ("use_transparency_overlap", True), ("show_transparent_back", True)):
+        if hasattr(m, attr):
+            try:
+                setattr(m, attr, val)
+            except (TypeError, AttributeError):
+                pass
+    MATS[key] = m
+    return m
+
+
+_FX_MESH = {}
+
+
+def _fx_mesh(kind, i, mat):
+    """Bentuk dasar efek (dipakai bersama oleh banyak objek): gumpal, bola, lidah api, serpih, cakram, cincin."""
+    key = (kind, i, mat.name)
+    if key in _FX_MESH:
+        return _FX_MESH[key]
+    smooth_ = True
+    if kind == "gumpal":
+        bm = _rough(bm_ico(1.0, 3), 0.2, 1.6, 7.3 * i + 1.1)
+    elif kind == "lidah":       # tetesan terbalik: gemuk di bawah, lancip di atas (alas di z = 0, tinggi 2,6)
+        bm = bm_sphere(1.0, seg=12, rings=10)
+        for v in bm.verts:
+            t = min(1.0, max(0.0, (v.co.z + 1) / 2))
+            rr = math.sqrt(t) * (1 - t) / 0.385
+            d = Vector((v.co.x, v.co.y))
+            d = d.normalized() if d.length > 1e-6 else Vector((0, 0))
+            v.co = Vector((d.x * rr + 0.14 * math.sin(3.0 * t + i * 2.1) * t, d.y * rr + 0.14 * math.cos(2.3 * t + i) * t, 2.6 * t))
+    elif kind == "serpih":
+        bm = _rough(bm_ico(1.0, 1), 0.35, 1.1, 3.3 * i + 0.4)
+        smooth_ = False
+    elif kind == "cakram":
+        bm = bmesh.new()
+        bmesh.ops.create_circle(bm, cap_ends=True, cap_tris=True, segments=28, radius=1.0)
+    elif kind == "cincin":
+        bm = rot(bm_torus(1.0, 0.05, seg=36, seg_r=6), x=math.pi / 2)
+    else:
+        bm = bm_ico(1.0, 3)
+    me = bpy.data.meshes.new(f"fx_{kind}{i}")
+    bm.normal_update()
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(mat)
+    if smooth_:
+        me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
+    me.update()
+    _FX_MESH[key] = me
+    return me
+
+
+def _fx_ob(name, me):
+    ob = bpy.data.objects.new(name, me)
+    COLL.objects.link(ob)
+    try:
+        ob.visible_shadow = False
+    except AttributeError:
+        pass
+    ob.scale = (1e-4, 1e-4, 1e-4)
+    ob.color = (1.0, 1.0, 1.0, 0.0)
+    return ob
+
+
+def _emit(objs, fn, fps, nframes, spin=None):
+    """Animasikan objek efek. fn(i, t) -> (posisi, skala [angka atau (x, y, z)], alpha 0..1) atau None (tak terlihat).
+    spin(i, t) -> rotasi Euler (opsional)."""
+    for i, ob in enumerate(objs):
+        locs, scs, cols, rots = [], [], [], []
+        last = (0.0, 0.0, -60.0)
+        for f in range(nframes + 1):
+            t = f / fps
+            st = fn(i, t)
+            if st is None:
+                locs.append(last)
+                scs.append((1e-4, 1e-4, 1e-4))
+                cols.append((1.0, 1.0, 1.0, 0.0))
+            else:
+                p, s, a = st
+                last = (p[0], p[1], p[2])
+                locs.append(last)
+                scs.append((s, s, s) if isinstance(s, (int, float)) else tuple(s))
+                cols.append((1.0, 1.0, 1.0, max(0.0, min(1.0, a))))
+            if spin:
+                rots.append(tuple(spin(i, t)))
+        _bake(ob, "location", locs)
+        _bake(ob, "scale", scs)
+        _bake(ob, "color", cols)
+        if spin:
+            _bake(ob, "rotation_euler", rots)
+
+
+def _anchor(e):
+    """Sumber efek pada detik t: titik `di` [x, y, z]; dengan `ikut` = id benda, `di` adalah jarak dari benda itu dan
+    sumbernya ikut bergerak (asap cerobong kereta, debu di belakang truk, api di pesawat)."""
+    di = list(e.get("di") or [0, 0, 0])
+    off = Vector((float(di[0]), float(di[1]) if len(di) > 1 else 0.0, float(di[2]) if len(di) > 2 else 0.0))
+    th = THINGS.get(e.get("ikut") or "")
+    if th is None:
+        return lambda t: off.copy()
+
+    def src(t):
+        p = th.state(max(0.0, t))[0]
+        return Vector((p.x, p.y, p.z)) + off
+    return src
+
+
+def _cycle(t, t0, t1, T, ph):
+    """Gumpalan berulang: lahir tiap T detik (bergeser fase ph 0..1) selama efek menyala t0..t1. -> (detik lahir,
+    umur 0..1) atau None. Efek yang menyala sejak awal adegan sudah "berjalan" (tidak mulai dari kosong)."""
+    base = t0 - (T if t0 <= 0.05 else 0.0)
+    k = math.floor((t - base) / T - ph)
+    tb = base + (k + ph) * T
+    if tb < base - 1e-6 or tb > t1:
+        return None
+    u = (t - tb) / T
+    return (tb, u) if 0.0 <= u < 1.0 else None
+
+
+def _times(e):
+    t0 = float(e.get("mulai") or 0.0)
+    t1 = float(e.get("selesai") if e.get("selesai") is not None else 1e9)
+    return t0, max(t1, t0 + 0.2)
+
+
+def _ground_hex(tanah, light=0.3):
+    """Warna debu yang terangkat dari tanah ini (padang rumput: debu tanah di bawah rumputnya, bukan hijau)."""
+    g = TANAH.get(tanah) or TANAH["tanah"]
+    base = {"laut": "#eef4fa", "rumput": "#a8946c"}.get(tanah) or g["base"]
+    return mix_hex(base, "#ffffff", light)
+
+
+def fx_asap(e, fps, nframes, rng, tanah, steam=False, thin=1.0):
+    """Kolom asap (gelap) atau uap (putih) yang terus membubung dari sumbernya dan condong terbawa angin."""
+    s = max(0.15, float(e.get("skala") or 1.0))
+    t0, t1 = _times(e)
+    src = _anchor(e)
+    n = 12 if steam else 20
+    T = (2.4 + 0.9 * s ** 0.5) * (0.6 if steam else 1.0)
+    rise = (1.7 if steam else 3.4) * s ** 0.85
+    wind = L.get("angin", 1.0)
+    drift = Vector((0.2 * wind * T, 0.04 * wind * T, 0.0))
+    hex_ = "#f2f2ee" if steam else "#3d3a38"
+    if (SPEC.get("lokasi") or {}).get("waktu") == "malam":
+        hex_ = mix_hex(hex_, "#1a2036", 0.55)
+    mats = [fx_mat(hex_, glow=0.3 if steam else 0.14, soft=1.4, alpha=(0.6 if steam else 0.9) * thin),
+            fx_mat(shade_hex(hex_, 0.93 if steam else 1.3), glow=0.3 if steam else 0.14, soft=1.4,
+                   alpha=(0.6 if steam else 0.9) * thin)]
+    puffs, par = [], []
+    for i in range(n):
+        ob = _fx_ob(f"asap{i}", _fx_mesh("gumpal", i % 4, mats[i % 2]))
+        ob.rotation_euler = (rng.uniform(0, 6.283), rng.uniform(0, 6.283), rng.uniform(0, 6.283))
+        puffs.append(ob)
+        par.append(((i + rng.random()) / n, rng.uniform(0.75, 1.3),
+                    Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), 0.0)) * 0.22 * s, rng.uniform(0.85, 1.15)))
+
+    def state(i, t):
+        ph, sz, jit, sp = par[i]
+        c = _cycle(t, t0, t1, T, ph)
+        if c is None:
+            return None
+        tb, u = c
+        p = src(tb) + Vector((0, 0, rise * sp * u ** 0.8)) + drift * (u ** 1.4) + jit * (0.3 + 2.2 * u)
+        return p, lerp(0.2, 0.95, u ** 0.65) * s * sz, min(1.0, u / 0.07) * (1 - u) ** 1.2
+
+    _emit(puffs, state, fps, nframes)
+
+
+def fx_api(e, fps, nframes, rng, tanah):
+    """Api: lidah-lidah api yang menjilat naik, bunga api, cahaya jingga yang berkedip, dan asap tipis di atasnya."""
+    s = max(0.15, float(e.get("skala") or 1.0))
+    t0, t1 = _times(e)
+    src = _anchor(e)
+    outer = fx_mat("#ff6a12", glow=1.5, soft=1.1, alpha=0.9, lit=False, add=True)
+    inner = fx_mat("#ffd45a", glow=1.7, soft=0.9, alpha=0.95, lit=False, add=True)
+    flames, par = [], []
+    for i in range(13):
+        core = i % 3 == 0
+        ob = _fx_ob(f"api{i}", _fx_mesh("lidah", i % 3, inner if core else outer))
+        ob.rotation_euler.z = rng.uniform(0, 6.283)
+        flames.append(ob)
+        par.append((rng.random(), rng.uniform(0.5, 0.85),
+                    Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), 0.0)) * (0.1 if core else 0.26) * s,
+                    rng.uniform(0.75, 1.2) * (0.62 if core else 1.0)))
+
+    def flame(i, t):
+        ph, T, off, sz = par[i]
+        c = _cycle(t, t0, t1, T, ph)
+        if c is None:
+            return None
+        _tb, u = c
+        w, hg = 0.2 * s * sz * (1 - 0.7 * u), 0.3 * s * sz * (0.45 + 0.9 * u)
+        return src(t) + off + Vector((0, 0, 0.5 * s * u)), (w, w, hg), min(1.0, u / 0.12) * (1 - u) ** 0.9
+
+    _emit(flames, flame, fps, nframes)
+    spark_m = fx_mat("#ffc14a", glow=2.0, soft=0.0, alpha=1.0, lit=False, add=True)
+    sparks, sp = [], []
+    for i in range(9):
+        sparks.append(_fx_ob(f"bunga_api{i}", _fx_mesh("bola", 0, spark_m)))
+        sp.append((rng.random(), rng.uniform(0.9, 1.4), rng.uniform(0, 6.283), rng.uniform(0.15, 0.45)))
+
+    def spark(i, t):
+        ph, T, a, r = sp[i]
+        c = _cycle(t, t0, t1, T, ph)
+        if c is None:
+            return None
+        tb, u = c
+        wob = Vector((math.cos(a + 5 * u), math.sin(a + 4 * u), 0.0)) * r * s * (0.3 + u)
+        return src(tb) + wob + Vector((0, 0, (0.4 + 1.9 * u) * s)), 0.016 * s ** 0.5, (1 - u) ** 0.7
+
+    _emit(sparks, spark, fps, nframes)
+    ld = bpy.data.lights.new("cahaya_api", type="POINT")
+    ld.color = (1.0, 0.52, 0.18)
+    ld.shadow_soft_size = 0.3 * s
+    try:
+        ld.use_shadow = False
+    except AttributeError:
+        pass
+    lo = bpy.data.objects.new("cahaya_api", ld)
+    COLL.objects.link(lo)
+    seed = rng.uniform(0, 9)
+    locs, en = [], []
+    for f in range(nframes + 1):
+        t = f / fps
+        on = window(t, t0, t1 + 0.4, 0.3) if t0 > 0.05 else (1.0 if t <= t1 else max(0.0, 1 - (t - t1) / 0.4))
+        en.append(260.0 * s ** 1.6 * on * (0.85 + 0.22 * _noise(t, seed, 3.1) + 0.1 * _noise(t, seed + 2, 7.3)))
+        locs.append(tuple(src(t) + Vector((0, 0, 0.5 * s))))
+    _bake(lo, "location", locs)
+    _bake(ld, "energy", en)
+    di = list(e.get("di") or [0, 0, 0]) + [0, 0, 0]
+    fx_asap({**e, "di": [di[0], di[1], float(di[2]) + 0.7 * s], "skala": 0.65 * s}, fps, nframes, rng, tanah, thin=0.7)
+
+
+def fx_ledakan(e, fps, nframes, rng, tanah):
+    """Ledakan pada detik `mulai`: kilat, bola api, serpihan terlempar, debu tanah, lalu asap hitam yang membubung
+    dan bekas hangus di tanah. (Guncangan kamera diatur di camera_track.)"""
+    s = max(0.2, float(e.get("skala") or 1.0))
+    t0 = float(e.get("mulai") or 0.0)
+    c = _anchor(e)(t0)
+    c.z = max(c.z, 0.0)
+    ground = c.z < 1.0
+    wind = L.get("angin", 1.0)
+    flash = _fx_ob("kilat", _fx_mesh("bola", 0, fx_mat("#fff3c4", glow=2.2, soft=2.4, alpha=1.0, lit=False, add=True)))
+
+    def st_flash(i, t):
+        u = (t - t0) / 0.24
+        if not 0.0 <= u < 1.0:
+            return None
+        return c + Vector((0, 0, 0.5 * s)), 1.7 * s * min(1.0, 0.3 + u / 0.3), (1 - u) ** 1.5
+
+    _emit([flash], st_flash, fps, nframes)
+    fire = [fx_mat("#ff7a1c", glow=1.8, soft=0.9, alpha=0.95, lit=False, add=True),
+            fx_mat("#ffcf5a", glow=2.0, soft=0.9, alpha=0.95, lit=False, add=True)]
+
+    def _dir(up_min=0.15):
+        a, zc = rng.uniform(0, 6.283), rng.uniform(up_min, 1.0)
+        r = math.sqrt(max(0.0, 1 - zc * zc))
+        return Vector((math.cos(a) * r, math.sin(a) * r, zc))
+
+    balls, bp = [], []
+    for i in range(9):
+        balls.append(_fx_ob(f"bola_api{i}", _fx_mesh("gumpal", i % 4, fire[i % 2])))
+        bp.append((_dir(), rng.uniform(0.45, 0.7), rng.uniform(0.75, 1.25)))
+
+    def st_ball(i, t):
+        d, T, sz = bp[i]
+        u = (t - t0) / T
+        if not 0.0 <= u < 1.0:
+            return None
+        return (c + Vector((0, 0, 0.45 * s)) + d * 1.35 * s * (1 - (1 - u) ** 3), 0.55 * s * sz * (0.5 + 0.9 * u),
+                (1 - u) ** 1.3)
+
+    _emit(balls, st_ball, fps, nframes)
+    dark = "#2c2a29" if (SPEC.get("lokasi") or {}).get("waktu") != "malam" else "#191b26"
+    sm = [fx_mat(dark, glow=0.1, soft=1.3, alpha=0.95), fx_mat(shade_hex(dark, 1.5), glow=0.1, soft=1.3, alpha=0.95)]
+    smoke, spar = [], []
+    for i in range(15):
+        ob = _fx_ob(f"asap_ledak{i}", _fx_mesh("gumpal", i % 4, sm[i % 2]))
+        ob.rotation_euler = (rng.uniform(0, 6.283), rng.uniform(0, 6.283), rng.uniform(0, 6.283))
+        smoke.append(ob)
+        spar.append((_dir(0.05), rng.uniform(3.2, 4.8), rng.uniform(0.75, 1.3), rng.uniform(0.0, 0.12)))
+
+    def st_smoke(i, t):
+        d, T, sz, late = spar[i]
+        u = (t - t0 - late) / T
+        if not 0.0 <= u < 1.0:
+            return None
+        age = u * T
+        burst = 1 - math.exp(-age / 0.22)                    # terlempar keluar dengan cepat, lalu melambat
+        p = (c + Vector((0, 0, 0.5 * s)) + d * 1.6 * s * burst + Vector((0, 0, 0.9 * s ** 0.5 * age))
+             + Vector((0.22 * wind * age, 0.04 * wind * age, 0.0)))
+        return p, s * sz * lerp(0.55, 1.6, min(1.0, age / 2.2) ** 0.6), min(1.0, u / 0.03) * (1 - u) ** 1.4
+
+    _emit(smoke, st_smoke, fps, nframes)
+    if ground:
+        dm = fx_mat(_ground_hex(tanah, 0.25), glow=0.12, soft=1.4, alpha=0.7)
+        dust, dpar = [], []
+        for i in range(11):
+            ob = _fx_ob(f"debu_ledak{i}", _fx_mesh("gumpal", i % 4, dm))
+            ob.rotation_euler = (rng.uniform(0, 6.283), rng.uniform(0, 6.283), rng.uniform(0, 6.283))
+            dust.append(ob)
+            dpar.append((2 * math.pi * (i + rng.random()) / 11, rng.uniform(1.3, 2.0), rng.uniform(0.8, 1.25)))
+
+        def st_dust(i, t):
+            a, T, sz = dpar[i]
+            u = (t - t0) / T
+            if not 0.0 <= u < 1.0:
+                return None
+            r = (0.4 + 2.7 * (1 - (1 - u) ** 2.5)) * s
+            return (Vector((c.x + math.cos(a) * r, c.y + math.sin(a) * r, 0.25 * s * (1 + 1.3 * u))),
+                    s * sz * lerp(0.4, 1.1, u ** 0.6), 0.75 * min(1.0, u / 0.05) * (1 - u) ** 1.2)
+
+        _emit(dust, st_dust, fps, nframes)
+        scorch = _fx_ob("hangus", _fx_mesh("cakram", 0, fx_mat("#1b1917", glow=0.0, soft=0.0, alpha=0.62, cull=False)))
+
+        def st_scorch(i, t):
+            if t < t0:
+                return None
+            k = min(1.0, (t - t0) / 0.15)
+            return Vector((c.x, c.y, 0.016)), (1.15 * s * k, 0.95 * s * k, 1.0), k
+
+        _emit([scorch], st_scorch, fps, nframes)
+    g = TANAH.get(tanah) or TANAH["tanah"]
+    chunk_m = pbr(shade_hex(g.get("var") or g["base"], 0.55), "tanah")
+    for i in range(16):
+        ob = _fx_ob(f"serpih{i}", _fx_mesh("serpih", i % 3, chunk_m))
+        ob.color = (1, 1, 1, 1)
+        d = _dir(0.45)
+        v0 = d * rng.uniform(4.5, 9.0) * s ** 0.5
+        size = (rng.uniform(0.04, 0.12) * s, rng.uniform(0.04, 0.1) * s, rng.uniform(0.03, 0.08) * s)
+        spin_v = Vector((rng.uniform(-9, 9), rng.uniform(-9, 9), rng.uniform(-9, 9)))
+        disc = v0.z * v0.z + 2 * 9.8 * (c.z + 0.3 * s)
+        t_land = (v0.z + math.sqrt(max(disc, 0.0))) / 9.8
+        locs, scs, rots = [], [], []
+        for f in range(nframes + 1):
+            t = f / fps - t0
+            if t < 0:
+                locs.append((c.x, c.y, c.z))
+                scs.append((1e-4, 1e-4, 1e-4))
+                rots.append((0.0, 0.0, 0.0))
+                continue
+            tt = min(t, t_land)
+            p = Vector((c.x, c.y, c.z + 0.3 * s)) + v0 * tt + Vector((0, 0, -4.9 * tt * tt))
+            p.z = max(p.z, size[2] * 0.4)
+            locs.append(tuple(p))
+            scs.append(size)
+            rots.append(tuple(spin_v * tt))
+        _bake(ob, "location", locs)
+        _bake(ob, "scale", scs)
+        _bake(ob, "rotation_euler", rots)
+    ld = bpy.data.lights.new("cahaya_ledakan", type="POINT")
+    ld.color = (1.0, 0.62, 0.28)
+    ld.shadow_soft_size = 0.6 * s
+    try:
+        ld.use_shadow = False
+    except AttributeError:
+        pass
+    lo = bpy.data.objects.new("cahaya_ledakan", ld)
+    COLL.objects.link(lo)
+    lo.location = (c.x, c.y, c.z + 0.9 * s)
+    _bake(ld, "energy", [0.0 if f / fps < t0 else 5200.0 * s * s * math.exp(-(f / fps - t0) / 0.16)
+                         for f in range(nframes + 1)])
+
+
+def fx_debu(e, fps, nframes, rng, tanah):
+    """Kepulan debu rendah di atas tanah (pasukan berbaris, kendaraan lewat, bangunan runtuh, angin kencang)."""
+    s = max(0.2, float(e.get("skala") or 1.0))
+    t0, t1 = _times(e)
+    src = _anchor(e)
+    wind = L.get("angin", 1.0)
+    T = 2.4
+    dm = fx_mat(_ground_hex(tanah, 0.3), glow=0.14, soft=1.5, alpha=0.5)
+    puffs, par = [], []
+    for i in range(14):
+        ob = _fx_ob(f"debu{i}", _fx_mesh("gumpal", i % 4, dm))
+        ob.rotation_euler = (rng.uniform(0, 6.283), rng.uniform(0, 6.283), rng.uniform(0, 6.283))
+        puffs.append(ob)
+        a, r = rng.uniform(0, 6.283), 0.9 * s * math.sqrt(rng.random())
+        par.append(((i + rng.random()) / 14, Vector((math.cos(a) * r, math.sin(a) * r, 0.0)), rng.uniform(0.75, 1.3)))
+
+    def state(i, t):
+        ph, off, sz = par[i]
+        c = _cycle(t, t0, t1, T, ph)
+        if c is None:
+            return None
+        tb, u = c
+        p = src(tb) + off + Vector((0.3 * wind * T * u, 0.05 * wind * T * u, 0.25 * s + 0.7 * s * u))
+        p.z = max(p.z, 0.15 * s)
+        return p, lerp(0.3, 1.0, u ** 0.7) * s * sz, min(1.0, u / 0.15) * (1 - u) ** 1.1
+
+    _emit(puffs, state, fps, nframes)
+
+
+def fx_percikan(e, fps, nframes, rng, tanah):
+    """Cipratan air pada detik `mulai` (sesuatu jatuh ke air, ombak menghantam): butiran air terlempar, semburan
+    putih, dan riak melingkar yang melebar."""
+    s = max(0.2, float(e.get("skala") or 1.0))
+    t0 = float(e.get("mulai") or 0.0)
+    c = _anchor(e)(t0)
+    drop_m = fx_mat("#eaf4fb", glow=0.55, soft=0.0, alpha=0.95)
+    for i in range(22):
+        ob = _fx_ob(f"tetes{i}", _fx_mesh("bola", 0, drop_m))
+        a, el = rng.uniform(0, 6.283), math.radians(rng.uniform(50, 86))
+        sp = rng.uniform(2.6, 5.6) * s ** 0.5
+        v0 = Vector((math.cos(a) * math.cos(el), math.sin(a) * math.cos(el), math.sin(el))) * sp
+        r = rng.uniform(0.035, 0.08) * s
+
+        def st(_i, t, v0=v0, r=r):
+            tt = t - t0
+            if tt < 0:
+                return None
+            p = c + v0 * tt + Vector((0, 0, -4.9 * tt * tt))
+            return None if p.z < c.z - 0.05 else (p, r, 1.0)
+
+        _emit([ob], st, fps, nframes)
+    col_m = fx_mat("#f4f9fd", glow=0.5, soft=1.2, alpha=0.85)
+    cols = [_fx_ob(f"sembur{i}", _fx_mesh("gumpal", i % 4, col_m)) for i in range(6)]
+    cp = [(rng.uniform(0.8, 1.2), Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), 0.0)) * 0.25 * s, rng.uniform(0.9, 1.3))
+          for _ in cols]
+
+    def st_col(i, t):
+        k, off, T = cp[i]
+        u = (t - t0) / T
+        if not 0.0 <= u < 1.0:
+            return None
+        z = 1.5 * s * k * math.sin(math.pi * min(1.0, u * 1.15) * 0.62)
+        return c + off * (1 + u) + Vector((0, 0, z)), (0.3 * s * (1 + u), 0.3 * s * (1 + u), 0.55 * s * (0.5 + u)), (1 - u) ** 1.2
+
+    _emit(cols, st_col, fps, nframes)
+    ring = _fx_ob("riak", _fx_mesh("cincin", 0, fx_mat("#f2f8fc", glow=0.5, soft=0.0, alpha=0.8, cull=False)))
+
+    def st_ring(i, t):
+        u = (t - t0) / 1.4
+        if not 0.0 <= u < 1.0:
+            return None
+        k = (0.3 + 2.3 * u ** 0.7) * s
+        return Vector((c.x, c.y, c.z + 0.05)), (k, k, 1.0), (1 - u) ** 1.5
+
+    _emit([ring], st_ring, fps, nframes)
+
+
+def fx_burung(e, fps, nframes, rng, tanah):
+    """Kawanan burung terbang melintasi langit (formasi V, sayap mengepak). `di` = titik awal kawanan; terbang ke sisi
+    layar yang berlawanan."""
+    n = int(max(3, min(15, round(5 * float(e.get("skala") or 1.0)))))
+    di = list(e.get("di") or [])
+    x0 = float(di[0]) if len(di) > 0 else -24.0
+    y0 = float(di[1]) if len(di) > 1 else 45.0
+    z0 = float(di[2]) if len(di) > 2 and float(di[2]) > 2 else 11.0
+    t0 = float(e.get("mulai") or 0.0)
+    way = 1.0 if x0 <= 0 else -1.0
+    speed = rng.uniform(6.5, 8.5)
+    mat = pbr("#23252b", "cat")
+    body_me = bpy.data.meshes.new("burung")
+    bm = bm_sphere(0.17, 0.055, 0.055, 10, 6)
+    bm.to_mesh(body_me)
+    bm.free()
+    body_me.materials.append(mat)
+    wing_me = []
+    for sgn in (1, -1):
+        wb = bmesh.new()
+        vs = [wb.verts.new(p) for p in ((0.07, 0, 0), (-0.09, 0, 0), (-0.06, sgn * 0.22, 0), (-0.02, sgn * 0.42, 0),
+                                        (0.05, sgn * 0.2, 0))]
+        wb.faces.new(vs if sgn > 0 else vs[::-1])
+        me = bpy.data.meshes.new("sayap")
+        wb.to_mesh(me)
+        wb.free()
+        me.materials.append(mat)
+        wing_me.append(me)
+    for i in range(n):
+        row = (i + 1) // 2
+        side = 1 if i % 2 else -1
+        off = Vector((-way * row * 0.75 + rng.uniform(-0.15, 0.15), side * row * 0.7 + rng.uniform(-0.15, 0.15),
+                      rng.uniform(-0.25, 0.25)))
+        body = bpy.data.objects.new(f"burung{i}", body_me)
+        COLL.objects.link(body)
+        body.rotation_euler.z = 0.0 if way > 0 else math.pi
+        ph, hz = rng.uniform(0, 6.283), rng.uniform(2.8, 3.6)
+        locs = []
+        for f in range(nframes + 1):
+            t = f / fps - t0
+            locs.append((x0 + off.x + way * speed * t, y0 + off.y + 0.6 * math.sin(0.4 * t + ph),
+                         z0 + off.z + 0.18 * math.sin(2 * math.pi * hz * (f / fps) + ph + 1.2)))
+        _bake(body, "location", locs)
+        for sgn, me in zip((1, -1), wing_me):
+            w = bpy.data.objects.new(f"sayap{i}", me)
+            COLL.objects.link(w)
+            w.parent = body
+            _bake(w, "rotation_euler", [(sgn * math.radians(8 + 38 * math.sin(2 * math.pi * hz * (f / fps) + ph)), 0.0, 0.0)
+                                        for f in range(nframes + 1)])
+        for o in [body] + list(body.children):
+            try:
+                o.visible_shadow = False
+            except AttributeError:
+                pass
+
+
+EFEK = {"asap": fx_asap, "uap": lambda e, fps, n, rng, tanah: fx_asap(e, fps, n, rng, tanah, steam=True),
+        "api": fx_api, "ledakan": fx_ledakan, "debu": fx_debu, "percikan": fx_percikan, "burung": fx_burung}
+
+
+def build_effects(items, tanah, fps, nframes, seed):
+    """Bangun semua `efek` adegan. Satu efek yang gagal dilewati (tidak boleh menggagalkan render)."""
+    done = []
+    for n, e in enumerate(items or []):
+        fn = EFEK.get((e or {}).get("jenis"))
+        if not fn:
+            continue
+        try:
+            fn(e, fps, nframes, random.Random(seed * 31 + n * 101 + 7), tanah)
+            done.append(e["jenis"])
+        except Exception as ex:   # noqa: BLE001
+            warn(f"efek '{e.get('jenis')}' gagal dibuat: {ex!r}")
+    if done:
+        info(f"efek: {', '.join(done)}")
+
+
+# ---- cuaca: hujan, salju, daun/debu tertiup angin, kilat
+def _quads_mesh(name, centers, half_u, half_v, mat):
+    """Satu mesh berisi N segi empat (pusat, setengah sisi u, setengah sisi v: larik numpy N x 3)."""
+    import numpy as np
+    n = len(centers)
+    v = np.empty((n, 4, 3), dtype=np.float32)
+    v[:, 0] = centers - half_u - half_v
+    v[:, 1] = centers + half_u - half_v
+    v[:, 2] = centers + half_u + half_v
+    v[:, 3] = centers - half_u + half_v
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(v.reshape(-1, 3).tolist(), [], np.arange(4 * n, dtype=np.int32).reshape(-1, 4).tolist())
+    me.materials.append(mat)
+    me.update()
+    return me
+
+
+def _view_box(track):
+    """Kotak di tanah yang mencakup semua yang bisa terlihat kamera sepanjang adegan: (x0, x1, y0, y1)."""
+    xs = [c.x for c, _l, _a, _b in track[::4]] + [l.x for _c, l, _a, _b in track[::4]]
+    ys = [c.y for c, _l, _a, _b in track[::4]] + [l.y for _c, l, _a, _b in track[::4]]
+    if not xs:
+        return -20.0, 20.0, -12.0, 40.0
+    return min(xs) - 18.0, max(xs) + 18.0, min(ys) - 5.0, max(ys) + 36.0
+
+
+def _sheet(name, me, rows):
+    ob = bpy.data.objects.new(name, me)
+    COLL.objects.link(ob)
+    try:
+        ob.visible_shadow = False
+    except AttributeError:
+        pass
+    ob.color = (1.0, 1.0, 1.0, 1.0)
+    _bake(ob, "location", rows)
+    return ob
+
+
+def build_weather(cuaca, tanah, track, fps, nframes, seed):
+    """Isi udara dengan cuaca adegan: hujan/badai (garis hujan miring), salju (butiran melayang), berangin (daun dan
+    debu terbang), badai (ditambah kilat)."""
+    import numpy as np
+    if cuaca not in ("hujan", "badai", "salju", "berangin"):
+        return
+    x0, x1, y0, y1 = _view_box(track)
+    dur = nframes / fps
+    wind = L.get("angin", 1.0)
+    rs = np.random.default_rng(seed * 977 + 5)
+    T = [f / fps for f in range(nframes + 1)]
+    sky = mix_hex(L["horizon"], "#ffffff", 0.55)
+    if cuaca in ("hujan", "badai"):
+        heavy = cuaca == "badai"
+        vz, vx = 9.5, (0.55 if heavy else 0.28) * wind
+        H, fall, side = 13.0, 9.5 * dur, vx * dur
+        vol = (x1 - x0 + side) * (y1 - y0) * (H + fall)
+        n = int(min(60000, vol * (0.3 if heavy else 0.2)))
+        c = np.empty((n, 3), np.float32)
+        c[:, 0] = rs.uniform(x0 - side, x1, n)
+        c[:, 1] = rs.uniform(y0, y1, n)
+        c[:, 2] = rs.uniform(0.0, H + fall, n)
+        d = np.array([vx, 0.0, -vz], np.float32)
+        d /= np.linalg.norm(d)
+        hv = d[None, :] * (rs.uniform(0.28, 0.5, n).astype(np.float32)[:, None] * 0.5)
+        w = 0.0045
+        hu1 = np.tile(np.array([[-d[2] * w, 0.0, d[0] * w]], np.float32), (n, 1))   # menghadap kamera (sumbu Y)
+        hu2 = np.tile(np.array([[0.0, w, 0.0]], np.float32), (n, 1))                 # menghadap samping
+        mat = fx_mat(sky, glow=1.0, soft=0.0, alpha=0.5 if heavy else 0.42, lit=False, cull=False, near=4.0)
+        me = _quads_mesh("hujan", np.concatenate([c, c]), np.concatenate([hu1, hu2]), np.concatenate([hv, hv]), mat)
+        _sheet("hujan", me, [(vx * t, 0.0, -vz * t) for t in T])
+        info(f"cuaca {cuaca}: {n} garis hujan")
+    elif cuaca == "salju":
+        vz, vx = 1.3, 0.35 * wind
+        H, fall, side = 11.0, 1.3 * dur, vx * dur + 1.0
+        vol = (x1 - x0 + side) * (y1 - y0) * (H + fall)
+        n = int(min(36000, vol * 0.3))
+        mat = fx_mat(mix_hex(L["horizon"], "#ffffff", 0.85), glow=1.0, soft=0.0, alpha=0.92, lit=False, cull=False, near=2.5)
+        for layer in range(2):
+            m = n // 2
+            c = np.empty((m, 3), np.float32)
+            c[:, 0] = rs.uniform(x0 - side, x1, m)
+            c[:, 1] = rs.uniform(y0, y1, m)
+            c[:, 2] = rs.uniform(0.0, H + fall, m)
+            r = rs.uniform(0.007, 0.016, m).astype(np.float32)[:, None]
+            z = np.zeros((m, 1), np.float32)
+            # belah ketupat (sisi u dan v miring 45 derajat), satu menghadap kamera dan satu menghadap samping
+            me = _quads_mesh("salju", np.concatenate([c, c]), np.concatenate([np.hstack([r, z, r]), np.hstack([z, r, r])]),
+                             np.concatenate([np.hstack([-r, z, r]), np.hstack([z, -r, r])]), mat)
+            ph = 2.1 * layer
+            _sheet(f"salju{layer}", me, [(vx * t + 0.28 * math.sin(0.9 * t + ph), 0.2 * math.sin(0.7 * t + 1.3 + ph),
+                                          -vz * t) for t in T])
+        info(f"cuaca salju: {n} butir salju")
+    else:   # berangin: daun (atau butir salju/pasir) beterbangan + garis-garis debu tipis
+        sp = 0.8 * wind
+        H, side = 4.2, sp * dur * 1.3
+        leaf_cols = {"rumput": ("#7f9a3c", "#b7a04a", "#8a6a3a"), "salju": ("#ffffff", "#eef3fa"),
+                     "pasir": ("#d9c08a", "#c9ac76"), "laut": ("#ffffff", "#e6f1f8"),
+                     "batu": ("#8a6a3a", "#b9a05c", "#d8d2c4")}.get(tanah, ("#8a6a3a", "#b7a04a", "#7f9a3c"))
+        n = int(min(2400, (x1 - x0 + side) * (y1 - y0) * 0.5))
+        for k, hex_ in enumerate(leaf_cols):
+            m = n // len(leaf_cols)
+            c = np.empty((m, 3), np.float32)
+            c[:, 0] = rs.uniform(x0 - side, x1, m)
+            c[:, 1] = rs.uniform(y0, y1, m)
+            c[:, 2] = rs.uniform(0.05, H, m) ** 1.0
+            a = rs.normal(size=(m, 3)).astype(np.float32)
+            b = rs.normal(size=(m, 3)).astype(np.float32)
+            a /= np.linalg.norm(a, axis=1, keepdims=True) + 1e-6
+            b -= a * np.sum(a * b, axis=1, keepdims=True)
+            b /= np.linalg.norm(b, axis=1, keepdims=True) + 1e-6
+            me = _quads_mesh("daun_terbang", c, a * 0.05, b * 0.028, fx_mat(hex_, glow=0.25, soft=0.0, alpha=1.0, cull=False, near=2.0))
+            ph, kk = 1.9 * k, 1.0 + 0.25 * k
+            _sheet(f"daun_terbang{k}", me, [(sp * kk * t, 0.3 * math.sin(1.3 * t + ph),
+                                             0.35 * math.sin(1.9 * t + ph) - 0.04 * t) for t in T])
+        if tanah in ("tanah", "retak", "pasir", "salju"):
+            m = int(min(900, (x1 - x0 + side) * (y1 - y0) * 0.18))
+            c = np.empty((m, 3), np.float32)
+            c[:, 0] = rs.uniform(x0 - side * 1.5, x1, m)
+            c[:, 1] = rs.uniform(y0, y1, m)
+            c[:, 2] = rs.uniform(0.05, 1.6, m)
+            ln = rs.uniform(0.25, 0.7, m).astype(np.float32)[:, None]
+            z = np.zeros((m, 1), np.float32)
+            wv = np.full((m, 1), 0.012, np.float32)
+            me = _quads_mesh("debu_angin", np.concatenate([c, c]), np.concatenate([np.hstack([ln, z, z])] * 2),
+                             np.concatenate([np.hstack([z, z, wv]), np.hstack([z, wv, z])]),
+                             fx_mat(_ground_hex(tanah, 0.3), glow=0.2, soft=0.0, alpha=0.1, cull=False, near=3.0))
+            _sheet("debu_angin", me, [(sp * 1.5 * t, 0.0, 0.05 * math.sin(1.1 * t)) for t in T])
+        info(f"cuaca berangin: {n} daun/butiran terbang")
+    if cuaca == "badai":
+        ld = bpy.data.lights.get("Matahari")
+        r = random.Random(seed * 13 + 3)
+        strikes = sorted(r.uniform(0.12, 0.9) * dur for _ in range(1 if dur < 4 else 2))
+        if ld is not None:
+            base = ld.energy
+            rows = []
+            for t in T:
+                k = 0.0
+                for ts in strikes:
+                    for dly, amp in ((0.0, 1.0), (0.13, 0.65)):       # kilat berkedip dua kali
+                        if t >= ts + dly:
+                            k = max(k, amp * math.exp(-(t - ts - dly) / 0.06))
+                rows.append(base * (1.0 + 9.0 * k))
+            _bake(ld, "energy", rows)
+
+
+# ================================================================== gaya gambar tambahan
+# Bahan, tanah, tokoh, kamera isometrik dan pascaolah untuk gaya-gaya di GAYA_ATUR (clay, isometrik, sinematik, anime,
+# komik, kertas, cat_air). Gaya "" (realistis) dan "datar" tidak pernah masuk ke sini.
+RES = SPEC.get("resolusi", [1080, 1920])
+TIPIS = ("ilalang", "kelapa", "pinus", "pohon_mati")   # benda berhelai/beranting tipis: tanpa garis tepi kompositor
+
+
+def _tipis(fn):
+    """Pembangun benda berhelai tipis: bahannya ditandai supaya kompositor tidak menggarisi tiap helainya."""
+    def bangun(nm, rng, sc, col, it):
+        HALUS[0] = True
+        try:
+            return fn(nm, rng, sc, col, it)
+        finally:
+            HALUS[0] = False
+    return bangun
+
+
+def warna_gaya(hex_, bahan="cat"):
+    """Palet gaya: kejenuhan & kecerahan digeser (anime, komik: lebih menyala; cat air, kertas, clay: lebih lembut)."""
+    import colorsys
+    try:
+        h = str(hex_).lstrip("#")
+        r, g, b = (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    except (ValueError, TypeError):
+        return "#888888"
+    hh, ss, vv = colorsys.rgb_to_hsv(r, g, b)
+    a = GY.get("angkat", 0.0)
+    if bahan == "kaca" and GY["bahan"] == "cel":
+        hh, ss, vv = (0.56, 0.3, 0.93) if ss < 0.15 else (hh, min(ss, 0.4), max(vv, 0.88))
+    else:
+        ss = min(1.0, ss * GY.get("sat", 1.0)) * (1 - 0.6 * a)
+        vv = min(1.0, vv * GY.get("val", 1.0))
+        vv += (1 - vv) * a
+    r, g, b = colorsys.hsv_to_rgb(hh, ss, vv)
+    return "#%02x%02x%02x" % (int(r * 255), int(g * 255), int(b * 255))
+
+
+def _palet(nt, sock):
+    """Palet gaya untuk warna yang datang dari soket (warna per titik benda generasi 2)."""
+    N, Lk = nt.nodes, nt.links.new
+    a = GY.get("angkat", 0.0)
+    hs = N.new("ShaderNodeHueSaturation")
+    hs.inputs["Saturation"].default_value = GY.get("sat", 1.0) * (1 - 0.6 * a)
+    hs.inputs["Value"].default_value = GY.get("val", 1.0)
+    Lk(sock, hs.inputs["Color"])
+    if a <= 0:
+        return hs.outputs["Color"]
+    return _nd_mix(nt, a, hs.outputs["Color"], "#ffffff")
+
+
+def _warna_tetap(nt, rgba):
+    n = nt.nodes.new("ShaderNodeRGB")
+    n.outputs[0].default_value = rgba
+    return n.outputs[0]
+
+
+def _liat(nt, base, bahan="cat", kilap=None, pijar=0.0):
+    """Bahan gaya clay/isometrik: permukaan doff polos (tanpa pola kayu/batu); clay diberi tonjolan halus seperti
+    bekas jari. Logam, air dan kaca hanya dibedakan lewat kilapnya."""
+    N, Lk = nt.nodes, nt.links.new
+    rough, metal, spec = GY.get("kasar", 0.7), 0.0, 0.3
+    if kilap is not None:   # benda generasi 2 yang mengilap (apel, keramik) tetap sedikit mengilap
+        rough = min(rough, max(0.25, 1.0 - float(kilap)))
+    if bahan in ("logam", "emas"):
+        rough, metal = min(rough, 0.4), 0.35
+    elif bahan == "besi":
+        rough, metal = min(rough, 0.55), 0.2
+    elif bahan in ("air", "cairan"):
+        rough, spec = 0.12, 0.8
+    elif bahan in ("kaca", "keramik", "plastik"):
+        rough, spec = min(rough, 0.3), 0.6
+    sh = _principled(nt, rough, metal, spec, GY.get("kilau", 0.0))
+    Lk(base, sh.inputs["Base Color"])
+    if pijar > 0 and "Emission Color" in sh.inputs:   # tokoh di adegan gelap: tetap terbaca (seperti tokoh gaya bawaan)
+        Lk(_nd_mix(nt, 1.0, base, _warna_tetap(nt, lin(L["lit"])), "MULTIPLY"), sh.inputs["Emission Color"])
+        sh.inputs["Emission Strength"].default_value = pijar
+    if GY.get("timbul", 0.0) > 0 and bahan not in ("air", "cairan", "kaca"):
+        tc = N.new("ShaderNodeTexCoord")
+        bump = N.new("ShaderNodeBump")
+        bump.inputs["Strength"].default_value = GY["timbul"]
+        bump.inputs["Distance"].default_value = 0.02
+        Lk(_nd_noise(nt, tc.outputs["Object"], 9.0, 3.0, 0.6), bump.inputs["Height"])
+        Lk(bump.outputs["Normal"], sh.inputs["Normal"])
+    return sh.outputs[0]
+
+
+def _titik_raster(nt, radius):
+    """Titik raster (halftone) di bidang layar, kisi miring 45°: 1 di dalam titik. radius = soket 0..0,7."""
+    N, Lk = nt.nodes, nt.links.new
+    tc = N.new("ShaderNodeTexCoord")
+    sep = N.new("ShaderNodeSeparateXYZ")
+    Lk(tc.outputs["Window"], sep.inputs[0])
+    n = 118.0 if RES[1] >= RES[0] else 74.0          # jumlah sel sepanjang tinggi gambar
+    x = _nd_math(nt, "MULTIPLY", sep.outputs["X"], n * float(RES[0]) / float(RES[1]))
+    y = _nd_math(nt, "MULTIPLY", sep.outputs["Y"], n)
+    u = _nd_math(nt, "MULTIPLY", _nd_math(nt, "ADD", x, y), 0.70711)
+    v = _nd_math(nt, "MULTIPLY", _nd_math(nt, "SUBTRACT", x, y), 0.70711)
+    fu = _nd_math(nt, "SUBTRACT", _nd_math(nt, "FRACT", u), 0.5)
+    fv = _nd_math(nt, "SUBTRACT", _nd_math(nt, "FRACT", v), 0.5)
+    d = _nd_math(nt, "SQRT", _nd_math(nt, "ADD", _nd_math(nt, "MULTIPLY", fu, fu), _nd_math(nt, "MULTIPLY", fv, fv)))
+    return _nd_math(nt, "LESS_THAN", d, radius)
+
+
+def _bayang_gaya(nt, base, skin=False):
+    """Warna akhir bahan "cel" menurut ragam gaya: cahaya adegan -> tingkat warna khas gaya -> dikali warna dasar."""
+    N, Lk = nt.nodes, nt.links.new
+    ragam = GY.get("ragam")
+    if ragam == "anime":      # tiga tingkat warna bertepi tegas + kilau tipis di tepi bentuk
+        return _toon_shade(nt, base, skin=skin, rim=True)
+    if ragam == "kertas":     # hampir rata + serat kertas
+        col = _toon_shade(nt, base, skin=skin, soft=0.6)
+        tc = N.new("ShaderNodeTexCoord")
+        serat = _nd_range(nt, _nd_noise(nt, tc.outputs["Object"], 70.0, 2.0, 0.7), 0.3, 0.7, 0.92, 1.05)
+        return _nd_mix(nt, 1.0, col, serat, "MULTIPLY")
+    c_sh, c_mid, c_lit = lin(L["shadow"]), lin(L["midt"]), lin(L["lit"])
+    if skin:
+        c_sh, c_mid = _mixc(c_sh, lin("#d9a08f"), 0.7), _mixc(c_mid, lin("#f6ddd0"), 0.6)
+    diff = N.new("ShaderNodeBsdfDiffuse")
+    diff.inputs["Color"].default_value = (1, 1, 1, 1)
+    s2r = N.new("ShaderNodeShaderToRGB")
+    Lk(diff.outputs[0], s2r.inputs[0])
+    hi = min(TH[1], 0.98)
+    lo = min(TH[0], hi - 0.12)
+    if ragam == "komik":      # dua warna tegas; sisi gelap diisi titik raster yang membesar makin gelap
+        bw = N.new("ShaderNodeRGBToBW")
+        Lk(s2r.outputs[0], bw.inputs[0])
+        dot = _titik_raster(nt, _nd_range(nt, bw.outputs[0], lo * 0.8, hi, 0.66, 0.0))
+        gelap = _mixc(c_sh, (0.04, 0.04, 0.09, 1.0), 0.3)
+        return _nd_mix(nt, dot, _nd_mix(nt, 1.0, base, _warna_tetap(nt, c_lit), "MULTIPLY"),
+                       _nd_mix(nt, 1.0, base, _warna_tetap(nt, gelap), "MULTIPLY"))
+    # cat air: peralihan terang-gelap lembut, pigmen tidak rata, warna menggenang lebih pekat di tepi bentuk
+    ramp = N.new("ShaderNodeValToRGB")
+    cr = ramp.color_ramp
+    cr.interpolation = "EASE"
+    cr.elements[0].position, cr.elements[0].color = lo * 0.5, _mixc(c_sh, c_lit, 0.3)
+    cr.elements[1].position, cr.elements[1].color = hi, c_lit
+    cr.elements.new((lo + hi) / 2).color = _mixc(c_mid, c_lit, 0.45)
+    Lk(s2r.outputs[0], ramp.inputs["Fac"])
+    col = _nd_mix(nt, 1.0, base, ramp.outputs["Color"], "MULTIPLY")
+    tc = N.new("ShaderNodeTexCoord")
+    pig = _nd_range(nt, _nd_noise(nt, tc.outputs["Object"], 2.6, 4.0, 0.65), 0.28, 0.72, 0.84, 1.1)
+    col = _nd_mix(nt, 1.0, col, pig, "MULTIPLY")
+    lw = N.new("ShaderNodeLayerWeight")
+    lw.inputs["Blend"].default_value = 0.3
+    tepi = _nd_math(nt, "MULTIPLY", _nd_math(nt, "POWER", lw.outputs["Facing"], 2.0), 0.32, clamp=True)
+    return _nd_mix(nt, tepi, col, _nd_mix(nt, 1.0, col, _warna_tetap(nt, (0.7, 0.68, 0.76, 1.0)), "MULTIPLY"))
+
+
+def _akhir_gaya(m, nt, color_socket):
+    """Keluaran bahan "cel" untuk BENDA: kabut jarak + memancar sendiri + tanda pengenal garis tepi."""
+    N, Lk = nt.nodes, nt.links.new
+    emit = N.new("ShaderNodeEmission")
+    out = N.new("ShaderNodeOutputMaterial")
+    Lk(_fog_cel(nt, color_socket), emit.inputs["Color"])
+    Lk(emit.outputs[0], out.inputs["Surface"])
+    _aov(nt)
+    return m
+
+
+def bahan_gaya(hex_, bahan="cat", motif=None, hex2=None):
+    """Bahan benda & latar untuk gaya tambahan (pengganti pbr): palet gaya + pewarnaan khas gaya, tanpa tekstur."""
+    key = ("gaya", hex_, bahan, motif, hex2, HALUS[0])
+    if key not in MATS:
+        m, nt = _new_mat(f"{GAYA} {bahan} {hex_}")
+        c1, c2 = warna_gaya(hex_, bahan), (warna_gaya(hex2, bahan) if hex2 else hex2)
+        if GY["bahan"] == "liat":
+            base = _motif(nt, c1, c2, motif) if motif else _rgb(nt, c1)
+            MATS[key] = _finish(m, nt, _liat(nt, base, bahan))
+        else:
+            base = _motif(nt, c1, c2, motif, lin) if motif else _rgb_cel(nt, c1)
+            MATS[key] = _akhir_gaya(m, nt, _bayang_gaya(nt, base))
+    return MATS[key]
+
+
+def tanah_gaya(kind, g):
+    """Tanah gaya tambahan: bercak besar dua warna (tegas: anime/komik/kertas; lembut: cat air, clay, isometrik)."""
+    m, nt = _new_mat(f"tanah {GAYA} {kind}")
+    N, Lk = nt.nodes, nt.links.new
+    liat = GY["bahan"] == "liat"
+    lembut = liat or GY.get("ragam") == "cat_air"
+    conv = alb if liat else lin
+    wet = bool(L.get("basah")) and not g.get("water") and kind != "salju"
+    base = warna_gaya(shade_hex(g["base"], 0.84) if wet else g["base"])
+    var = warna_gaya(shade_hex(g["var"], 0.84) if wet else g["var"])
+    if liat:   # tanah polos tanpa tekstur memantulkan lebih banyak cahaya: digelapkan supaya tidak tampak pucat
+        base, var = shade_hex(base, 0.8), shade_hex(var, 0.8)
+    geo = N.new("ShaderNodeNewGeometry")
+    ramp = N.new("ShaderNodeValToRGB")
+    cr = ramp.color_ramp
+    cr.interpolation = "EASE" if lembut else "CONSTANT"
+    cr.elements[0].position, cr.elements[0].color = (0.36 if lembut else 0.0), conv(base)
+    cr.elements[1].position, cr.elements[1].color = (0.7 if lembut else 0.57), conv(mix_hex(base, var, 0.7 if lembut else 0.45))
+    Lk(_nd_noise(nt, geo.outputs["Position"], 0.11, 2.0 if lembut else 0.0), ramp.inputs["Fac"])
+    if liat:
+        return _finish(m, nt, _liat(nt, ramp.outputs["Color"], "air" if g.get("water") else "tanah"))
+    return _akhir_gaya(m, nt, _bayang_gaya(nt, ramp.outputs["Color"]))
+
+
+def tokoh_gaya(hex_, skin=False, motif=None, hex2=None):
+    """Bahan TOKOH untuk gaya tambahan. Rancangan tokohnya tetap sama; kulit tidak digeser paletnya."""
+    key = ("tokoh_gaya", hex_, skin, motif, hex2)
+    if key not in MATS:
+        m, nt = _new_mat(f"tokoh {GAYA} {hex_}")
+        c1 = hex_ if skin else warna_gaya(hex_)
+        c2 = hex2 if (skin or not hex2) else warna_gaya(hex2)
+        if GY["bahan"] == "liat":
+            base = _motif(nt, c1, c2, motif) if motif else _rgb(nt, c1)
+            # malam/senja gelap: tokoh sedikit berpendar supaya wajahnya tidak tenggelam dalam gelap
+            MATS[key] = _finish(m, nt, _liat(nt, base, "kulit_orang" if skin else "kain",
+                                             pijar=max(0.0, min(0.45, 0.55 - TH[1]))))
+        else:
+            base = _motif(nt, c1, c2, motif, lin) if motif else _rgb_cel(nt, c1)
+            MATS[key] = _finish_cel(m, nt, _bayang_gaya(nt, base, skin=skin))
+    return MATS[key]
+
+
+# ---- kamera isometrik
+ISO_ELEV = math.atan(1 / math.sqrt(2))    # 35,26°: sudut pandang isometrik sejati
+ISO_SKALA = []                            # lebar gambar (meter) tiap frame
+
+
+def iso_track(track):
+    """Gaya isometrik: kamera biasa -> kamera sejajar (tanpa perspektif). Titik pandang dan lebar gambar tiap bidikan
+    dipertahankan. Arah pandangnya 35 derajat dari atas dan, sepanjang satu shot, tetap di salah satu dari empat
+    arah diagonal (supaya bangunan tampak dua sisinya): dipilih diagonal yang dekat dengan arah kamera sutradara dan
+    paling tidak terhalang benda."""
+    n = len(track)
+    batas = sorted({1} | {c for c in CUTS if 1 < c <= n}) + [n + 1]
+    sc = bpy.context.scene
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    lebar = float(GY.get("lebar", 1.0))
+
+    def arah(az):
+        return Vector((math.cos(ISO_ELEV) * math.cos(az), math.cos(ISO_ELEV) * math.sin(az), math.sin(ISO_ELEV)))
+
+    def selisih(x, y):
+        return abs((x - y + math.pi) % (2 * math.pi) - math.pi)
+
+    out = []
+    for f0, f1 in zip(batas, batas[1:]):
+        seg = track[f0 - 1:f1 - 1]
+        if not seg:
+            continue
+        dx, dy = sum((c - l).x for c, l, _z, _b in seg), sum((c - l).y for c, l, _z, _b in seg)
+        az0 = math.atan2(dy, dx) if abs(dx) + abs(dy) > 1e-6 else -math.pi / 2
+        kandidat = sorted((math.radians(45 + 90 * i) for i in range(4)), key=lambda z: selisih(z, az0))[:2]
+
+        def halangan(az):
+            d, kena = arah(az), 0
+            for _c, look, _z, _b in seg[::max(1, len(seg) // 4)]:
+                for dz in (0.0, 0.7):
+                    try:
+                        kena += bool(sc.ray_cast(dg, look + Vector((0.0, 0.0, dz)) + d * 1.5, d, distance=200.0)[0])
+                    except Exception:   # noqa: BLE001 - tanpa uji halangan pun kamera tetap jadi
+                        pass
+            return kena
+
+        az = min(kandidat, key=lambda z: (halangan(z), selisih(z, az0)))
+        d = arah(az)
+        for cam, look, lens, _blur in seg:
+            ISO_SKALA.append(max((cam - look).length, 1.0) * max(SENSOR_W, SENSOR_H) / lens * lebar)
+            out.append((look + d * 150.0, look, lens, 0.0))
+    return out
+
+
+# ---- pascaolah (kompositor)
+def _gambar_derau(nama, w, h, fn):
+    """Gambar abu-abu buatan untuk kompositor: fn(np, derau, w, h) -> larik h x w bernilai 0..1.
+    derau(sig) = derau halus (derau putih disaring gauss selebar `sig` piksel), simpangan baku 1."""
+    import numpy as np
+    rs = np.random.RandomState(int(SPEC.get("benih", 7)) * 31 + len(nama))
+
+    def derau(sig):
+        f = np.fft.rfft2(rs.standard_normal((h, w)))
+        fy = np.fft.fftfreq(h)[:, None]
+        fx = np.fft.rfftfreq(w)[None, :]
+        n = np.fft.irfft2(f * np.exp(-2.0 * (np.pi * sig) ** 2 * (fx * fx + fy * fy)), s=(h, w))
+        return n / (n.std() + 1e-9)
+
+    a = np.clip(fn(np, derau, w, h), 0.0, 1.0).astype(np.float32)
+    img = bpy.data.images.new(nama, w, h, alpha=False, float_buffer=True)
+    img.colorspace_settings.name = "Non-Color"
+    px = np.empty((h, w, 4), np.float32)
+    px[..., 0] = px[..., 1] = px[..., 2] = a
+    px[..., 3] = 1.0
+    img.pixels.foreach_set(px.ravel())
+    return img
+
+
+def pasca_gaya(sc):
+    """Pascaolah gaya lewat kompositor: garis tepi (anime, komik, cat air), kertas, sapuan cat air, warna film.
+    Gambar milik pengguna (AOV "asli") dikembalikan APA ADANYA di akhir: foto produk tidak pernah ikut diolah."""
+    jenis = GY.get("pasca")
+    if not jenis:
+        return
+    r = sc.render
+    w, h = r.resolution_x, r.resolution_y
+    k = min(w, h) / 720.0
+    vl = bpy.context.view_layer
+    for nama, tp in (("gid", "COLOR"), ("gok", "VALUE"), ("asli", "VALUE")):
+        a = vl.aovs.add()
+        a.name, a.type = nama, tp
+    vl.use_pass_z = True
+    sc.use_nodes = True
+    r.use_compositing = True
+    nt = sc.node_tree
+    N, Lk = nt.nodes, nt.links.new
+    N.clear()
+    rl = N.new("CompositorNodeRLayers")
+    asal = rl.outputs["Image"]
+
+    def pasang(sock, v):
+        if isinstance(v, (int, float, tuple, list)):
+            sock.default_value = v
+        else:
+            Lk(v, sock)
+
+    def cmix(blend, fac, a, b):
+        n = N.new("CompositorNodeMixRGB")
+        n.blend_type = blend
+        for i, v in enumerate((fac, a, b)):
+            pasang(n.inputs[i], v)
+        return n.outputs[0]
+
+    def cmath(op, a, b=None, clamp=False):
+        n = N.new("CompositorNodeMath")
+        n.operation, n.use_clamp = op, clamp
+        pasang(n.inputs[0], a)
+        if b is not None:
+            pasang(n.inputs[1], b)
+        return n.outputs[0]
+
+    def crange(v, a, b, c=0.0, d=1.0):
+        n = N.new("CompositorNodeMapRange")
+        n.use_clamp = True
+        Lk(v, n.inputs["Value"])
+        for nm, x in (("From Min", a), ("From Max", b), ("To Min", c), ("To Max", d)):
+            n.inputs[nm].default_value = x
+        return n.outputs[0]
+
+    def tepi(v, kind):
+        n = N.new("CompositorNodeFilter")
+        n.filter_type = kind
+        Lk(v, n.inputs["Image"])
+        bw = N.new("CompositorNodeRGBToBW")
+        Lk(n.outputs[0], bw.inputs[0])
+        return bw.outputs[0]
+
+    def tebal(v, px):
+        if px == 0:
+            return v
+        n = N.new("CompositorNodeDilateErode")
+        n.mode = "DISTANCE"
+        Lk(v, n.inputs["Mask"])
+        n.inputs["Size"].default_value = int(px)
+        return n.outputs[0]
+
+    def gambar(img):
+        n = N.new("CompositorNodeImage")
+        n.image = img
+        return n.outputs["Image"]
+
+    def tepi_bentuk(px):
+        """Tepi tiap bentuk: perbatasan warna pengenal benda (AOV gid) + lompatan kedalaman (benda di depan benda),
+        dilebarkan px piksel; dekat helai tipis (rumput) dan gambar pengguna tidak ada tepi."""
+        e1 = crange(tepi(rl.outputs["gid"], "SOBEL"), 0.08, 0.35)
+        inv = cmath("DIVIDE", 1.0, rl.outputs["Depth"])          # 1/z: bidang datar -> linear di layar -> tanpa tepi
+        rel = cmath("MULTIPLY", cmath("ABSOLUTE", tepi(inv, "LAPLACE")), cmath("MINIMUM", rl.outputs["Depth"], 3000.0))
+        e = tebal(cmath("MAXIMUM", e1, crange(rel, 0.012, 0.04)), px)
+        langit = cmath("GREATER_THAN", rl.outputs["Depth"], 5000.0)   # langit tidak punya tanda: tetap boleh bertepi
+        boleh = tebal(cmath("MAXIMUM", rl.outputs["gok"], langit), -(px + 2))
+        return cmath("MULTIPLY", e, boleh)
+
+    def garis(img):
+        """Garis tepi semua benda, menipis bersama jarak."""
+        g = GY["garis"]
+        e = tepi_bentuk(max(0, int(round(g["px"] * k - 1.0))))
+        jauh = crange(rl.outputs["Depth"], 45.0, 220.0, 1.0, 0.3)   # benda jauh: garis menipis bersama kabut
+        alpha = cmath("MULTIPLY", e, cmath("MULTIPLY", jauh, float(g["kuat"])), clamp=True)
+        return cmix("MIX", alpha, img, tuple(lin(L["line"])))
+
+    def kertas(kasar):
+        return _gambar_derau("kertas", w, h, lambda np, derau, w_, h_: (
+            0.965 - kasar * (0.022 * np.clip(derau(0.7 * k), -2, 2) + 0.018 * derau(3.0 * k) + 0.008 * derau(22.0 * k))))
+
+    if jenis == "garis":
+        hasil = garis(asal)
+    elif jenis == "kertas":   # tiap bentuk seperti guntingan kertas yang ditumpuk: bayangan tipis di tepinya + serat kertas
+        bl = N.new("CompositorNodeBlur")
+        bl.filter_type = "GAUSS"
+        Lk(tepi_bentuk(max(1, int(round(1.6 * k)))), bl.inputs["Image"])
+        ukur = bl.inputs["Size"].default_value
+        for i in range(min(2, len(ukur))):
+            ukur[i] = 3.5 * k
+        tr = N.new("CompositorNodeTranslate")
+        Lk(bl.outputs[0], tr.inputs["Image"])
+        tr.inputs["X"].default_value, tr.inputs["Y"].default_value = 2.6 * k, -2.6 * k
+        bw = N.new("CompositorNodeRGBToBW")
+        Lk(tr.outputs[0], bw.inputs[0])
+        x = cmix("MIX", cmath("MULTIPLY", bw.outputs[0], 0.5, clamp=True), asal, (0.07, 0.06, 0.09, 1.0))
+        hasil = cmix("MULTIPLY", 1.0, x, gambar(kertas(1.0)))
+    elif jenis == "cat_air":
+        ku = N.new("CompositorNodeKuwahara")
+        ku.variation = "CLASSIC"
+        Lk(asal, ku.inputs["Image"])
+        ku.inputs["Size"].default_value = max(2.0, 3.0 * k)
+        x = garis(ku.outputs[0])
+        x = cmix("MULTIPLY", 1.0, x, gambar(kertas(1.35)))
+
+        def pinggir(np, derau, w_, h_):   # kertas kosong di pinggir gambar, tepinya tidak rata seperti sapuan kuas
+            yy, xx = np.mgrid[0:h_, 0:w_]
+            d = np.minimum(np.minimum(xx, w_ - 1 - xx), np.minimum(yy, h_ - 1 - yy)) / float(min(w_, h_))
+            return (d + 0.012 * derau(14.0 * k) + 0.006 * derau(3.0 * k) - 0.022) / 0.03
+
+        hasil = cmix("MIX", gambar(_gambar_derau("pinggir", w, h, pinggir)), (0.94, 0.92, 0.86, 1.0), x)
+    else:   # film: pendar di bagian terang, bayangan kebiruan & terang kehangatan, kontras, tepi gambar meredup
+        x = asal
+        try:
+            gl = N.new("CompositorNodeGlare")
+            gl.glare_type = "BLOOM"
+            Lk(x, gl.inputs["Image"])
+            for nm, v in (("Threshold", 0.9), ("Strength", 0.22), ("Size", 0.45)):
+                if nm in gl.inputs:
+                    gl.inputs[nm].default_value = v
+            x = gl.outputs["Image"]
+        except Exception as e:   # noqa: BLE001 - tanpa pendar pun tetap jadi
+            warn(f"pendar film dilewati: {e!r}")
+        try:   # kontras lembut berporos di nada tengah (bagian gelap tidak tenggelam jadi hitam)
+            gm = N.new("CompositorNodeGamma")
+            Lk(x, gm.inputs["Image"])
+            gm.inputs["Gamma"].default_value = 1.1
+            x, naik = gm.outputs[0], 0.4 ** -0.1
+        except Exception as e:   # noqa: BLE001
+            naik = 1.0
+            warn(f"kontras film dilewati: {e!r}")
+        cb = N.new("CompositorNodeColorBalance")
+        cb.correction_method = "LIFT_GAMMA_GAIN"
+        Lk(x, cb.inputs["Image"])
+        for sk in cb.inputs:   # terang sedikit hangat, bayangan sedikit kebiruan
+            if sk.type == "RGBA" and sk.name in ("Lift", "Gain"):
+                sk.default_value = {"Lift": (1.0, 1.002, 1.007, 1.0),
+                                    "Gain": (1.03 * naik, 1.0 * naik, 0.93 * naik, 1.0)}[sk.name]
+        x = cb.outputs[0]
+
+        def redup(np, derau, w_, h_):
+            yy, xx = np.mgrid[0:h_, 0:w_]
+            rr = np.sqrt(((xx - w_ / 2) / (w_ / 2)) ** 2 + ((yy - h_ / 2) / (h_ / 2)) ** 2)
+            return 1.0 - 0.34 * np.clip((rr - 0.55) / 0.85, 0.0, 1.0) ** 1.6
+
+        hasil = cmix("MULTIPLY", 1.0, x, gambar(_gambar_derau("redup", w, h, redup)))
+    akhir = cmix("MIX", rl.outputs["asli"], hasil, asal)     # gambar pengguna: kembali ke hasil render apa adanya
+    comp = N.new("CompositorNodeComposite")
+    Lk(akhir, comp.inputs["Image"])
+
+
+# ------------------------------------------------------------------ render
+def setup_render(fps, nframes, frames_dir):
+    sc = bpy.context.scene
+    for eng in ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE"):
+        try:
+            sc.render.engine = eng
+            break
+        except TypeError:
+            continue
+    ee = sc.eevee
+    ee.taa_render_samples = 8 if PREVIEW else int(SPEC.get("sampel", Q["sampel"]))
+    for attr, val in (("use_shadows", True), ("use_gtao", False),
+                      ("shadow_ray_count", 1), ("shadow_step_count", int(SPEC.get("_shadow_steps", Q["steps"]))),
+                      ("shadow_resolution_scale", float(SPEC.get("_shadow_scale", Q["shadow"])))):
+        if hasattr(ee, attr):
+            try:
+                setattr(ee, attr, val)
+            except (TypeError, AttributeError):
+                pass
+    r = sc.render
+    res = SPEC.get("resolusi", [1080, 1920])
+    # resolusi = ukuran video akhir; render boleh lebih kecil lalu diperbesar FFmpeg (gaya kartun tetap tajam)
+    k = 0.5 if PREVIEW else Q["skala"]
+    r.resolution_x, r.resolution_y = int(round(res[0] * k / 2) * 2), int(round(res[1] * k / 2) * 2)
+    r.resolution_percentage = 100
+    r.fps = int(fps)
+    # blur gerak seperti kamera film: gerakan cepat (langkah, roda, tangan) tidak tampak patah-patah di 24 fps.
+    # Bawaan: aktif di render akhir, mati di cuplikan (lebih cepat); scene["blur_gerak"] = true/false memaksa.
+    blur = SPEC.get("blur_gerak")
+    r.use_motion_blur = (not PREVIEW) if blur is None else bool(blur)
+    if r.use_motion_blur:
+        r.motion_blur_shutter = float(SPEC.get("rana", 0.4))
+        if hasattr(r, "motion_blur_position"):
+            r.motion_blur_position = "START"   # rana terbuka mulai tepat di frame: tidak menyeberang ke shot sebelumnya
+        for attr, val in (("motion_blur_steps", int(SPEC.get("_blur_langkah", 1))), ("motion_blur_max", 24),
+                          ("motion_blur_depth_scale", 100.0)):
+            if hasattr(ee, attr):
+                try:
+                    setattr(ee, attr, val)
+                except (TypeError, AttributeError):
+                    pass
+    r.film_transparent = False
+    r.image_settings.file_format = "PNG"
+    r.image_settings.color_mode = "RGB"
+    r.image_settings.compression = 15
+    r.filepath = str(frames_dir / "f_")
+    sc.frame_start, sc.frame_end = 1, nframes
+    for attr, val in (("use_raytracing", bool(Q.get("ao")) and not PREVIEW),):
+        if hasattr(ee, attr):
+            try:
+                setattr(ee, attr, val)
+            except (TypeError, AttributeError):
+                pass
+    looks = (("Filmic", "Medium High Contrast"), ("AgX", "AgX - Medium High Contrast"), ("Standard", "None"))
+    for vt, look in (looks if HUMAN else looks[2:]):
+        try:   # respons warna seperti kamera: sorotan terang tidak "terbakar" putih
+            sc.view_settings.view_transform = vt
+            sc.view_settings.look = look
+            break
+        except TypeError:
+            continue
+    if GY:
+        if GY.get("garis") or GY.get("lapis"):   # garis tepi digambar dari bentuk yang tajam: tanpa blur gerak (seperti animasi gambar tangan)
+            r.use_motion_blur = False
+        pasca_gaya(sc)
+
+
+def text_anchors(frames, actors, fps):
+    """Titik tempel teks di layar (balon kata, label): posisi layar puncak kepala tiap tokoh utama dan puncak tiap
+    benda bernama pada frame-frame itu -> jangkar.json {"fps", "frame": {nomor: {id: [x, y, kedalaman]}}};
+    x, y = 0..1 dari kiri-atas gambar; kedalaman <= 0 = di belakang kamera."""
+    from bpy_extras.object_utils import world_to_camera_view
+    sc = bpy.context.scene
+    out = {}
+    for f in frames:
+        sc.frame_set(int(f))
+        row = {}
+        for aid, a in actors.items():
+            if aid.startswith("fig"):
+                continue
+            v = world_to_camera_view(sc, sc.camera, a.rig["head"].matrix_world @ a.rig["top"])
+            row[aid] = [round(v.x, 4), round(1 - v.y, 4), round(v.z, 2)]
+        for key, th in THINGS.items():
+            if key.startswith("_p") or key in row:
+                continue
+            v = world_to_camera_view(sc, sc.camera, th.ob.matrix_world.translation + Vector((0, 0, th.h)))
+            row[key] = [round(v.x, 4), round(1 - v.y, 4), round(v.z, 2)]
+        out[int(f)] = row
+    sc.frame_set(1)
+    (OUT / "jangkar.json").write_text(json.dumps({"fps": fps, "frame": out}), encoding="utf-8")
+
+
+def main():
+    global L, TH, FOG, COLL, SENSOR_W, SENSOR_H
+    t_start = time.time()
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    sc = bpy.context.scene
+    COLL = sc.collection
+    fps = int(SPEC.get("fps", 24))
+    dur = float(SPEC.get("durasi", 5))
+    nframes = max(1, int(round(dur * fps)))
+    ANIM[0], ANIM[1] = nframes, fps
+    lok = SPEC.get("lokasi") or {}
+    L = dict(WAKTU.get(lok.get("waktu")) or WAKTU["senja"])
+    cuaca = lok.get("cuaca") if lok.get("cuaca") in CUACA else "cerah"
+    if SPACE:   # luar angkasa: cahaya sendiri, tanpa cuaca
+        L, cuaca = dict(ANGKASA), "cerah"
+    mendung = weather_light(cuaca, lok.get("waktu"))   # hujan/badai/salju: langit tertutup, matahari redup
+    if not HUMAN:   # tokoh kartun: warna tampil apa adanya (Standard), jadi cahaya diturunkan supaya benda tidak silau
+        L["energy"], L["amb"], L["sky"] = L["energy"] * 0.86, L["amb"] * 1.0, min(L["sky"], 1.0)
+    if GY:   # gaya tambahan: kuat cahaya & warna garis tepi menurut gaya
+        L["energy"], L["amb"] = L["energy"] * GY.get("energi_k", 1.0), L["amb"] * GY.get("amb_k", 1.0)
+        if GY.get("warna_garis"):
+            L["line"] = GY["warna_garis"]
+    amb = L["amb"] * lum(lin(L["ambient"]))
+    smax = L["energy"] * lum(lin(L["sun"])) / math.pi
+    TH = (amb + 0.1 * smax, amb + 0.42 * smax)
+    kabut = min(0.9, float(lok.get("kabut", 0.6)) + 0.18 * mendung)
+    # kabut jarak (perspektif udara): tipis di cuaca cerah supaya bidikan jauh tetap kontras, tebal bila berkabut
+    FOG = (12.0 + 30 * (1 - kabut), 300.0 - 170 * kabut, min(0.9, 0.1 + 0.55 * kabut))
+    if SPACE:   # tidak ada udara: benda jauh tidak memudar
+        FOG = (1.0e5, 2.0e5, 0.0)
+    iso = bool(GY and GY.get("iso")) and not SPACE
+    if iso:     # kamera sejajar berdiri jauh dari adegan: kabut jarak tidak dipakai
+        FOG = (1.0e5, 2.0e5, 0.0)
+    seed = int(SPEC.get("benih", 7))
+    res = SPEC.get("resolusi", [1080, 1920])
+    aspect = float(res[0]) / float(res[1])
+    SENSOR_W, SENSOR_H = 36.0 * min(1.0, aspect), 36.0 * min(1.0, 1 / aspect)
+
+    props = SPEC.get("properti") or []
+    find_star(props)   # sebelum benda dibangun: bahan planet perlu tahu letak bintangnya
+    build_world(nframes, fps)
+    build_sun()
+    if SPACE:
+        space_fill()
+    else:
+        build_ground(lok.get("tanah", "tanah"))
+
+    # 1. jalur tokoh utama (dari data) -> benda bertitik pasti menghindarinya
+    cast = list(SPEC.get("tokoh") or [])
+    paths = []
+    for data in cast:
+        pts = [v2(data.get("posisi", [0, 0]))] + [v2(a["ke"]) for a in (data.get("aksi") or [])
+                                                    if a.get("jenis") in ("jalan", "lari") and a.get("ke")]
+        paths += list(zip(pts, pts[1:] or pts))
+    place_fixed(props, seed, paths)
+    aim_sun()
+
+    # 2. tokoh utama + kerumunan
+    cast += crowd_data(SPEC.get("figuran"), dur, seed, [a for a, _b in paths], paths)
+    actors = {}
+    for i, data in enumerate(cast):
+        spec = complete_spec(data.get("_spec") or load_character(data.get("karakter") or data["id"]))
+        rig = build_character(data["id"], spec, lod=bool(data.get("_lod")))
+        a = Actor(data, rig, i)
+        actors[a.id] = a
+        if data.get("pegang"):
+            attach_item(a, data["pegang"], seed + i)
+        pts = a.path()
+        for p, q in zip(pts, pts[1:] or pts):
+            CLEAR.append((p, q, 0.9 if data.get("_lod") else 1.1))
+        FOOT.append((pts[-1], 0.3))
+
+    # 3. kamera -> jalur & garis pandangnya juga bebas benda sebaran
+    track, plan = camera_track(SPEC.get("kamera"), actors, fps, nframes)
+    for cam, look, _lens, _blur in track[::6]:
+        CLEAR.append((cam.xy, cam.xy, 0.9))
+        CLEAR.append((cam.xy, look.xy, 0.5))
+    place_scatter(props, seed)
+    if lok.get("hiasan", True) and not SPACE:
+        HALUS[0] = True
+        dress(lok.get("tanah", "tanah"), lok.get("waktu"), random.Random(seed + 5),
+              [cam.xy for cam, _look, _lens, _blur in track[::8]])
+        HALUS[0] = False
+    build_camera(iso_track(track) if iso else track)
+    face_camera()
+    animate(actors, track, fps, nframes)
+    for th in {id(x): x for x in THINGS.values()}.values():
+        th.animate(fps, nframes)
+    animate_joints(fps, nframes)
+    try:   # tumbuhan bergoyang ditiup angin
+        animate_sway(fps, nframes)
+    except Exception as e:   # noqa: BLE001 - hiasan gerak tidak boleh menggagalkan adegan
+        warn(f"goyangan tumbuhan gagal dibuat: {e!r}")
+
+    frames_dir = OUT / "frames"
+    frames_dir.mkdir(parents=True, exist_ok=True)
+    setup_render(fps, nframes, frames_dir)
+    try:   # pemeriksaan: apakah isi naskah benar-benar tampak di layar
+        rep = audit(actors, plan, fps, nframes)
+    except Exception as e:   # pemeriksaan tidak boleh menggagalkan render
+        rep = REPORT
+        warn(f"pemeriksaan adegan gagal dijalankan: {e!r}")
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "laporan.json").write_text(json.dumps(rep, ensure_ascii=False, indent=1), encoding="utf-8")
+    info(f"pemeriksaan: {len(rep['serius'])} masalah serius, {len(rep['peringatan'])} peringatan, figuran "
+         f"{sum(g['ditempatkan'] for g in rep['figuran'])}/{sum(g['diminta'] for g in rep['figuran'])} ditempatkan")
+    if AUDIT_ONLY:
+        return
+    if SPEC.get("jangkar"):   # film dengan teks di layar: catat titik tempelnya (tiap 2 frame; disisipkan saat dipakai)
+        try:
+            text_anchors(STILLS or sorted(set(range(1, nframes + 1, 2)) | {nframes}), actors, fps)
+        except Exception as e:   # noqa: BLE001 - teks tanpa titik tempel masih lebih baik daripada adegan gagal
+            warn(f"titik tempel teks gagal dicatat: {e!r}")
+    # cuaca & efek udara dibangun SETELAH pemeriksaan: hujan/asap tidak boleh dihitung "menutupi wajah" tokoh
+    try:
+        if not SPACE:
+            build_weather(cuaca, lok.get("tanah", "tanah"), track, fps, nframes, seed)
+    except Exception as e:   # noqa: BLE001
+        warn(f"cuaca '{cuaca}' gagal dibuat: {e!r}")
+    efek = [e for e in SPEC.get("efek") or []   # luar angkasa: tidak ada burung, debu tanah atau cipratan air
+            if not (SPACE and isinstance(e, dict) and e.get("jenis") in ("burung", "debu", "percikan"))]
+    build_effects(efek, lok.get("tanah", "tanah"), fps, nframes, seed)
+    info(f"adegan siap dalam {time.time() - t_start:.1f} dtk: {len(bpy.data.objects)} objek, {len(actors)} tokoh, "
+         f"{nframes} frame, mesin {sc.render.engine}")
+
+    def _progress(scene, *_):
+        print(f"PROGRESS {scene.frame_current} {scene.frame_end}", flush=True)
+
+    t_render = time.time()
+    if STILLS:  # hanya beberapa frame (cek cepat tampilan / gambar sampul)
+        for f in STILLS:
+            sc.frame_set(min(max(1, f), nframes))
+            sc.render.filepath = str(frames_dir / f"f_{f:04d}.png")
+            bpy.ops.render.render(write_still=True)
+            print(f"PROGRESS {f} {nframes}", flush=True)
+    else:
+        bpy.app.handlers.render_post.append(_progress)
+        bpy.ops.render.render(animation=True)
+    info(f"render selesai dalam {time.time() - t_render:.1f} dtk")
+
+
+main()

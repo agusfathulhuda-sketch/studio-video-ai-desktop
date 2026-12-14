@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% block title %}Film 3D · Studio Video AI{% endblock %}
+{% block content %}
+<div class="layout">
+  <section class="panel">
+    <h1>🧊 Film 3D baru</h1>
+    <p class="hint">Tulis ceritanya saja. Claude menulis naskah lalu merancang tokoh, benda, dan arahan kamera;
+      ElevenLabs mengisi suara; Blender merender animasi 3D-nya: tokoh kartun di dunia dan benda yang realistis. Setelah video pertama jadi dan kamu tonton,
+      tulis bagian yang perlu dibenahi lalu klik <b>Tata ulang</b>. Bisa video pendek tegak (Shorts/Reels) atau video
+      YouTube mendatar sampai 10 menit.</p>
+    {% if not blender %}
+    <div class="notice">Blender belum ada. Unduh Blender portable (zip) dan ekstrak ke folder <code>blender</code> di
+      proyek ini (lihat README), lalu muat ulang halaman ini.</div>
+    {% endif %}
+    {% if busy %}
+    <div class="notice">Film <b>{{ busy }}</b> masih diproses. Film baru tetap bisa disimpan sekarang, tapi baru bisa
+      dimulai setelah film itu selesai (klik <b>Lanjutkan</b> di halaman filmnya).</div>
+    {% endif %}
+    {% if errors %}
+    <div class="notice">Film belum dibuat karena gambar ini bermasalah:
+      <ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+      Pilih ulang gambarnya (isian lain masih ada di bawah), lalu klik Buat film 3D lagi.</div>
+    {% endif %}
+    <form method="post" action="{{ url_for('film3d_create') }}" class="grid" enctype="multipart/form-data">
+      <label class="full">Cerita / topik / bahan *
+        <textarea name="cerita" rows="9" required placeholder="Tempel di sini: ceritanya, atau topik + fakta-fakta pentingnya (siapa, kapan, di mana, apa yang terjadi, angka-angkanya). Untuk promosi: nama produk, keunggulannya, harga/penawaran, dan ajakan (pesan di mana). Claude hanya memakai fakta yang kamu tulis.">{{ form.get('cerita', '') }}</textarea>
+      </label>
+      <label>Nama film (opsional)
+        <input name="nama" maxlength="60" placeholder="kosongkan = diambil dari baris pertama" value="{{ form.get('nama', '') }}">
+      </label>
+      <label>Jenis video
+        <select name="jenis" id="f3d-jenis">
+          {% for key, label in kinds.items() %}<option value="{{ key }}" {{ 'selected' if form.get('jenis', '') == key }}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      {# Isian dari "Gaya gambar" sampai "Model ElevenLabs" juga ada di Channel Harian (templates/channel.html, bagian
+         "Video & suara") dengan label dan urutan yang sama: kalau menambah atau mengubah isian di sini, samakan di sana. #}
+      <label>Gaya gambar
+        <select name="gaya">
+          {% for key, label in styles.items() %}<option value="{{ key }}" {{ 'selected' if form.get('gaya', '') == key }}>{{ label }}</option>{% endfor %}
+        </select>
+        <span class="hint small">Contoh tiap gaya: buka 🖼 di bawah formulir.</span>
+      </label>
+      <label>Teks di layar
+        <span class="radio"><input type="checkbox" name="teks_layar" id="f3d-teks" value="1" {{ 'checked' if form.get('teks_layar') == '1' }}>
+          Balon kata, label, dan kartu angka di atas gambar</span>
+      </label>
+      <label class="full">Gambar produk / bahan promosi (opsional, paling banyak {{ images_max }})
+        <input type="file" name="gambar" id="f3d-gambar" accept="image/png,image/jpeg,image/webp" multiple>
+        <span class="hint small">Foto produk, logo, atau tangkapan layar. Gambarnya ditampilkan apa adanya di dalam
+          film: tidak dicerminkan, tidak diwarnai ulang, tidak dipotong. PNG berlatar tembus pandang tampil sebagai
+          guntingan bendanya saja.</span>
+        <span id="f3d-catatan"></span>
+      </label>
+      <label>Bentuk video
+        <select name="format">
+          {% for key, label in formats.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Durasi target
+        <select name="detik">
+          {% for d, label in seconds %}<option value="{{ d }}" {{ 'selected' if d == 40 }}>{{ label }}{{ ' (video panjang)' if d >= 120 }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Jumlah latar minimal
+        <input type="number" name="latar_min" min="2" max="{{ sets_max }}" step="1" placeholder="otomatis" value="{{ form.get('latar_min', '') }}">
+        <span class="hint small">Paling sedikit berapa tempat berbeda yang tampil di video. Kosongkan kalau terserah Claude.</span>
+      </label>
+      <label>Kualitas render
+        <select name="kualitas">
+          {% for key, label in qualities.items() %}<option value="{{ key }}" {{ 'selected' if key == 'standar' }}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Bahasa narasi
+        <select name="bahasa">
+          {% for l in languages %}<option>{{ l }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Suara ElevenLabs
+        {% if el_voices %}
+        <select name="suara">
+          {% for v in el_voices %}<option value="{{ v.voice_id }}">{{ '🇮🇩 ' if v.indo }}{{ v.name }} ({{ v.tag }}){{ ' — ' ~ v.desc if v.desc }}</option>{% endfor %}
+        </select>
+        {% else %}
+        <input name="suara" placeholder="tempel voice ID di sini (kosong = suara default)">
+        <span class="hint small">{% if el_voices_error %}⚠️ {{ el_voices_error }}{% elif not keys.elevenlabs %}Isi API key ElevenLabs di ⚙️ Pengaturan API dulu.{% endif %}</span>
+        {% endif %}
+      </label>
+      <label>Model ElevenLabs
+        <select name="model">
+          {% for key, label in el_models.items() %}<option value="{{ key }}" {{ 'selected' if default_el_model == key }}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <div class="actions full">
+        <button class="btn primary">🎬 Buat film 3D</button>
+      </div>
+    </form>
+    <p class="hint small">Lama pembuatan film 40 detik kira-kira 50–75 menit: naskah ±10–15 menit, benda baru ±10–15 menit,
+      pemeriksaan ±10 menit, render ±20–30 menit (kualitas standar). Halaman boleh ditutup selama menunggu, tetapi jendela hitam
+      <code>start.bat</code> jangan ditutup. Kalau terhenti, buka filmnya lalu klik <b>Lanjutkan</b>: yang sudah jadi
+      tidak dibuat ulang.</p>
+    <p class="hint small"><b>Video promosi:</b> pilih jenis <b>Promosi produk / jasa</b>, tulis nama produk,
+      keunggulan, harga/penawaran, dan ajakannya, lalu unggah foto produknya dan beri keterangan singkat tiap foto
+      (nama produk, apa yang tampak). Claude melihat fotonya sebelum menulis, hanya memakai klaim dan harga yang kamu
+      tulis, dan menampilkan foto itu di sedikitnya separuh adegan termasuk adegan penutup. Foto produk tidak pernah
+      dibuat ulang jadi benda 3D tiruan. <b>Teks di layar</b> bisa diubah lewat Tata ulang tanpa merender
+      ulang adegannya.</p>
+    <p class="hint small"><b>Gaya gambar:</b> daftarnya sama dengan gaya ilustrasi video 2D. Gaya hanya mengubah cara
+      dunia, benda, dan warnanya digambar: tokohnya tetap kartun yang sama, dan foto produk yang kamu unggah selalu
+      tampil apa adanya di semua gaya. <b>Biar Claude yang pilih</b> = Claude memilih satu gaya dari isi bahanmu
+      sebelum menulis naskah. <b>Isometrik</b> melihat adegan dari atas-samping, jadi langit dan latar jauh tidak
+      tampak. Adegan luar angkasa (planet, bintang) tetap realistis di semua gaya. Gaya dipilih saat film dibuat dan
+      tidak berubah lewat Tata ulang.</p>
+    <details class="contoh-gaya"><summary>🖼 Lihat contoh tiap gaya gambar</summary>
+      <img src="{{ url_for('static', filename='gaya_contoh.jpg', v=app_version) }}" loading="lazy"
+           alt="Adegan yang sama digambar dengan tiap gaya: realistis, flat, clay, sinematik, anime, cat air, isometrik, komik, kertas potong">
+    </details>
+    <p class="hint small"><b>Jumlah latar minimal:</b> tanpa diisi, Claude memakai 3–5 latar untuk video pendek dan
+      kira-kira satu latar tiap 3–4 adegan untuk video panjang. Kalau diisi, Claude wajib menyebar adegannya ke
+      sedikitnya sebanyak itu tempat yang tampak jelas berbeda, dan mesin menghitungnya lagi sebelum render. Satu adegan
+      hanya bermain di satu latar, jadi angkanya tidak bisa melebihi jumlah adegan (kira-kira satu adegan tiap 7 detik:
+      40 detik ≈ 6 adegan, 60 detik ≈ 8 adegan).</p>
+    <p class="hint small"><b>Video panjang (2–10 menit):</b> Claude menulis kerangka cerita dan seluruh narasinya dulu,
+      lalu menata adegannya bab demi bab. Tulis bahan yang lebih lengkap (kira-kira satu halaman untuk 5 menit) karena
+      Claude hanya memakai fakta yang kamu tulis. Perkiraan lama pembuatan dengan kualitas standar di komputer ini:
+      3 menit ±3 jam, 5 menit ±4,5 jam, 10 menit ±8 jam; hampir semuanya waktu render, jadi komputer boleh ditinggal.
+      Suara ElevenLabs terpakai kira-kira 700 karakter per menit video (10 menit ±7.000 karakter).</p>
+  </section>
+
+  <section class="panel">
+    <h2>Film</h2>
+    {% if not films %}<p class="hint">Belum ada film.</p>{% endif %}
+    <ul class="projects">
+      {% for f in films %}
+      <li>
+        <a href="{{ url_for('film3d_film', fid=f.id) }}">
+          <strong>{{ f.judul }}</strong>
+          <span class="muted">{{ f.id }}</span>
+        </a>
+        {% if f.running %}<span class="chip run">berjalan…</span>
+        {% elif f.has_video %}<span class="chip ok">video ✓</span>
+        {% else %}<span class="chip">belum jadi</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+</div>
+<script>
+(function () {
+  var pick = document.getElementById('f3d-gambar'), box = document.getElementById('f3d-catatan');
+  var kind = document.getElementById('f3d-jenis'), text = document.getElementById('f3d-teks');
+  if (pick && box) pick.addEventListener('change', function () {
+    box.textContent = '';
+    Array.prototype.slice.call(pick.files, 0, {{ images_max }}).forEach(function (file, i) {
+      var row = document.createElement('input');
+      row.name = 'catatan_gambar';
+      row.maxLength = 300;
+      row.placeholder = 'Keterangan ' + file.name + ': nama produk / apa yang tampak di gambar ini';
+      row.style.marginTop = '6px';
+      box.appendChild(row);
+    });
+  });
+  if (kind && text) kind.addEventListener('change', function () {
+    if (kind.value === 'promosi') text.checked = true;   // promosi biasanya butuh nama produk, harga, ajakan di layar
+  });
+})();
+</script>
+{% endblock %}

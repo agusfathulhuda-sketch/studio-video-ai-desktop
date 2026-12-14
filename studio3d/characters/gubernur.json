@@ -1,0 +1,38 @@
+{
+  "id": "gubernur",
+  "nama": "Baron Sloet van de Beele",
+  "deskripsi": "Gubernur Jenderal Hindia Belanda bertubuh gemuk dengan seragam biru tua, tanda pangkat emas dan selempang kebesaran.",
+  "usia": "dewasa",
+  "badan": "gemuk",
+  "tinggi": 1.05,
+  "kulit": "#f0cfb5",
+  "rambut": {
+    "model": "botak_tepi",
+    "warna": "#d8d4cc"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#1f2a4a",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "epolet",
+    "selempang"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#f2f0e8"
+  },
+  "sepatu": "#111111",
+  "wajah": {
+    "kumis": true,
+    "jenggot": true,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "id": "warga_perempuan",
+  "nama": "Warga Perempuan",
+  "deskripsi": "Warga desa perempuan berkebaya dan bersanggul dengan selendang di bahu yang ikut menonton.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 0.97,
+  "kulit": "#9a6644",
+  "rambut": {
+    "model": "sanggul",
+    "warna": "#1a1410"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#c96b5a",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "syal"
+  ],
+  "bawahan": {
+    "model": "rok_panjang",
+    "warna": "#5a3a2a"
+  },
+  "sepatu": "#6a4a32",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}

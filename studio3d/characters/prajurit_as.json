@@ -1,0 +1,37 @@
+{
+  "id": "prajurit_as",
+  "nama": "Prajurit Amerika",
+  "deskripsi": "Prajurit infanteri AS tahun 1952 berseragam hijau zaitun dengan ransel di punggung.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1,
+  "kulit": "#e8c4a0",
+  "rambut": {
+    "model": "cepak",
+    "warna": "#6b4a2a"
+  },
+  "penutup_kepala": {
+    "model": "topi",
+    "warna": "#4a4f30"
+  },
+  "baju": {
+    "warna": "#55583a",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "ransel"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#4a4c32"
+  },
+  "sepatu": "#3a2a1a",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}

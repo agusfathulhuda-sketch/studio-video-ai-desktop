@@ -1,0 +1,34 @@
+{
+  "id": "penduduk",
+  "nama": "Mbah Desa",
+  "deskripsi": "Kakek penduduk desa Bumisegoro berblangkon dan bersarung yang tahu soal bangunan besar di hutan.",
+  "kelamin": "pria",
+  "ras": "asia",
+  "usia": "lansia",
+  "badan": "kurus",
+  "tinggi": 0.95,
+  "kulit": "#a8724a",
+  "rambut": {
+    "model": "botak_tepi",
+    "warna": "#d9d9d9"
+  },
+  "penutup_kepala": {
+    "model": "blangkon",
+    "warna": "#5c3a1e"
+  },
+  "baju": {
+    "warna": "#7a6a4f",
+    "lengan": "panjang"
+  },
+  "bawahan": {
+    "model": "sarung",
+    "warna": "#8b2e2e"
+  },
+  "sepatu": "#4a3020",
+  "wajah": {
+    "kumis": true,
+    "jenggot": true,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

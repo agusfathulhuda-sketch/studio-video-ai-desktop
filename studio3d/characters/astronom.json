@@ -1,0 +1,37 @@
+{
+  "id": "astronom",
+  "nama": "Sang Astronom",
+  "deskripsi": "Astronom pria kurus berkacamata yang teliti mengamati cahaya bintang.",
+  "usia": "dewasa",
+  "badan": "kurus",
+  "tinggi": 1.05,
+  "kulit": "#d9b08c",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#2b2118"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#f2f2f0",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "dasi"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#2f3a4a"
+  },
+  "sepatu": "#3b2a1e",
+  "wajah": {
+    "kumis": true,
+    "jenggot": false,
+    "kacamata": true,
+    "pipi_merah": false
+  }
+}

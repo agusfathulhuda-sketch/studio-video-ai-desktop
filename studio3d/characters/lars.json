@@ -1,0 +1,37 @@
+{
+  "id": "lars",
+  "nama": "Lars Ulrich",
+  "deskripsi": "Drummer Metallica yang sejak September sudah memberi petunjuk tentang batas baru yang akan datang.",
+  "usia": "dewasa",
+  "badan": "kurus",
+  "tinggi": 0.92,
+  "kulit": "#f0cfb4",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#6b4a2e"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#1c1f26",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "syal"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#2b2b2b"
+  },
+  "sepatu": "#111111",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}

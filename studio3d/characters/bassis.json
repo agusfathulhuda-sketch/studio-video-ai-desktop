@@ -1,0 +1,35 @@
+{
+  "id": "bassis",
+  "nama": "Bassis",
+  "deskripsi": "Pemain bass berbadan kekar dengan rambut panjang terurai.",
+  "usia": "dewasa",
+  "badan": "gemuk",
+  "tinggi": 1,
+  "kulit": "#c58c62",
+  "rambut": {
+    "model": "panjang",
+    "warna": "#140f0b"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#5a1e1e",
+    "lengan": "tanpa",
+    "motif": "polos",
+    "kancing": false
+  },
+  "aksesori": [],
+  "bawahan": {
+    "model": "celana_pendek",
+    "warna": "#1a1a1a"
+  },
+  "sepatu": "#222222",
+  "wajah": {
+    "kumis": true,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

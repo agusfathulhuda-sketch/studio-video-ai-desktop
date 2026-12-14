@@ -1,0 +1,38 @@
+{
+  "id": "pemenang",
+  "nama": "Pemenang undian",
+  "deskripsi": "Pemenang undian dari Amerika Latin berjaket musim dingin merah dan membawa ransel.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1,
+  "kulit": "#c99470",
+  "rambut": {
+    "model": "kuncir",
+    "warna": "#20160f"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#c8202a",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "ransel",
+    "syal"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#1f2a44"
+  },
+  "sepatu": "#f0f0f0",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}

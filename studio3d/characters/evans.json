@@ -1,0 +1,37 @@
+{
+  "id": "evans",
+  "nama": "Ronald Evans",
+  "deskripsi": "Pilot modul komando yang tetap mengorbit Bulan, berpakaian penerbangan putih krem dengan syal biru tua.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 0.97,
+  "kulit": "#dcb48e",
+  "rambut": {
+    "model": "cepak",
+    "warna": "#2a1f18"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#ffffff"
+  },
+  "baju": {
+    "warna": "#ece6d6",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "syal"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#e4ddcb"
+  },
+  "sepatu": "#8a8a86",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "id": "tentara_rok",
+  "nama": "Prajurit Korea Selatan",
+  "deskripsi": "Prajurit Angkatan Darat Republik Korea berseragam hijau pucat dengan tas selempang.",
+  "usia": "dewasa",
+  "badan": "kurus",
+  "tinggi": 0.97,
+  "kulit": "#e2b88f",
+  "rambut": {
+    "model": "cepak",
+    "warna": "#111111"
+  },
+  "penutup_kepala": {
+    "model": "topi",
+    "warna": "#7d8455"
+  },
+  "baju": {
+    "warna": "#8a8c5e",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "tas"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#74774c"
+  },
+  "sepatu": "#222222",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

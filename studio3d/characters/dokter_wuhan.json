@@ -1,0 +1,35 @@
+{
+  "id": "dokter_wuhan",
+  "nama": "Dokter",
+  "deskripsi": "Dokter perempuan di klinik Wuhan berjas putih yang memeriksa pasien pertama.",
+  "usia": "dewasa",
+  "badan": "kurus",
+  "tinggi": 1.02,
+  "kulit": "#f0d2b0",
+  "rambut": {
+    "model": "kuncir",
+    "warna": "#141414"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#f5f5f5",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#8fb3d1"
+  },
+  "sepatu": "#ffffff",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": true,
+    "pipi_merah": false
+  }
+}

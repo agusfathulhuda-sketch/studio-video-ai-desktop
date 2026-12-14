@@ -1,0 +1,35 @@
+{
+  "id": "ayah",
+  "nama": "Ayah",
+  "deskripsi": "Ayah berpeci dan berkemeja kotak-kotak di kampung Indonesia.",
+  "usia": "dewasa",
+  "badan": "gemuk",
+  "tinggi": 1.04,
+  "kulit": "#b07a50",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#151515"
+  },
+  "penutup_kepala": {
+    "model": "peci",
+    "warna": "#151515"
+  },
+  "baju": {
+    "warna": "#3f7a4a",
+    "lengan": "pendek",
+    "motif": "kotak",
+    "kancing": true
+  },
+  "aksesori": [],
+  "bawahan": {
+    "model": "sarung",
+    "warna": "#6a2a2a"
+  },
+  "sepatu": "#3a2a1a",
+  "wajah": {
+    "kumis": true,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

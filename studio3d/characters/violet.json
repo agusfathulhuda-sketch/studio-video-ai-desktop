@@ -1,0 +1,39 @@
+{
+  "id": "violet",
+  "nama": "Violet Jessop",
+  "deskripsi": "Perawat kapal yang tenang dan tangguh, berseragam biru muda dengan celemek putih.",
+  "kelamin": "wanita",
+  "ras": "eropa",
+  "usia": "dewasa",
+  "badan": "kurus",
+  "tinggi": 1,
+  "kulit": "#f1c9a5",
+  "rambut": {
+    "model": "sanggul",
+    "warna": "#5a3a22"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#8fb8de",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "celemek"
+  ],
+  "bawahan": {
+    "model": "rok_panjang",
+    "warna": "#7aa6cf"
+  },
+  "sepatu": "#2a2a2a",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}

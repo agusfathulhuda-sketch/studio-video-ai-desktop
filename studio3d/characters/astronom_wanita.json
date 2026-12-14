@@ -1,0 +1,37 @@
+{
+  "id": "astronom_wanita",
+  "nama": "Rekan Astronom",
+  "deskripsi": "Astronom perempuan bersemangat yang mencatat data dan menjelaskan cara kerja cahaya.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 0.98,
+  "kulit": "#c68e65",
+  "rambut": {
+    "model": "kuncir",
+    "warna": "#5a3a22"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#3f6fb5",
+    "lengan": "panjang",
+    "motif": "garis",
+    "kancing": true
+  },
+  "aksesori": [
+    "syal"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#4a4a52"
+  },
+  "sepatu": "#222222",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}

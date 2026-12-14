@@ -1,0 +1,37 @@
+{
+  "id": "tentara_as",
+  "nama": "Prajurit Amerika",
+  "deskripsi": "Prajurit infanteri Amerika berseragam hijau zaitun dengan ransel dan senapan.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1,
+  "kulit": "#c99a72",
+  "rambut": {
+    "model": "cepak",
+    "warna": "#2e2016"
+  },
+  "penutup_kepala": {
+    "model": "topi",
+    "warna": "#556b2f"
+  },
+  "baju": {
+    "warna": "#6b7048",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "ransel"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#5a5e3c"
+  },
+  "sepatu": "#2b1f14",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

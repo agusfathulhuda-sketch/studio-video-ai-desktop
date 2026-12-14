@@ -1,0 +1,37 @@
+{
+  "id": "qin_jiwei",
+  "nama": "Qin Jiwei",
+  "deskripsi": "Komandan Korps ke-15 Tentara Sukarelawan Rakyat Tiongkok berseragam hijau-khaki sederhana tanpa tanda pangkat.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1,
+  "kulit": "#e0b98f",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#1a1a1a"
+  },
+  "penutup_kepala": {
+    "model": "topi",
+    "warna": "#6f6f45"
+  },
+  "baju": {
+    "warna": "#6f6f45",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "tas"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#6a6a42"
+  },
+  "sepatu": "#2f2f2f",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

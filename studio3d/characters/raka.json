@@ -1,0 +1,34 @@
+{
+  "id": "raka",
+  "nama": "Raka",
+  "deskripsi": "Remaja laki-laki penjelajah sejarah yang ceria, kaos kuning mustard, celana jins biru tua.",
+  "kelamin": "pria",
+  "ras": "asia",
+  "usia": "remaja",
+  "badan": "sedang",
+  "tinggi": 1.0,
+  "kulit": "#c98d62",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#24170f"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#e8a628",
+    "lengan": "pendek"
+  },
+  "bawahan": {
+    "model": "celana",
+    "warna": "#2f4a78"
+  },
+  "sepatu": "#f2f2f2",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}

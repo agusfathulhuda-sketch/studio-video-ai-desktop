@@ -1,0 +1,37 @@
+{
+  "id": "saksi",
+  "nama": "Saksi",
+  "deskripsi": "Warga setempat yang ikut menonton, memakai jaket tebal hijau zaitun.",
+  "kelamin": "pria",
+  "ras": "eropa",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1,
+  "kulit": "#d6a37c",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#3a2a1c"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#5b6b4a",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#2d2d33"
+  },
+  "sepatu": "#1b1b1b",
+  "wajah": {
+    "kumis": true,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}

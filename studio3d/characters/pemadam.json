@@ -1,0 +1,35 @@
+{
+  "id": "pemadam",
+  "nama": "Petugas Pemadam",
+  "deskripsi": "Petugas pemadam kebakaran pemberani berseragam cokelat muda bergaris reflektif dengan helm kuning.",
+  "usia": "dewasa",
+  "badan": "gemuk",
+  "tinggi": 1.05,
+  "kulit": "#c98e64",
+  "rambut": {
+    "model": "cepak",
+    "warna": "#1e1510"
+  },
+  "penutup_kepala": {
+    "model": "topi",
+    "warna": "#d4a41c"
+  },
+  "baju": {
+    "warna": "#b8955a",
+    "lengan": "panjang",
+    "motif": "garis",
+    "kancing": true
+  },
+  "aksesori": [],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#a8854c"
+  },
+  "sepatu": "#111111",
+  "wajah": {
+    "kumis": true,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

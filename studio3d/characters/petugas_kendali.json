@@ -1,0 +1,37 @@
+{
+  "id": "petugas_kendali",
+  "nama": "Petugas Mission Control",
+  "deskripsi": "Petugas ruang kendali NASA tahun 1972 berkemeja putih lengan pendek, berdasi gelap dan berkacamata.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1,
+  "kulit": "#e6c3a0",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#4a3424"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#ffffff"
+  },
+  "baju": {
+    "warna": "#fbfbf8",
+    "lengan": "pendek",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "dasi"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#3a3f4a"
+  },
+  "sepatu": "#1e1a16",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": true,
+    "pipi_merah": false
+  }
+}

@@ -1,9 +1,11 @@
 """Agent NASKAH — Claude sebagai sutradara kreatif: dari naskah/product knowledge + aset user,
 Claude menyusun scene, narasi, prompt ilustrasi AI, dan penempatan aset (JSON terstruktur).
 
-Dua cara memanggil Claude (atur SCRIPT_PROVIDER di .env):
-- "claude_max": lewat Claude Code (mode -p) yang login dengan langganan Claude Max/Pro.
-- "api"       : lewat Claude API dengan ANTHROPIC_API_KEY.
+Dua cara memanggil Claude; akunnya diatur di halaman ⚙️ Pengaturan API (gudang kunci, `kunci.py`):
+- akun "login": lewat Claude Code (mode -p) yang login dengan langganan Claude (Pro/Max/Team) di PC ini. Kredensialnya
+                disimpan Claude Code sendiri; aplikasi ini tidak pernah membaca atau menyalinnya.
+- akun "api"  : lewat Claude API dengan API key Anthropic (bayar per pemakaian).
+Boleh lebih dari satu akun: kalau akun teratas kena batas pemakaian atau ditolak, akun berikutnya dicoba otomatis.
 """
 import json
 import os
@@ -15,9 +17,10 @@ from pathlib import Path
 
 import anthropic
 
+import kunci
 from agents import assets as assets_store
 from agents.animator import ACTIONS
-from config import ART_STYLES, CLAUDE_EFFORT, CLAUDE_MODEL, DEFAULT_PALETTE, SCRIPT_PROVIDER, find_claude_cli
+from config import ART_STYLES, DEFAULT_PALETTE, find_claude_cli
 
 LAYOUTS = ["illustration", "animation", "asset", "statement", "list", "stat", "cta"]
 MOTIONS = ["zoom_in", "zoom_out", "pan_left", "pan_right", "pan_up", "pan_down"]
@@ -206,6 +209,8 @@ def _brief(settings: dict) -> str:
         lines.append(f"Target audience: {settings['audience']}")
     if settings.get("brand"):
         lines.append(f"Brand / account name: {settings['brand']}")
+    if (settings.get("brief_notes") or "").strip():  # mis. arahan dari Channel Harian
+        lines.append(f"Extra directions: {settings['brief_notes'].strip()}")
     lines += [
         f"Illustration style: {style}",
         visual,
@@ -234,35 +239,52 @@ def _asset_blocks(pdir: Path) -> list[dict]:
 def _call(content: list[dict], pdir: Path) -> dict:
     asset_ids = [a["id"] for a in assets_store.load(pdir)]
     schema = script_schema(asset_ids)
-    raw = _call_api(content, schema) if SCRIPT_PROVIDER == "api" else _call_claude_code(content, schema)
-    return clean_script(raw, asset_ids)
+    return clean_script(_claude(content, schema), asset_ids)
 
 
-# ----------------------------------------------------------------------------- Claude Max
+def _claude(content: list[dict], schema: dict, system: str | None = None, timeout: int = 900) -> dict:
+    """Satu permintaan ke Claude lewat akun teratas di gudang kunci; akun yang kena batas/ditolak dilewati otomatis."""
+    def satu(akun: dict) -> dict:
+        if akun["jenis"] == "api":
+            return _call_api(content, schema, system, akun["nilai"])
+        return _call_claude_code(content, schema, system, timeout, akun)
+
+    return kunci.jalankan("claude", satu)
+
+
+# ----------------------------------------------------------------------------- Claude Code (login langganan)
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-# Variabel ini dibuang supaya Claude Code memakai login Max, bukan API key / sesi lain.
+# Variabel ini dibuang supaya Claude Code memakai login langganannya, bukan API key / sesi lain.
 _STRIP_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT")
 
 
-def _cli_env() -> dict:
-    return {k: v for k, v in os.environ.items() if k not in _STRIP_ENV}
+def _cli_env(akun: dict | None = None) -> dict:
+    """Lingkungan untuk menjalankan Claude Code. Akun login tambahan punya folder login sendiri (CLAUDE_CONFIG_DIR);
+    akun bawaan memakai login Claude Code PC ini apa adanya."""
+    env = {k: v for k, v in os.environ.items() if k not in _STRIP_ENV}
+    prof = kunci.profil(akun) if akun else None
+    if prof:
+        prof.mkdir(parents=True, exist_ok=True)
+        env["CLAUDE_CONFIG_DIR"] = str(prof)
+        env.pop("CLAUDE_CODE_OAUTH_TOKEN", None)   # token di lingkungan akan mengalahkan login folder ini
+    return env
 
 
-def _call_claude_code(content: list[dict], schema: dict) -> dict:
+def _call_claude_code(content: list[dict], schema: dict, system: str | None = None, timeout: int = 900,
+                      akun: dict | None = None) -> dict:
     exe = find_claude_cli()
     if not exe:
-        raise RuntimeError(
-            "Claude Code tidak ditemukan. Pasang ekstensi Claude Code di VS Code (atau CLI-nya), "
-            "lalu login dengan akun Claude Max."
-        )
+        raise kunci.Ganti("salah", "Claude Code belum terpasang di PC ini. Buka ⚙️ Pengaturan API → Pasang Claude Code, "
+                                   "lalu login dengan akun Claude.")
+    pilihan = kunci.opsi()
     cmd = [
         exe, "-p",
         "--input-format", "stream-json",   # supaya gambar aset bisa ikut dikirim
         "--output-format", "stream-json", "--verbose",
         "--json-schema", json.dumps(schema),
-        "--system-prompt", SYSTEM_PROMPT,
-        "--model", CLAUDE_MODEL,
-        "--effort", CLAUDE_EFFORT,
+        "--system-prompt-file", "",        # diisi di bawah: aturan dikirim lewat berkas, bukan lewat baris perintah
+        "--model", pilihan["claude_model"],
+        "--effort", pilihan["claude_effort"],
         "--tools", "",                 # tidak perlu tool apa pun, hanya menulis
         "--setting-sources", "",       # abaikan hook/plugin/setting pribadi
         "--strict-mcp-config",
@@ -270,14 +292,21 @@ def _call_claude_code(content: list[dict], schema: dict) -> dict:
         "--no-session-persistence",
     ]
     message = {"type": "user", "message": {"role": "user", "content": content}}
-    with tempfile.TemporaryDirectory() as cwd:  # folder kosong: tidak membaca file proyek
+    # Aturan (system prompt) dikirim lewat BERKAS. Windows membatasi baris perintah 32.767 huruf, dan aturan sutradara
+    # 3D + skema JSON sudah mendekati batas itu: sedikit lebih panjang saja -> [WinError 206] dan film gagal dibuat.
+    with tempfile.TemporaryDirectory() as cwd, tempfile.TemporaryDirectory() as side:  # cwd kosong: tidak membaca file proyek
+        rules = Path(side) / "aturan.txt"
+        rules.write_text(system or SYSTEM_PROMPT, encoding="utf-8")
+        cmd[cmd.index("--system-prompt-file") + 1] = str(rules)
+        if len(subprocess.list2cmdline(cmd)) > 32000:
+            raise RuntimeError("Permintaan ke Claude Code terlalu panjang untuk Windows (skema jawaban terlalu besar).")
         try:
             r = subprocess.run(
                 cmd, input=json.dumps(message) + "\n", capture_output=True, text=True, encoding="utf-8",
-                errors="replace", cwd=cwd, env=_cli_env(), timeout=900, creationflags=NO_WINDOW,
+                errors="replace", cwd=cwd, env=_cli_env(akun), timeout=timeout, creationflags=NO_WINDOW,
             )
         except subprocess.TimeoutExpired as e:
-            raise RuntimeError("Claude Code terlalu lama menjawab (>15 menit). Coba lagi.") from e
+            raise RuntimeError(f"Claude Code terlalu lama menjawab (>{timeout // 60} menit). Coba lagi.") from e
     data = {}
     for line in r.stdout.splitlines():
         try:
@@ -290,9 +319,11 @@ def _call_claude_code(content: list[dict], schema: dict) -> dict:
         detail = str(data.get("result") or r.stderr or r.stdout[-400:] or "").strip()[:400]
         low = detail.lower()
         if "login" in low or "auth" in low or "api key" in low:
-            raise RuntimeError("Claude Code belum login. Buka Claude Code di VS Code lalu login dengan akun Claude Max.")
+            _auth_cache.clear()
+            raise kunci.Ganti("salah", "Claude Code belum login. Buka ⚙️ Pengaturan API lalu klik Login pada akun Claude itu.")
         if "limit" in low or "usage" in low:
-            raise RuntimeError(f"Kuota Claude Max sedang habis / kena batas pemakaian. Tunggu reset lalu coba lagi. ({detail})")
+            raise kunci.Ganti("kuota", f"Kuota langganan Claude sedang habis / kena batas pemakaian. Tunggu reset lalu "
+                                       f"coba lagi. ({detail})")
         raise RuntimeError(f"Claude Code gagal: {detail or 'tidak ada keterangan'}")
     script = data.get("structured_output")
     if not script:
@@ -303,59 +334,140 @@ def _call_claude_code(content: list[dict], schema: dict) -> dict:
     return script
 
 
-_auth_cache: dict = {"t": 0.0, "value": None}
+_auth_cache: dict = {}   # folder login ("" = bawaan PC) -> {"t", "value"}
 
 
-def claude_max_status() -> dict:
-    """Status login Claude Code (di-cache 5 menit supaya halaman tetap cepat)."""
-    if time.time() - _auth_cache["t"] < 300 and _auth_cache["value"] is not None:
-        return _auth_cache["value"]
+def _mask_email(email: str) -> str:
+    name, _, domain = str(email or "").partition("@")
+    return f"{name[:2]}…@{domain}" if name and domain else ""
+
+
+def claude_status(akun: dict | None = None, fresh: bool = False) -> dict:
+    """Status login Claude Code untuk satu akun login (di-cache 5 menit supaya halaman tetap cepat).
+    -> {found, logged_in, plan, akun}; `akun` = alamat email yang disamarkan (untuk membedakan beberapa login)."""
+    prof = kunci.profil(akun) if akun else None
+    key = str(prof or "")
+    c = _auth_cache.get(key)
+    if c and not fresh and time.time() - c["t"] < 300:
+        return c["value"]
     exe = find_claude_cli()
-    value = {"found": bool(exe), "logged_in": False, "plan": ""}
+    value = {"found": bool(exe), "logged_in": False, "plan": "", "akun": ""}
     if exe:
         try:
             r = subprocess.run([exe, "auth", "status"], capture_output=True, text=True, encoding="utf-8",
-                               errors="replace", env=_cli_env(), timeout=30, creationflags=NO_WINDOW)
+                               errors="replace", env=_cli_env(akun), timeout=30, creationflags=NO_WINDOW)
             info = json.loads(r.stdout or "{}")
             value["logged_in"] = bool(info.get("loggedIn"))
             value["plan"] = info.get("planTier") or info.get("subscriptionType") or info.get("authMethod") or ""
+            value["akun"] = _mask_email(info.get("email") or "")
         except (subprocess.SubprocessError, json.JSONDecodeError, OSError):
             pass
-    _auth_cache.update(t=time.time(), value=value)
+    _auth_cache[key] = {"t": time.time(), "value": value}
     return value
 
 
-# ----------------------------------------------------------------------------- Claude API
-def _call_api(content: list[dict], schema: dict) -> dict:
-    messages = [{"role": "user", "content": content}]
+def claude_max_status() -> dict:
+    """(Nama lama.) Status login Claude Code bawaan PC ini."""
+    return claude_status(None)
+
+
+def cli_version() -> str:
+    """Versi Claude Code yang terpasang ('' kalau tidak ada)."""
+    exe = find_claude_cli()
+    if not exe:
+        return ""
     try:
-        response = anthropic.Anthropic().beta.messages.create(
-            model=CLAUDE_MODEL,
-            max_tokens=16000,
+        r = subprocess.run([exe, "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=20, creationflags=NO_WINDOW)
+        return (r.stdout or "").strip().splitlines()[0][:60] if r.stdout.strip() else ""
+    except (subprocess.SubprocessError, OSError):
+        return ""
+
+
+NEW_CONSOLE = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+
+
+def open_login(akun: dict) -> None:
+    """Buka jendela terminal yang menjalankan login Claude Code untuk akun ini. Login dilakukan pengguna sendiri di
+    browser (halaman resmi Claude); aplikasi ini tidak pernah melihat kata sandi atau token-nya."""
+    exe = find_claude_cli()
+    if not exe:
+        raise RuntimeError("Claude Code belum terpasang di PC ini. Klik 'Pasang Claude Code' dulu.")
+    _auth_cache.clear()
+    subprocess.Popen(["cmd", "/k", exe, "auth", "login"], env=_cli_env(akun), creationflags=NEW_CONSOLE)
+
+
+def open_install() -> None:
+    """Buka jendela PowerShell yang menjalankan pemasang resmi Claude Code (https://claude.ai/install.ps1)."""
+    subprocess.Popen(["powershell", "-NoExit", "-ExecutionPolicy", "Bypass", "-Command",
+                      "Write-Host 'Memasang Claude Code dari claude.ai (pemasang resmi Anthropic)...'; "
+                      "irm https://claude.ai/install.ps1 | iex; "
+                      "Write-Host ''; Write-Host 'Selesai. Tutup jendela ini, lalu klik Muat ulang di Pengaturan API.'"],
+                     creationflags=NEW_CONSOLE)
+
+
+def forget_login(akun: dict) -> None:
+    """Hapus folder login tambahan sebuah akun (login bawaan PC tidak disentuh)."""
+    import shutil
+
+    prof = kunci.profil(akun)
+    if prof and prof.exists() and kunci.PROFILES in prof.parents:
+        shutil.rmtree(prof, ignore_errors=True)
+    _auth_cache.clear()
+
+
+# ----------------------------------------------------------------------------- Claude API
+def check_api(key: str) -> str:
+    """Uji satu API key Anthropic tanpa biaya (membaca daftar model). RuntimeError kalau tidak bisa dipakai."""
+    model = kunci.opsi()["claude_model"]
+    try:
+        client = anthropic.Anthropic(api_key=key, timeout=30.0, max_retries=1)
+        ids = {m.id for m in client.models.list(limit=100).data}
+    except anthropic.AuthenticationError as e:
+        raise RuntimeError("API key Anthropic ditolak (salah atau dicabut).") from e
+    except anthropic.PermissionDeniedError as e:
+        raise RuntimeError(f"API key Anthropic tidak punya akses: {e.message}") from e
+    except anthropic.RateLimitError as e:
+        raise RuntimeError("Kunci diterima, tetapi sedang kena rate limit. Coba lagi sebentar lagi.") from e
+    except anthropic.APIStatusError as e:
+        raise RuntimeError(f"Error dari server Claude ({e.status_code}). Coba lagi nanti.") from e
+    except anthropic.APIConnectionError as e:
+        raise RuntimeError("Tidak bisa terhubung ke Claude. Cek koneksi internet.") from e
+    note = "" if model in ids else f" Catatan: model '{model}' tidak ada di daftar akun ini."
+    return "Kunci berlaku (saldo tidak bisa dibaca lewat API; cek di platform.claude.com → Billing)." + note
+
+
+def _call_api(content: list[dict], schema: dict, system: str | None = None, key: str = "") -> dict:
+    messages = [{"role": "user", "content": content}]
+    pilihan = kunci.opsi()
+    model = pilihan["claude_model"]
+    try:
+        # Jawaban sutradara 3D bisa sangat panjang: dialirkan (stream) supaya tidak terpotong batas waktu HTTP.
+        with anthropic.Anthropic(api_key=key).beta.messages.stream(
+            model=model,
+            max_tokens=64000,
             # Kalau model menolak karena kebijakan keamanan, server otomatis mencoba model cadangan.
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
             output_config={
-                "effort": CLAUDE_EFFORT,
+                "effort": pilihan["claude_effort"],
                 "format": {"type": "json_schema", "schema": schema},
             },
-            system=SYSTEM_PROMPT,
+            system=system or SYSTEM_PROMPT,
             messages=messages,
-        )
-    except TypeError as e:
-        # SDK melempar TypeError kalau tidak menemukan kredensial sama sekali.
-        if "authentication" in str(e).lower():
-            raise RuntimeError("ANTHROPIC_API_KEY belum diisi (cek file .env).") from e
-        raise
+        ) as stream:
+            response = stream.get_final_message()
     except anthropic.AuthenticationError as e:
-        raise RuntimeError("ANTHROPIC_API_KEY belum diisi atau salah (cek file .env).") from e
+        raise kunci.Ganti("salah", "API key Anthropic ditolak (salah atau dicabut). Periksa di ⚙️ Pengaturan API.") from e
     except anthropic.PermissionDeniedError as e:
-        raise RuntimeError(f"API key Claude tidak punya akses: {e.message}") from e
+        raise kunci.Ganti("salah", f"API key Claude tidak punya akses: {e.message}") from e
     except anthropic.NotFoundError as e:
-        raise RuntimeError(f"Model '{CLAUDE_MODEL}' tidak ditemukan. Cek CLAUDE_MODEL di .env.") from e
+        raise RuntimeError(f"Model '{model}' tidak ditemukan. Ganti modelnya di ⚙️ Pengaturan API.") from e
     except anthropic.RateLimitError as e:
-        raise RuntimeError("Kena rate limit Claude. Tunggu sebentar lalu coba lagi.") from e
+        raise kunci.Ganti("kuota", "Kena rate limit / batas pemakaian API Claude. Tunggu sebentar lalu coba lagi.") from e
     except anthropic.BadRequestError as e:
+        if "credit balance" in str(e.message).lower() or "billing" in str(e.message).lower():
+            raise kunci.Ganti("kuota", f"Saldo API Claude habis: {e.message}") from e
         raise RuntimeError(f"Permintaan ke Claude ditolak: {e.message}") from e
     except anthropic.APIStatusError as e:
         raise RuntimeError(f"Error dari server Claude ({e.status_code}). Coba lagi nanti.") from e
@@ -496,6 +608,22 @@ def clean_script(script: dict, asset_ids: list[str] | None = None) -> dict:
 
 
 # ----------------------------------------------------------------------------- publik
+def ask(text: str, schema: dict, system: str, images: list | None = None, timeout: int = 900) -> dict:
+    """Pertanyaan singkat ke Claude dengan jawaban JSON (dipakai agent lain, mis. memilih peristiwa).
+
+    images = daftar path PNG/JPG yang ikut diperlihatkan ke Claude (mis. hasil render untuk dikoreksi).
+    timeout = batas waktu menunggu jawaban Claude Code (detik); jawaban yang sangat panjang butuh lebih lama.
+    """
+    import base64
+    content = [{"type": "text", "text": text}]
+    for img in images or []:
+        img = Path(img)
+        media = "image/png" if img.suffix.lower() == ".png" else "image/jpeg"
+        content.append({"type": "image", "source": {"type": "base64", "media_type": media,
+                                                    "data": base64.b64encode(img.read_bytes()).decode()}})
+    return _claude(content, schema, system, timeout)
+
+
 def write_script(settings: dict, pdir: Path) -> dict:
     content = [{"type": "text", "text": "Plan and write this video.\n\n" + _brief(settings)}]
     return _call(content + _asset_blocks(pdir), pdir)

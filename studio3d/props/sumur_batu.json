@@ -1,0 +1,467 @@
+{
+ "id": "sumur_batu",
+ "nama": "Sumur Batu Tua",
+ "deskripsi": "Sumur batu tua bundar dengan atap genteng kecil, kerekan kayu, dan ember timba tergantung di talinya.",
+ "bagian": [
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    0.4
+   ],
+   "ukuran": [
+    1.3,
+    1.3,
+    0.8
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "warna": "#8a8580"
+  },
+  {
+   "bentuk": "cincin",
+   "pos": [
+    0.0,
+    0.0,
+    0.06
+   ],
+   "ukuran": [
+    1.42,
+    1.42,
+    0.14
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "warna": "#6e6a66"
+  },
+  {
+   "bentuk": "cincin",
+   "pos": [
+    0.0,
+    0.0,
+    0.82
+   ],
+   "ukuran": [
+    1.42,
+    1.42,
+    0.14
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "warna": "#6e6a66"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    0.81
+   ],
+   "ukuran": [
+    1.15,
+    1.15,
+    0.03
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "warna": "#22323f"
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.0,
+    -0.65,
+    0.3
+   ],
+   "ukuran": [
+    0.28,
+    0.06,
+    0.16
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "warna": "#a8a299"
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    -0.3,
+    -0.58,
+    0.55
+   ],
+   "ukuran": [
+    0.26,
+    0.06,
+    0.15
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    -25.0
+   ],
+   "puncak": 0,
+   "warna": "#a8a299"
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.34,
+    -0.56,
+    0.5
+   ],
+   "ukuran": [
+    0.24,
+    0.06,
+    0.14
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    28.0
+   ],
+   "puncak": 0,
+   "warna": "#a8a299"
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.45,
+    -0.47,
+    0.2
+   ],
+   "ukuran": [
+    0.26,
+    0.06,
+    0.15
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    45.0
+   ],
+   "puncak": 0,
+   "warna": "#a8a299"
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    -0.48,
+    -0.44,
+    0.25
+   ],
+   "ukuran": [
+    0.24,
+    0.06,
+    0.15
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    -45.0
+   ],
+   "puncak": 0,
+   "warna": "#a8a299"
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.1,
+    -0.64,
+    0.62
+   ],
+   "ukuran": [
+    0.2,
+    0.06,
+    0.13
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    8.0
+   ],
+   "puncak": 0,
+   "warna": "#a8a299"
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    -0.62,
+    0.0,
+    1.15
+   ],
+   "ukuran": [
+    0.1,
+    0.1,
+    1.5
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "warna": "#6b4a2b"
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.62,
+    0.0,
+    1.15
+   ],
+   "ukuran": [
+    0.1,
+    0.1,
+    1.5
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "warna": "#6b4a2b"
+  },
+  {
+   "bentuk": "prisma",
+   "pos": [
+    0.0,
+    0.0,
+    2.08
+   ],
+   "ukuran": [
+    1.6,
+    1.15,
+    0.45
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "warna": "#a8432f"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    2.3
+   ],
+   "ukuran": [
+    0.08,
+    0.08,
+    1.7
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "warna": "#7a2f22"
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.0,
+    0.0,
+    1.86
+   ],
+   "ukuran": [
+    1.34,
+    0.12,
+    0.06
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "warna": "#6b4a2b"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    1.55
+   ],
+   "ukuran": [
+    0.13,
+    0.13,
+    1.24
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "warna": "#8b5e3c"
+  },
+  {
+   "bentuk": "kotak",
+   "pos": [
+    0.71,
+    0.0,
+    1.45
+   ],
+   "ukuran": [
+    0.04,
+    0.04,
+    0.24
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "warna": "#4a4a4a"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.77,
+    0.0,
+    1.35
+   ],
+   "ukuran": [
+    0.04,
+    0.04,
+    0.14
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "warna": "#6b4a2b"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    1.34
+   ],
+   "ukuran": [
+    0.03,
+    0.03,
+    0.32
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "warna": "#d9c08a"
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.0,
+    1.05
+   ],
+   "ukuran": [
+    0.3,
+    0.3,
+    0.26
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "warna": "#8b5e3c"
+  },
+  {
+   "bentuk": "cincin",
+   "pos": [
+    0.0,
+    0.0,
+    0.98
+   ],
+   "ukuran": [
+    0.32,
+    0.32,
+    0.03
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "warna": "#4a4a4a"
+  },
+  {
+   "bentuk": "cincin",
+   "pos": [
+    0.0,
+    0.0,
+    1.13
+   ],
+   "ukuran": [
+    0.32,
+    0.32,
+    0.03
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "warna": "#4a4a4a"
+  },
+  {
+   "bentuk": "cincin",
+   "pos": [
+    0.0,
+    0.0,
+    1.18
+   ],
+   "ukuran": [
+    0.28,
+    0.28,
+    0.02
+   ],
+   "rotasi": [
+    90.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "warna": "#4a4a4a"
+  }
+ ]
+}

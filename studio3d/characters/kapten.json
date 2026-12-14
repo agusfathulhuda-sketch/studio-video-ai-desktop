@@ -1,0 +1,39 @@
+{
+  "id": "kapten",
+  "nama": "Kapten",
+  "deskripsi": "Kapten kapal berwibawa dengan seragam biru tua, tanda pangkat emas, dan kumis tebal.",
+  "kelamin": "pria",
+  "ras": "eropa",
+  "usia": "dewasa",
+  "badan": "gemuk",
+  "tinggi": 1.05,
+  "kulit": "#e8bc98",
+  "rambut": {
+    "model": "botak_tepi",
+    "warna": "#9a9a9a"
+  },
+  "penutup_kepala": {
+    "model": "topi",
+    "warna": "#1d2a44"
+  },
+  "baju": {
+    "warna": "#1d2a44",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "epolet"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#1d2a44"
+  },
+  "sepatu": "#111111",
+  "wajah": {
+    "kumis": true,
+    "jenggot": true,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

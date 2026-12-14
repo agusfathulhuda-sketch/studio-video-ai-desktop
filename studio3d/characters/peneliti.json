@@ -1,0 +1,37 @@
+{
+  "id": "peneliti",
+  "nama": "Peneliti",
+  "deskripsi": "Peneliti pangkalan Antartika berjaket ekspedisi oranye tebal.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1,
+  "kulit": "#e2b893",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#4a3322"
+  },
+  "penutup_kepala": {
+    "model": "topi",
+    "warna": "#22344f"
+  },
+  "baju": {
+    "warna": "#e8661c",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "syal"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#2c3440"
+  },
+  "sepatu": "#3a2a1a",
+  "wajah": {
+    "kumis": false,
+    "jenggot": true,
+    "kacamata": true,
+    "pipi_merah": true
+  }
+}

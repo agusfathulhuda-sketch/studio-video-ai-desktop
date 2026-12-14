@@ -1,0 +1,37 @@
+{
+  "id": "relawan_muda",
+  "nama": "Prajurit Tiongkok Muda",
+  "deskripsi": "Prajurit relawan Tiongkok yang masih muda dengan syal dan seragam katun berlapis.",
+  "usia": "remaja",
+  "badan": "kurus",
+  "tinggi": 1,
+  "kulit": "#e3b98e",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#1a1a1a"
+  },
+  "penutup_kepala": {
+    "model": "topi",
+    "warna": "#9c8650"
+  },
+  "baju": {
+    "warna": "#a8915a",
+    "lengan": "panjang",
+    "motif": "garis",
+    "kancing": true
+  },
+  "aksesori": [
+    "syal"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#97814f"
+  },
+  "sepatu": "#3a3426",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}

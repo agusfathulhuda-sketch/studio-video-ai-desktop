@@ -1,0 +1,37 @@
+{
+  "id": "remaja_penonton",
+  "nama": "Remaja masa kini",
+  "deskripsi": "Remaja Indonesia tahun 2026 yang memandangi cetakan foto Bumi biru di kamarnya.",
+  "usia": "remaja",
+  "badan": "kurus",
+  "tinggi": 1,
+  "kulit": "#c99a6e",
+  "rambut": {
+    "model": "panjang",
+    "warna": "#1a1410"
+  },
+  "penutup_kepala": {
+    "model": "hijab",
+    "warna": "#4a7fb5"
+  },
+  "baju": {
+    "warna": "#f5d76e",
+    "lengan": "panjang",
+    "motif": "bintik",
+    "kancing": false
+  },
+  "aksesori": [
+    "tas"
+  ],
+  "bawahan": {
+    "model": "rok_panjang",
+    "warna": "#2f3e5c"
+  },
+  "sepatu": "#ffffff",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}

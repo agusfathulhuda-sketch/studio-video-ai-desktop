@@ -1,0 +1,37 @@
+{
+  "id": "warga",
+  "nama": "Warga",
+  "deskripsi": "Warga Jawa berblangkon dan bersarung yang datang menyaksikan kereta uap pertama.",
+  "kelamin": "pria",
+  "ras": "asia",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1,
+  "kulit": "#a06f47",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#151010"
+  },
+  "penutup_kepala": {
+    "model": "blangkon",
+    "warna": "#4a2f1c"
+  },
+  "baju": {
+    "warna": "#b07d3a",
+    "lengan": "panjang",
+    "motif": "batik",
+    "kancing": true
+  },
+  "aksesori": [],
+  "bawahan": {
+    "model": "sarung",
+    "warna": "#5a3b2a"
+  },
+  "sepatu": "#3a2a1e",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

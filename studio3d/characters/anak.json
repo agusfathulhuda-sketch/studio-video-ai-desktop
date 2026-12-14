@@ -1,0 +1,37 @@
+{
+  "id": "anak",
+  "nama": "Anak Penasaran",
+  "deskripsi": "Anak laki-laki ceria yang selalu ingin tahu isi langit malam.",
+  "usia": "anak",
+  "badan": "sedang",
+  "tinggi": 1,
+  "kulit": "#b97e55",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#1e1a16"
+  },
+  "penutup_kepala": {
+    "model": "topi",
+    "warna": "#d63a2f"
+  },
+  "baju": {
+    "warna": "#f2b632",
+    "lengan": "pendek",
+    "motif": "bintik",
+    "kancing": false
+  },
+  "aksesori": [
+    "ransel"
+  ],
+  "bawahan": {
+    "model": "celana_pendek",
+    "warna": "#2e5e8c"
+  },
+  "sepatu": "#f0f0f0",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}

@@ -14,20 +14,23 @@ import wave
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import kunci
 from agents import elevenlabs
-from config import DEFAULT_VOICE, DEFAULT_VOICE_PROVIDER, OPENAI_TTS_MODEL, SCENE_GAP
+from config import DEFAULT_VOICE, OPENAI_TTS_MODEL, SCENE_GAP
 
 SAMPLE_RATE = 24000  # OpenAI "pcm" = 24 kHz, 16-bit signed little-endian, mono
 BYTES_PER_SEC = SAMPLE_RATE * 2
 
 
 def _openai_tts(text: str, voice: str, instructions: str, speed: float) -> bytes:
+    """Suara OpenAI; kunci yang ditolak atau kuotanya habis dilewati otomatis (gudang kunci)."""
+    return kunci.jalankan("openai", lambda k: _openai_tts_with(k["nilai"], text, voice, instructions, speed))
+
+
+def _openai_tts_with(key: str, text: str, voice: str, instructions: str, speed: float) -> bytes:
     import openai
 
-    try:
-        client = openai.OpenAI()
-    except openai.OpenAIError as e:  # dilempar saat OPENAI_API_KEY kosong
-        raise RuntimeError("OPENAI_API_KEY belum diisi (cek file .env).") from e
+    client = openai.OpenAI(api_key=key)
     kwargs = {
         "model": OPENAI_TTS_MODEL,
         "voice": voice or DEFAULT_VOICE,
@@ -41,9 +44,9 @@ def _openai_tts(text: str, voice: str, instructions: str, speed: float) -> bytes
     try:
         return client.audio.speech.create(**kwargs).content
     except openai.AuthenticationError as e:
-        raise RuntimeError("OPENAI_API_KEY belum diisi atau salah (cek file .env).") from e
+        raise kunci.Ganti("salah", "API key OpenAI ditolak (salah atau dicabut). Periksa di ⚙️ Pengaturan API.") from e
     except openai.RateLimitError as e:
-        raise RuntimeError("Kena rate limit / kuota OpenAI habis. Cek billing OpenAI kamu.") from e
+        raise kunci.Ganti("kuota", "Kena rate limit / kuota OpenAI habis. Cek billing OpenAI kamu.") from e
     except openai.NotFoundError as e:
         raise RuntimeError(f"Model TTS '{OPENAI_TTS_MODEL}' tidak tersedia. Cek OPENAI_TTS_MODEL di .env.") from e
     except openai.BadRequestError as e:
@@ -75,6 +78,7 @@ def _windows_tts(text: str, culture: str) -> bytes:
             ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
              str(t / "say.ps1"), str(t / "in.txt"), str(t / "out.wav"), culture],
             check=True, capture_output=True, timeout=120,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         with wave.open(str(t / "out.wav"), "rb") as w:
             return w.readframes(w.getnframes())
@@ -95,7 +99,7 @@ def _lang_iso(language: str) -> str | None:
 
 def generate(pdir: Path, script: dict, settings: dict, progress=lambda pct, msg: None) -> dict:
     scenes = script["scenes"]
-    provider = settings.get("voice_provider") or DEFAULT_VOICE_PROVIDER
+    provider = settings.get("voice_provider") or kunci.penyedia_suara()
     el_model = settings.get("el_model") or elevenlabs.DEFAULT_MODEL
     el_voice = settings.get("el_voice") or (elevenlabs.default_voice() if provider == "elevenlabs" else "")
     voice = settings.get("voice", DEFAULT_VOICE)
@@ -162,7 +166,7 @@ def generate(pdir: Path, script: dict, settings: dict, progress=lambda pct, msg:
 
 def signature(script: dict, settings: dict) -> dict:
     """Pengaturan yang memengaruhi suara; kalau berubah, suara perlu dibuat ulang."""
-    provider = settings.get("voice_provider") or DEFAULT_VOICE_PROVIDER
+    provider = settings.get("voice_provider") or kunci.penyedia_suara()
     sig = {
         "provider": provider,
         "voice": settings.get("voice", DEFAULT_VOICE),

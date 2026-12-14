@@ -1,0 +1,1809 @@
+{
+ "id": "akar_manis",
+ "nama": "Ikatan Akar Manis Kering",
+ "deskripsi": "Seikat batang akar manis (licorice) kering berkulit cokelat muda dengan serat kuning pucat di ujung potongannya, diikat dua lilitan tali goni dan tergeletak di tanah bersama sebatang akar yang terlepas.",
+ "alas": false,
+ "sendi": [],
+ "bagian": [
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.01,
+    -0.032,
+    0.016
+   ],
+   "ukuran": [
+    0.032,
+    0.032,
+    0.58
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#86663f",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.01,
+    0.0,
+    0.016
+   ],
+   "ukuran": [
+    0.034,
+    0.034,
+    0.6
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#7d5e3c",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.02,
+    0.032,
+    0.016
+   ],
+   "ukuran": [
+    0.031,
+    0.031,
+    0.56
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#94744d",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.02,
+    -0.048,
+    0.0437
+   ],
+   "ukuran": [
+    0.03,
+    0.03,
+    0.55
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#8a6a45",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.005,
+    -0.016,
+    0.0437
+   ],
+   "ukuran": [
+    0.033,
+    0.033,
+    0.59
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#94744d",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.015,
+    0.016,
+    0.0437
+   ],
+   "ukuran": [
+    0.032,
+    0.032,
+    0.57
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#7d5e3c",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.048,
+    0.0437
+   ],
+   "ukuran": [
+    0.031,
+    0.031,
+    0.6
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#86663f",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.015,
+    -0.064,
+    0.0714
+   ],
+   "ukuran": [
+    0.031,
+    0.031,
+    0.56
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#7d5e3c",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.005,
+    -0.032,
+    0.0714
+   ],
+   "ukuran": [
+    0.033,
+    0.033,
+    0.6
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#8a6a45",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.012,
+    0.0,
+    0.0714
+   ],
+   "ukuran": [
+    0.034,
+    0.034,
+    0.58
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#94744d",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.018,
+    0.032,
+    0.0714
+   ],
+   "ukuran": [
+    0.032,
+    0.032,
+    0.55
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#86663f",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.008,
+    0.064,
+    0.0714
+   ],
+   "ukuran": [
+    0.03,
+    0.03,
+    0.57
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#8a6a45",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.008,
+    -0.048,
+    0.0991
+   ],
+   "ukuran": [
+    0.032,
+    0.032,
+    0.59
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#86663f",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.02,
+    -0.016,
+    0.0991
+   ],
+   "ukuran": [
+    0.031,
+    0.031,
+    0.56
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#7d5e3c",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.0,
+    0.016,
+    0.0991
+   ],
+   "ukuran": [
+    0.033,
+    0.033,
+    0.6
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#8a6a45",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.012,
+    0.048,
+    0.0991
+   ],
+   "ukuran": [
+    0.031,
+    0.031,
+    0.57
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#94744d",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.01,
+    -0.032,
+    0.1268
+   ],
+   "ukuran": [
+    0.032,
+    0.032,
+    0.58
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    3.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#8a6a45",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.015,
+    0.0,
+    0.1268
+   ],
+   "ukuran": [
+    0.031,
+    0.031,
+    0.55
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    -2.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#86663f",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.005,
+    0.032,
+    0.1268
+   ],
+   "ukuran": [
+    0.03,
+    0.03,
+    0.59
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    2.5
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#7d5e3c",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.302,
+    -0.032,
+    0.016
+   ],
+   "ukuran": [
+    0.027,
+    0.027,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#cdb06a",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.282,
+    -0.032,
+    0.016
+   ],
+   "ukuran": [
+    0.027,
+    0.027,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c6a560",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.292,
+    0.0,
+    0.016
+   ],
+   "ukuran": [
+    0.029,
+    0.029,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c6a560",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.312,
+    0.0,
+    0.016
+   ],
+   "ukuran": [
+    0.029,
+    0.029,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#cdb06a",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.302,
+    0.032,
+    0.016
+   ],
+   "ukuran": [
+    0.026,
+    0.026,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#d2b673",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.262,
+    0.032,
+    0.016
+   ],
+   "ukuran": [
+    0.026,
+    0.026,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c6a560",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.257,
+    -0.048,
+    0.0437
+   ],
+   "ukuran": [
+    0.026,
+    0.026,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#cdb06a",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.297,
+    -0.048,
+    0.0437
+   ],
+   "ukuran": [
+    0.026,
+    0.026,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#d2b673",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.302,
+    -0.016,
+    0.0437
+   ],
+   "ukuran": [
+    0.028,
+    0.028,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c6a560",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.292,
+    -0.016,
+    0.0437
+   ],
+   "ukuran": [
+    0.028,
+    0.028,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#cdb06a",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.272,
+    0.016,
+    0.0437
+   ],
+   "ukuran": [
+    0.027,
+    0.027,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#d2b673",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.302,
+    0.016,
+    0.0437
+   ],
+   "ukuran": [
+    0.027,
+    0.027,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c6a560",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.302,
+    0.048,
+    0.0437
+   ],
+   "ukuran": [
+    0.026,
+    0.026,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#cdb06a",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.302,
+    0.048,
+    0.0437
+   ],
+   "ukuran": [
+    0.026,
+    0.026,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#d2b673",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.297,
+    -0.064,
+    0.0714
+   ],
+   "ukuran": [
+    0.026,
+    0.026,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c6a560",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.267,
+    -0.064,
+    0.0714
+   ],
+   "ukuran": [
+    0.026,
+    0.026,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#cdb06a",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.297,
+    -0.032,
+    0.0714
+   ],
+   "ukuran": [
+    0.028,
+    0.028,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#d2b673",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.307,
+    -0.032,
+    0.0714
+   ],
+   "ukuran": [
+    0.028,
+    0.028,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c6a560",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.304,
+    0.0,
+    0.0714
+   ],
+   "ukuran": [
+    0.029,
+    0.029,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#cdb06a",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.28,
+    0.0,
+    0.0714
+   ],
+   "ukuran": [
+    0.029,
+    0.029,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#d2b673",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.259,
+    0.032,
+    0.0714
+   ],
+   "ukuran": [
+    0.027,
+    0.027,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c6a560",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.295,
+    0.032,
+    0.0714
+   ],
+   "ukuran": [
+    0.027,
+    0.027,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#cdb06a",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.295,
+    0.064,
+    0.0714
+   ],
+   "ukuran": [
+    0.026,
+    0.026,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#d2b673",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.279,
+    0.064,
+    0.0714
+   ],
+   "ukuran": [
+    0.026,
+    0.026,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c6a560",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.289,
+    -0.048,
+    0.0991
+   ],
+   "ukuran": [
+    0.027,
+    0.027,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#cdb06a",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.305,
+    -0.048,
+    0.0991
+   ],
+   "ukuran": [
+    0.027,
+    0.027,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#d2b673",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.302,
+    -0.016,
+    0.0991
+   ],
+   "ukuran": [
+    0.026,
+    0.026,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c6a560",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.262,
+    -0.016,
+    0.0991
+   ],
+   "ukuran": [
+    0.026,
+    0.026,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#cdb06a",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.302,
+    0.016,
+    0.0991
+   ],
+   "ukuran": [
+    0.028,
+    0.028,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#d2b673",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.302,
+    0.016,
+    0.0991
+   ],
+   "ukuran": [
+    0.028,
+    0.028,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c6a560",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.275,
+    0.048,
+    0.0991
+   ],
+   "ukuran": [
+    0.026,
+    0.026,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#cdb06a",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.299,
+    0.048,
+    0.0991
+   ],
+   "ukuran": [
+    0.026,
+    0.026,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#d2b673",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.3066,
+    -0.0165,
+    0.1268
+   ],
+   "ukuran": [
+    0.027,
+    0.027,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    3.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c6a560",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.2866,
+    -0.0475,
+    0.1268
+   ],
+   "ukuran": [
+    0.027,
+    0.027,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    3.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#cdb06a",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.2648,
+    -0.0098,
+    0.1268
+   ],
+   "ukuran": [
+    0.026,
+    0.026,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    -2.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#d2b673",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.2948,
+    0.0098,
+    0.1268
+   ],
+   "ukuran": [
+    0.026,
+    0.026,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    -2.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c6a560",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.3047,
+    0.0451,
+    0.1268
+   ],
+   "ukuran": [
+    0.026,
+    0.026,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    2.5
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#cdb06a",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.2947,
+    0.0189,
+    0.1268
+   ],
+   "ukuran": [
+    0.026,
+    0.026,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    2.5
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#d2b673",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.05,
+    -0.125,
+    0.011
+   ],
+   "ukuran": [
+    0.022,
+    0.022,
+    0.4
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    8.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#8f6f48",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.253,
+    -0.0965,
+    0.011
+   ],
+   "ukuran": [
+    0.018,
+    0.018,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    8.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#cdb06a",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.153,
+    -0.1535,
+    0.011
+   ],
+   "ukuran": [
+    0.018,
+    0.018,
+    0.01
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    8.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#c6a560",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "cincin",
+   "pos": [
+    -0.166,
+    0.0,
+    0.073
+   ],
+   "ukuran": [
+    0.148,
+    0.168,
+    0.012
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b39565",
+   "bahan": "tali",
+   "sendi": ""
+  },
+  {
+   "bentuk": "cincin",
+   "pos": [
+    -0.154,
+    0.0,
+    0.073
+   ],
+   "ukuran": [
+    0.148,
+    0.168,
+    0.012
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#a88a5a",
+   "bahan": "tali",
+   "sendi": ""
+  },
+  {
+   "bentuk": "cincin",
+   "pos": [
+    0.154,
+    0.0,
+    0.073
+   ],
+   "ukuran": [
+    0.148,
+    0.168,
+    0.012
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b39565",
+   "bahan": "tali",
+   "sendi": ""
+  },
+  {
+   "bentuk": "cincin",
+   "pos": [
+    0.166,
+    0.0,
+    0.073
+   ],
+   "ukuran": [
+    0.148,
+    0.168,
+    0.012
+   ],
+   "rotasi": [
+    0.0,
+    90.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#a88a5a",
+   "bahan": "tali",
+   "sendi": ""
+  },
+  {
+   "bentuk": "bola",
+   "pos": [
+    -0.16,
+    0.0,
+    0.148
+   ],
+   "ukuran": [
+    0.028,
+    0.024,
+    0.02
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#a88a5a",
+   "bahan": "tali",
+   "sendi": ""
+  },
+  {
+   "bentuk": "bola",
+   "pos": [
+    0.16,
+    0.0,
+    0.148
+   ],
+   "ukuran": [
+    0.028,
+    0.024,
+    0.02
+   ],
+   "rotasi": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#a88a5a",
+   "bahan": "tali",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    -0.175,
+    -0.022,
+    0.143
+   ],
+   "ukuran": [
+    0.01,
+    0.01,
+    0.055
+   ],
+   "rotasi": [
+    70.0,
+    0.0,
+    20.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b39565",
+   "bahan": "tali",
+   "sendi": ""
+  },
+  {
+   "bentuk": "silinder",
+   "pos": [
+    0.175,
+    0.022,
+    0.143
+   ],
+   "ukuran": [
+    0.01,
+    0.01,
+    0.055
+   ],
+   "rotasi": [
+    -70.0,
+    0.0,
+    -20.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#b39565",
+   "bahan": "tali",
+   "sendi": ""
+  },
+  {
+   "bentuk": "kerucut",
+   "pos": [
+    0.05,
+    -0.094,
+    0.089
+   ],
+   "ukuran": [
+    0.01,
+    0.01,
+    0.07
+   ],
+   "rotasi": [
+    60.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#7a5a38",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "kerucut",
+   "pos": [
+    -0.08,
+    0.028,
+    0.159
+   ],
+   "ukuran": [
+    0.01,
+    0.01,
+    0.06
+   ],
+   "rotasi": [
+    -50.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#7a5a38",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "kerucut",
+   "pos": [
+    -0.2,
+    0.106,
+    0.085
+   ],
+   "ukuran": [
+    0.01,
+    0.01,
+    0.06
+   ],
+   "rotasi": [
+    -70.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#80603c",
+   "bahan": "kayu",
+   "sendi": ""
+  },
+  {
+   "bentuk": "kerucut",
+   "pos": [
+    0.22,
+    -0.083,
+    0.129
+   ],
+   "ukuran": [
+    0.01,
+    0.01,
+    0.06
+   ],
+   "rotasi": [
+    50.0,
+    0.0,
+    0.0
+   ],
+   "puncak": 0,
+   "profil": [],
+   "penampang": [],
+   "penampang_bentuk": "bulat",
+   "warna": "#80603c",
+   "bahan": "kayu",
+   "sendi": ""
+  }
+ ]
+}

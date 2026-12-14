@@ -1,0 +1,37 @@
+{
+  "id": "rina",
+  "nama": "Rina",
+  "deskripsi": "Wanita muda berhijab yang ingin kulit wajahnya cerah dan lembap.",
+  "usia": "dewasa",
+  "badan": "kurus",
+  "tinggi": 1,
+  "kulit": "#c99a72",
+  "rambut": {
+    "model": "panjang",
+    "warna": "#2a1a10"
+  },
+  "penutup_kepala": {
+    "model": "hijab",
+    "warna": "#e8b4c0"
+  },
+  "baju": {
+    "warna": "#f5efe4",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": false
+  },
+  "aksesori": [
+    "tas"
+  ],
+  "bawahan": {
+    "model": "rok_panjang",
+    "warna": "#b08a4a"
+  },
+  "sepatu": "#8a5a3a",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}

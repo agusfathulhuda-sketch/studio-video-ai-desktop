@@ -1,0 +1,37 @@
+{
+  "id": "pasien_wuhan",
+  "nama": "Warga Wuhan",
+  "deskripsi": "Pria dewasa warga Wuhan yang demam dan menggigil, dikira terkena flu biasa.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1,
+  "kulit": "#e8c9a0",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#1a1a1a"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#4a5d7a",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "syal"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#2b2b30"
+  },
+  "sepatu": "#3a2a20",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}

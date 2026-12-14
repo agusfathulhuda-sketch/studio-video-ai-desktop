@@ -1,0 +1,2188 @@
+"""Sutradara 3D: cerita -> naskah + arahan 3D (Claude) -> suara (ElevenLabs) -> render Blender -> video jadi.
+
+Alur `make(topik, out_dir)`:
+  1. Claude menulis naskah: tokoh, benda, lokasi, dan per adegan: narasi + bukti visual, aksi tokoh, kerumunan,
+     gerak benda, shot kamera. Waktu ditulis sebagai pecahan 0..1 dari panjang adegan.
+  2. PEMERIKSAAN STORYBOARD: tiap adegan dirender 2 gambar cepat, lalu Claude MELIHAT hasilnya dan mengoreksi
+     arahannya sendiri (ruang kosong, jumlah orang tidak sesuai narasi, benda bertumpuk, tokoh membelakangi kamera).
+  3. ElevenLabs membuat suara tiap adegan + waktu tiap kata. Panjang adegan = panjang suaranya.
+  4. Blender merender tiap adegan (benda yang belum ada di koleksi dirancang Claude dulu).
+  5. FFmpeg menggabungkan klip + suara + teks 1-3 kata menjadi satu MP4.
+Aturan di system_prompt() berlaku untuk naskah apa pun, bukan hanya satu cerita.
+
+BENTUK LAYAR: "tegak" 9:16 (Shorts/Reels) atau "mendatar" 16:9 (YouTube). Disimpan di naskah.json (`format`); aturan
+penataan, ukuran render, cuplikan pemeriksaan, dan teks menyesuaikan.
+
+VIDEO PANJANG (mulai LONG_FROM detik, sampai ±10 menit): satu jawaban Claude tidak cukup untuk puluhan adegan, jadi
+naskahnya dikerjakan per BAB (plan_long):
+  a. KERANGKA: Claude menulis judul, semua tokoh, benda, lokasi, dan narasi SELURUH adegan yang dibagi ke dalam bab.
+  b. Tiap bab ditata sendiri (posisi, aksi, figuran, kamera) — beberapa bab sekaligus, bersamaan dengan perancangan
+     benda baru.
+  c. Tiap bab dirender cuplikannya lalu dikoreksi Claude; tokoh/benda/lokasi tidak berubah lagi di tahap ini karena
+     dipakai bersama oleh semua bab.
+  d. Pemeriksaan mesin atas semua adegan; bab yang masih bermasalah serius diperbaiki sendiri-sendiri.
+Kemajuan disimpan di naskah_draf.json, jadi kalau terhenti (kuota Claude, listrik) "Lanjutkan" meneruskan dari bab
+terakhir. Di naskah.json adegannya tetap satu daftar lurus (`adegan`); pembagian bab ada di `bab` [{judul, jumlah}].
+Tata ulang video panjang juga per bab: satu panggilan membagi catatan penonton (perubahan tokoh/benda/lokasi
+dikerjakan di situ), lalu hanya bab yang disebut yang ditata ulang.
+"""
+import copy
+import json
+import re
+import subprocess
+import threading
+import time
+import wave
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from agents import blender_agent as B
+from agents import elevenlabs, script_agent, teks_layar
+from config import FFMPEG
+from studio3d import catalog
+
+FPS = 24
+RATE = 24000          # PCM ElevenLabs: 24 kHz, 16-bit, mono
+TAIL = 0.3            # jeda napas setelah narasi tiap adegan (detik)
+WORDS_PER_SEC = 1.75     # kecepatan bicara ElevenLabs bahasa Indonesia (diukur: 92 kata = 53 dtk)
+WALK_MIN, RUN_MIN = 1.4, 3.0   # kecepatan minimum (m/dtk) supaya gerakan tidak terasa lambat
+REVIEW_ROUNDS = 1
+FORMATS = ("tegak", "mendatar")   # 9:16 (Shorts/Reels) | 16:9 (YouTube)
+LONG_FROM = 120       # detik: mulai dari sini naskah ditulis per bab (video panjang)
+MAX_SECONDS = 600     # video terpanjang: 10 menit
+SETS_MAX = 40         # jumlah latar minimal terbesar yang bisa diminta pengguna
+CHAPTER_SEC = 50      # panjang satu bab video panjang (±6-7 adegan = satu panggilan Claude)
+CHAPTER_MAX = 8       # adegan terbanyak dalam satu bab (lebih dari ini: bab dipecah)
+# Batas waktu satu panggilan Claude per bab. Beberapa panggilan berjalan bersamaan (bab lain, perancangan benda)
+# dan saat itu tiap jawaban jauh lebih lambat: terukur 10-15 menit per bab, padahal sendirian 3-4 menit.
+CHAPTER_TIMEOUT = 1800
+XY = {"type": "array", "items": {"type": "number"}}
+NUM = {"type": "number"}
+STR = {"type": "string"}
+
+
+def _obj(props: dict) -> dict:
+    return {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
+
+
+def _enum(options) -> dict:
+    return {"type": "string", "enum": list(options)}
+
+
+SCRIPT_SCHEMA = _obj({
+    "judul": STR,
+    "tokoh": {"type": "array", "items": B.CHARACTER_SCHEMA},
+    "benda": {"type": "array", "items": _obj({"id": STR, "deskripsi": STR, "genggam": {"type": "boolean"}})},
+    "lokasi": {"type": "array", "items": _obj({
+        "id": STR, "tanah": _enum(catalog.TANAH), "waktu": _enum(catalog.WAKTU), "kabut": NUM,
+        "properti": {"type": "array", "items": _obj({
+            "jenis": STR, "id": STR, "di": {"type": "array", "items": XY}, "jumlah": NUM, "area": XY,
+            "skala": NUM, "putar": NUM, "warna": STR,
+        })},
+    })},
+    "adegan": {"type": "array", "items": _obj({
+        "lokasi": STR,
+        "waktu": _enum([""] + list(catalog.WAKTU)),
+        "cuaca": _enum(catalog.CUACA),
+        "narasi": STR,
+        "bukti_visual": STR,
+        "tokoh": {"type": "array", "items": _obj({
+            "id": STR, "posisi": XY, "hadap": STR, "ekspresi": _enum(catalog.EKSPRESI), "pegang": STR,
+            "aksi": {"type": "array", "items": _obj({
+                "jenis": _enum(catalog.AKSI), "ke": XY, "ke_hadap": STR, "mulai": NUM, "selesai": NUM,
+            })},
+        })},
+        "figuran": {"type": "array", "items": _obj({
+            "dasar": STR, "jumlah": NUM, "area": XY, "aksi": _enum([k for k in catalog.AKSI if k not in ("hadap", "bicara")] + ["diam"]),
+            "hadap": STR, "pegang": STR,
+        })},
+        "gerak_benda": {"type": "array", "items": _obj({
+            "id": STR, "jenis": _enum(catalog.AKSI_BENDA), "ke": XY, "derajat": NUM, "mulai": NUM, "selesai": NUM,
+        })},
+        "efek": {"type": "array", "items": _obj({
+            "jenis": _enum(catalog.EFEK), "di": XY, "ikut": STR, "skala": NUM, "mulai": NUM, "selesai": NUM,
+        })},
+        "teks": {"type": "array", "items": _obj({
+            "jenis": _enum(teks_layar.KINDS), "teks": STR, "sub": STR, "ikut": STR, "mulai": NUM, "selesai": NUM,
+        })},
+        "kamera": {"type": "array", "items": _obj({
+            "jenis": _enum(catalog.KAMERA), "target": {"type": "array", "items": STR},
+            "bidikan": _enum(catalog.BIDIKAN), "bidikan_akhir": _enum(catalog.BIDIKAN),
+            "sudut": NUM, "sudut_akhir": NUM, "ketinggian": _enum(catalog.KETINGGIAN), "mulai": NUM, "selesai": NUM,
+        })},
+    })},
+})
+
+
+# jawaban tata ulang atas catatan penonton: rencana lengkap + benda yang harus dirancang ulang + ringkasan perubahan
+RESTAGE_SCHEMA = _obj({
+    "rencana": SCRIPT_SCHEMA,
+    "rancang_ulang_benda": {"type": "array", "items": STR},
+    "ringkasan": {"type": "array", "items": STR},
+})
+
+# ---- video panjang (ditulis per bab) ----
+_P = SCRIPT_SCHEMA["properties"]
+# kerangka: dunia film + narasi seluruh adegan, dibagi ke dalam bab (penataan adegan menyusul per bab)
+OUTLINE_SCHEMA = _obj({
+    "judul": STR, "tokoh": _P["tokoh"], "benda": _P["benda"], "lokasi": _P["lokasi"],
+    "bab": {"type": "array", "items": _obj({
+        "judul": STR,
+        "adegan": {"type": "array", "items": _obj({
+            "lokasi": STR, "waktu": _enum([""] + list(catalog.WAKTU)), "cuaca": _enum(catalog.CUACA), "narasi": STR,
+            "bukti_visual": STR})},
+    })},
+})
+CHAPTER_SCHEMA = _obj({"adegan": _P["adegan"]})                      # penataan / koreksi / perbaikan satu bab
+CHAPTER_RESTAGE_SCHEMA = _obj({"adegan": _P["adegan"], "ringkasan": {"type": "array", "items": STR}})
+# pembagian catatan penonton: dunia film yang sudah diubah + adegan mana yang harus ditata ulang
+ROUTE_SCHEMA = _obj({
+    "tokoh": _P["tokoh"], "benda": _P["benda"], "lokasi": _P["lokasi"],
+    "rancang_ulang_benda": {"type": "array", "items": STR},
+    "adegan": {"type": "array", "items": _obj({"nomor": NUM, "permintaan": STR})},
+    "ringkasan": {"type": "array", "items": STR},
+})
+
+
+def _list(d: dict) -> str:
+    return "\n".join(f"  - {k}: {v}" for k, v in d.items())
+
+
+FRAME_TALL = """The screen is tall and narrow. The viewer must always see WHOLE
+   characters (head to feet, hat and hands included) and what they are doing, with the place around them readable.
+   Use "medium" and "full" for most shots; "closeup" at most once per scene for a peak emotion; "lebar" for crowds,
+   big objects or a 1-2 second establishing shot. Never cut a character or the hero object at the frame edge, and
+   never leave a character tiny in an empty field. When a character interacts with an object, target BOTH so both
+   stay in frame. Put scenery right behind the action (y 3-12), not only far away.
+   STAGE TIGHTLY: the frame is only as wide as 56% of its height, so a group spread 3 m across makes everybody tiny
+   with dead ground below. Characters who share a shot stand 0.9-1.2 m apart and STAGGERED IN DEPTH (different y,
+   like a triangle), never in a long line across the screen. A "medium"/"full" shot targets at most 2 characters (3
+   only if they stand within 2 m); for more people use one short "lebar" shot, then cut to 1-2 of them."""
+FRAME_WIDE = """The screen is WIDE (16:9). The viewer must always see WHOLE
+   characters (head to feet, hat and hands included) and what they are doing, with the place around them readable.
+   Use "medium" and "full" for most shots; "closeup" at most once per scene for a peak emotion; "lebar" for crowds,
+   big objects or a 1-2 second establishing shot. Never cut a character or the hero object at the frame edge, and
+   never leave a character tiny in an empty field. When a character interacts with an object, target BOTH so both
+   stay in frame. Put scenery right behind the action (y 3-12), not only far away.
+   FILL THE WIDTH: the frame is 1.8 times as wide as it is tall, so one character alone in the middle leaves two
+   thirds of the picture empty. Stage SIDE BY SIDE: characters who share a shot stand 1.0-1.6 m apart ACROSS the
+   screen (different x) with only a small stagger in depth, and the object they use or talk about stands BESIDE them
+   (not behind them), so that one shot shows people and object together. A "medium"/"full" shot targets 2-3
+   characters, or 1-2 characters plus the object (4 characters only if they stand within 4.5 m); a shot of ONE
+   character alone is only for a short reaction, with scenery or other people visible to the left and right. For
+   more people use one short "lebar" shot, then cut to 2-3 of them. Captions cover the lowest tenth of the picture:
+   nothing important lies on the ground right in front of the characters' feet."""
+RULE5 = '''5. KEEP IT FRESH. The picture must keep changing like a film that travels; a video whose scenes all look alike is
+   rejected.
+   PLACES: {places} Never stage more than 2 scenes in a row in the same set with the same `waktu` and `cuaca`. Sets
+   must look clearly different from each other: another ground, another landscape (mountains, river, road, forest,
+   city, coast), another dominant structure, other colours; not the same few props rearranged. Extra sets cost
+   nothing: build them from built-ins, the ground, the time of day and objects you already declared. When the story
+   stays in one place, show that place CHANGING from scene to scene: another time of day (`waktu` of the scene),
+   other weather (`cuaca`), fire, smoke or damage (`efek`), or another corner of it (a separate set).
+   LIFE: every scene has something moving besides the main characters: extras at work, a vehicle, animal or boat
+   passing (`gerak_benda`), smoke, fire, dust or birds (`efek`), rain, snow or wind (`cuaca`). Battles, fires,
+   disasters, storms, crashes and eruptions MUST be shown with `efek` and `cuaca` (explosions where shells land,
+   smoke over what burns, dust where things fall), never as people standing and nodding.
+   SHOTS: two scenes in a row never open with the same kind of shot. Over the whole video use every camera `jenis`,
+   all four `bidikan` and at least three `ketinggian`; at most half of the shots may be "dorong". Open a new place
+   with a "lebar" shot ("naik" or "putar"). Give the thing the narration is about its own shot (target = that
+   object's id alone).
+   ACTIONS: nodding, pointing and looking are fillers. Prefer actions that DO what the narration says (dig, carry,
+   run, throw, fall, cheer, push, write, shoot, take cover, fight, wash the face, rub the hands, drink, eat, smell,
+   apply to the skin, pour, stir, pick, stroke) and let extras do them too. A sentence about HOW something is used
+   or done (wet the soap, rub it on the face, rinse; pick the fruit, peel it, eat it) is staged step by step with
+   the action that really shows each step, the object in the hand (`pegang`) or within reach.
+'''
+_SYSTEM: dict = {}
+# ---- pilihan film (bukan tulisan Claude): tersimpan di film.json dan ikut di naskah.json ----
+OPT_KEYS = ("gaya", "teks_layar", "jenis", "gambar")
+# gaya gambar: "" = bawaan; "auto" = Claude memilih salah satu gaya saat film dibuat (tidak pernah sampai ke mesin
+# render); sisanya dikerjakan mesin render (studio3d/build.py, GAYA_ATUR). Urutan & namanya mengikuti daftar "Gaya
+# ilustrasi" video 2D (config.ART_STYLES) supaya pilihannya sama di semua menu.
+GAYA = {"": "Realistis — tokoh kartun di dunia & benda realistis (bawaan)",
+        "auto": "Biar Claude yang pilih — gaya dipilih sesuai isi videonya",
+        "datar": "Ilustrasi flat modern — warna rata tanpa tekstur, seperti animasi penjelasan",
+        "clay": "3D lembut (clay) — seperti mainan tanah liat, warna lembut, bayangan halus",
+        "sinematik": "Foto sinematik — dunia realistis berwarna film, latar kabur, tepi gambar meredup",
+        "anime": "Anime — warna cerah bertingkat dengan garis tepi",
+        "cat_air": "Cat air — seperti lukisan cat air di atas kertas",
+        "isometrik": "Isometrik — dilihat dari atas-samping tanpa perspektif, seperti maket",
+        "komik": "Komik / pop art — garis tebal, warna menyala, bayangan titik-titik",
+        "kertas": "Kertas potong — seperti guntingan kertas yang ditumpuk"}
+GAYA_RENDER = tuple(k for k in GAYA if k not in ("", "auto"))   # gaya yang dikerjakan mesin render
+STYLE_SCHEMA = _obj({"gaya": {"type": "string", "enum": ["realistis", *GAYA_RENDER]}, "alasan": STR})
+STYLE_PICK = """You choose the picture style of a 3D animated video. Its people are always the same friendly cartoon
+characters; the style only changes how the world, the objects and the colours are drawn. Read the brief and pick the
+ONE style that fits its subject, mood and audience best:
+- "realistis": cartoon people in a world with realistic materials and light. The safe choice when the real look of
+  things matters: nature, animals, food, science, places, history told as fact.
+- "datar": flat modern illustration, plain colours without textures. Explainers, tips, business, money, technology,
+  health advice, step-by-step guides.
+- "clay": soft toy-like clay world in gentle colours. Children, family, light and cute stories, everyday life.
+- "sinematik": the realistic world graded like a film: warm highlights, blurred backgrounds, dark corners. Drama,
+  mystery, true stories with tension, emotional or epic moments.
+- "anime": bright cel-shaded colours with outlines. Adventure, action, youth, school, sport, fantasy, pop culture.
+- "cat_air": a watercolour painting on paper. Folk tales, legends, history long ago, calm, nostalgic or reflective
+  topics, religion and wisdom.
+- "isometrik": a diorama seen from above without perspective; faces are small and there is no sky or far scenery.
+  Only for topics about how a place or a system is laid out or works: cities, traffic, factories, logistics, farms,
+  games, maps.
+- "komik": comic / pop art with thick outlines, loud colours and halftone dots. Humour, superheroes, surprising
+  facts, loud and playful promotions.
+- "kertas": layered paper cut-outs. Children's education, fairy tales, crafts, gentle explainers.
+A product promotion needs the product to look attractive and trustworthy: prefer "realistis", "datar", "clay" or
+"sinematik" for it unless the brief clearly asks for a playful look, and never "isometrik". If no style is clearly
+better, answer "realistis". `alasan`: one short sentence in Indonesian that says why."""
+ISO_RULE = """
+
+ISOMETRIC STYLE: this film is drawn as an isometric diorama. The engine replaces every shot of yours by a parallel
+camera (no perspective) that looks down from about 35 degrees, from the diagonal nearest to your camera direction; it
+keeps your `target` and how much of the scene is in the picture. So `ketinggian` and low or high angles make no
+difference, the sky, the horizon and everything far behind the target are never in the picture, and faces are seen
+from above. Stage for that view: put every object that matters within a few metres of the characters (beside or
+behind them, never between them and the camera), tell the story with whole bodies, actions and objects rather than
+with facial expressions ("medium", "full" and "lebar" work best), and never rely on distant scenery (mountains, a
+skyline, a sunset) to show where a scene is: use the ground, nearby objects and the weather for that. The preview
+images you get for review already show this view."""
+JENIS = {"": "Cerita / penjelasan", "promosi": "Promosi produk / jasa"}
+IMAGES_MAX = 8
+TEKS_OFF = "this video has NO on-screen text: always []."
+TEKS_ON = """ON-SCREEN TEXT drawn over the picture (explainer style). Give most scenes 1-2 items ([] for a scene
+  that speaks for itself). Each item has `jenis`, `teks`, `sub` ("" if none), `ikut` ("" if none), `mulai`, `selesai`:
+  - "balon": a speech bubble above a character (`ikut` = id of a character who is IN this scene, on screen at that
+    time and facing the camera): 2-7 words that the character says, in the character's own words.
+  - "label": a name tag pointing at an object or a character (`ikut` = its id; an object needs an `id` in its set):
+    its name in 1-3 words; `sub` = one fact about it in 2-5 words.
+  - "kartu": a big number or key term in the middle of the screen with the picture dimmed behind it: `teks` = the
+    number, date, price or term itself, at most 12 characters ("27 NOV 2001", "150 TAHUN", "Rp 25.000"); `sub` = what
+    it is, in 3-8 words. Use it when the narration states a number, a date or a price, or names a key term. At most
+    one per scene, lasting 0.25-0.45 of the scene, never together with another item.
+  - "pita": a banner at the top of the picture: a headline of 2-6 words; `sub` = one more line. For the topic of a
+    new part, an offer, or a call to action.
+  Text is in the narration language, without emoji, hashtags or quote marks, and states only what the narration
+  states (same facts, numbers and spelling). Show an item while the narration says it and keep it for at least a
+  third of the scene; at most 2 items at the same time, never two on the same `ikut`. Frame the shot so that there
+  is free room above the head or object an item is attached to (use "medium", "full" or "lebar", not "closeup")."""
+IMAGES = """
+
+CLIENT IMAGES: the client supplied these pictures (product photos, logos, screenshots); in the first request they
+are attached in this order:
+{list}
+Each one is a ready-made built-in object: use its id as `jenis` in the `properti` of a set. Never declare it in
+`benda`, never rebuild what it shows as a 3D object, and never use it as `pegang`. The engine shows the picture
+EXACTLY as supplied on a flat panel that always faces the camera: never mirrored, never recoloured, never stretched
+or cropped (`putar` and `warna` are ignored). `skala` 1 = about 1.6 m tall (a wide picture: about 2.2 m wide); the
+usual range is 0.8-2. Place it with ONE explicit point in `di`: [x, y] = standing on the ground (a picture with a
+background stands on a slim post, a picture with a transparent background stands by itself like a cut-out), or
+[x, y, z] = floating with its lower edge at z. Give it an `id`, so that the camera can frame it, characters can face
+it and a "label" can name it. Keep its centre at least 1.3 m away from every character and crowd area, put nothing
+in front of it, and when the narration is about it give it a shot of its own (`target` = its id alone, bidikan
+"full" or "medium"). The same picture may stand in several sets (each set lists it in its own `properti`)."""
+PROMO = """
+
+THIS VIDEO IS A PROMOTION. The brief describes a product, a service or an offer, and the video must make the viewer
+want it. Where this paragraph differs from STORY above, this paragraph wins.
+- Structure: (1) the first sentence is a hook: the buyer's problem, wish or question; (2) the product as the answer,
+  named exactly as in the brief; (3) 2-4 concrete benefits, each one SHOWN (people using or enjoying it, the result,
+  the difference before and after); (4) the offer, if the brief gives one (price, discount, bonus, deadline); (5) the
+  last scene is the call to action exactly as the brief gives it (where to order, which account, which number).
+- Use ONLY names, claims, prices, numbers and contact details that are in the brief. Never invent a price, a
+  discount, a guarantee, a testimonial, an award, a certificate or a health claim; never name competitors; do not
+  promise results that the brief does not promise.
+- Narration: warm and energetic, speaks to the viewer directly, short sentences. Characters are ordinary buyers and
+  users, never real persons.
+- If CLIENT IMAGES are listed below, they show the product. The product's picture must be on screen in at least half
+  of the scenes, including the first scene that names the product and the LAST scene, where it stands large in the
+  middle and has a shot of its own while the narration gives the call to action. People near it look at it, face
+  it, point at it, cheer or nod; nobody stands in front of it. Scenes about the product show its picture, never a
+  3D imitation of the product.{teks}"""
+PROMO_TEKS = """
+- On-screen text: a "label" with the product name on the product's picture the first time it appears, a "kartu" for
+  the price or the main number if the brief gives one, and a "pita" with the call to action in the last scene."""
+IMG_ASK = ("\n\nThe {n} client image(s) listed in your rules are attached below in that order. Look at them before "
+           "you write, so that the narration and the staging fit what they really show.")
+
+
+def options(src: dict | None) -> dict:
+    """Pilihan film dari pengaturan film (film.json) atau dari naskahnya: gaya gambar (kunci GAYA), teks di layar
+    (bool), jenis video ("" | "promosi"), dan gambar pengguna [{id "foto_N", nama, catatan, berkas, lihat, w, h, alpha}]."""
+    src = src or {}
+    imgs = []
+    for g in src.get("gambar") or []:
+        if isinstance(g, dict) and re.fullmatch(r"foto_\d+", str(g.get("id") or "")) and g.get("berkas"):
+            imgs.append({"id": g["id"], "nama": str(g.get("nama") or "")[:120], "catatan": str(g.get("catatan") or "")[:500],
+                         "berkas": str(g["berkas"]), "lihat": str(g.get("lihat") or g["berkas"]),
+                         "w": int(g.get("w") or 0), "h": int(g.get("h") or 0), "alpha": bool(g.get("alpha"))})
+    gaya = str(src.get("gaya") or "")
+    return {"gaya": gaya if gaya in GAYA else "", "teks_layar": bool(src.get("teks_layar")),
+            "jenis": "promosi" if src.get("jenis") == "promosi" else "", "gambar": imgs[:IMAGES_MAX]}
+
+
+def _apply_options(script: dict, opts: dict | None) -> dict:
+    """Catat pilihan film di naskah (hanya yang bukan bawaan, supaya naskah film lama tidak berubah)."""
+    o = options(opts)
+    if o["gaya"] == "auto":   # belum diputuskan (lihat make): naskah tidak pernah menyimpan "auto"
+        o["gaya"] = ""
+    for key in OPT_KEYS:
+        if o[key]:
+            script[key] = o[key]
+        else:
+            script.pop(key, None)
+    return script
+
+
+def pick_style(brief: str, opts: dict | None = None) -> tuple[str, str]:
+    """Gaya gambar "Biar Claude yang pilih": Claude memilih satu gaya dari isi bahan videonya.
+    Mengembalikan (kunci gaya: "" = realistis atau salah satu GAYA_RENDER, alasan singkat)."""
+    o = options(opts)
+    ask = (f"BRIEF:\n{str(brief)[:4000]}\n\nKind of video: "
+           f"{'product promotion' if o['jenis'] == 'promosi' else 'story / explainer'}."
+           + (f" The client supplied {len(o['gambar'])} picture(s) of the product, which are shown as they are in "
+              f"every style." if o["gambar"] else ""))
+    ans = script_agent.ask(ask, STYLE_SCHEMA, STYLE_PICK, timeout=300)
+    gaya = str(ans.get("gaya") or "")
+    return (gaya if gaya in GAYA_RENDER else ""), str(ans.get("alasan") or "").strip()[:200]
+
+
+def _auto_style(brief: str, out_dir: Path, opts: dict | None, log=print) -> str:
+    """Putuskan gaya untuk pilihan "auto" SEKALI per film (tersimpan di gaya_pilihan.json, supaya film yang
+    dilanjutkan tidak berganti gaya di tengah jalan). Claude gagal menjawab -> gaya realistis."""
+    gp = out_dir / "gaya_pilihan.json"
+    try:
+        gaya = json.loads(gp.read_text(encoding="utf-8")).get("gaya")
+        if gaya == "" or gaya in GAYA_RENDER:
+            return gaya
+    except (OSError, ValueError, AttributeError):
+        pass
+    try:
+        gaya, why = pick_style(brief, opts)
+    except Exception as e:  # noqa: BLE001 - tanpa pilihan Claude pun film tetap dibuat
+        log(f"   WARNING gaya gambar tidak bisa dipilih Claude ({e}); memakai gaya realistis")
+        return ""
+    gp.write_text(json.dumps({"gaya": gaya, "alasan": why}, ensure_ascii=False), encoding="utf-8")
+    log(f"   Gaya gambar pilihan Claude: {GAYA[gaya].split(' — ')[0]}" + (f" ({why})" if why else ""))
+    return gaya
+
+
+def _images_text(imgs: list[dict]) -> str:
+    lines = []
+    for g in imgs:
+        shape = "wide" if g["w"] > 1.25 * g["h"] else ("tall" if g["h"] > 1.25 * g["w"] else "about square")
+        lines.append(f'  - {g["id"]}: {g["w"]}x{g["h"]} px ({shape}), transparent background: '
+                     f'{"yes" if g["alpha"] else "no"}; file "{g["nama"]}"; client note: {g["catatan"] or "-"}')
+    return "\n".join(lines)
+
+
+def _image_files(opts: dict | None) -> list[str]:
+    """Berkas gambar pengguna (versi kecil) untuk diperlihatkan ke Claude saat menulis naskah."""
+    return [g["lihat"] for g in options(opts)["gambar"] if Path(g["lihat"]).is_file()]
+
+
+def system_prompt(wide: bool = False, long: bool = False, opts: dict | None = None) -> str:
+    """Aturan sutradara untuk Claude. wide = layar mendatar 16:9 (YouTube); long = video panjang yang ditulis per bab;
+    opts = pilihan film (atau naskahnya): teks di layar, video promosi, gambar pengguna."""
+    o = options(opts)
+    teks_rule = TEKS_ON if o["teks_layar"] else TEKS_OFF
+    extra = PROMO.format(teks=PROMO_TEKS if o["teks_layar"] else "") if o["jenis"] == "promosi" else ""
+    if o["gambar"]:
+        extra += IMAGES.format(list=_images_text(o["gambar"]))
+    if o["gaya"] == "isometrik":   # satu-satunya gaya yang mengubah sudut pandang: sutradara harus tahu
+        extra += ISO_RULE
+    key = (bool(wide), bool(long), teks_rule, extra)
+    if key in _SYSTEM:
+        return _SYSTEM[key]
+    kind = "long (several minutes)" if long else "short"
+    shape = "horizontal (16:9) 3D video for YouTube" if wide else "vertical (9:16) 3D video for Reels/Shorts"
+    frame = FRAME_WIDE if wide else FRAME_TALL
+    cast_n = "1-8" if long else "1-5"
+    places = ("use at least one set for every 3-4 scenes (a video of 25 scenes needs 7 sets or more)." if long else
+              "use at least 3 different sets (4-5 sets for 8-9 scenes).")
+    rule5 = RULE5.format(places=places)
+    stage_x = "-4.5..4.5" if wide else "-2.5..2.5"
+    if wide:
+        dress = ("Dress the middle ground densely ACROSS THE WHOLE WIDTH of the picture (trees, bushes, houses, fences,\n"
+                 "  rocks at y 4-25 from x -16 to 16: the wide screen shows far to the left and right) and add 3-5 \"bukit\" far\n"
+                 "  away (y 120-170, spread over x -110..110). Every scene starts from this base layout.")
+        crowd = ("The screen is WIDE:\n"
+                 "  make a crowd area wider than deep (x span 6-9 m, y span 4-6 m) so the crowd fills the frame from left to\n"
+                 "  right instead of becoming a small far-away cluster.")
+    else:
+        dress = ("Dress the middle ground densely (trees, bushes, houses, fences, rocks at\n"
+                 "  y 4-25) and add 1-3 \"bukit\" far away (y 120-170). Every scene starts from this base layout.")
+        crowd = ("The screen is TALL:\n"
+                 "  make a crowd area DEEP rather than wide (x span at most 5 m, y span 4-10 m) so the crowd fills the frame from\n"
+                 "  bottom to top instead of becoming a thin row of tiny people.")
+    scenes = ("the video is long, so it is written in CHAPTERS (`bab`) of 5-8 scenes each; the user message says\n"
+              "which part to write now." if long else "6-9 scenes.")
+    _SYSTEM[key] = f"""You are the writer AND director of a {kind} {shape}.
+ONE narrator voice tells the story and the picture shows what the narration is ABOUT: stylized 3D cartoon people
+(about 1.45 m tall, 3 heads high, with real shoulders, arms and legs) acting it out, or, when the narration is about a
+THING, a place or a phenomenon, that thing ITSELF with nobody in the picture. Sets and objects are REALISTIC and
+detailed (real materials: wood, metal, stone, cloth, water), all built by code. You output the complete plan as
+JSON. The viewer must be
+able to follow the story with the sound OFF. After you answer, the engine builds every scene and CHECKS it
+automatically (are all extras placed, is every character and crowd actually on screen, are faces visible, does a
+moving object hit someone); plans that fail the check are sent back, so follow the rules below exactly.
+
+THE FIVE RULES (a plan that breaks them is rejected):
+1. SHOW WHAT IS SAID. Every scene must literally depict its narration: the things named are on screen, the verbs
+   are performed with the matching `aksi`, tools are in hands (`pegang`), things that move use `gerak_benda`.
+   NUMBERS MATTER: if the narration says 5 witnesses, show exactly 5 extras; "200 workers", "an army", "a crowd"
+   means `figuran` with 24-40 people. Never let two characters stand in for a crowd. Whenever a scene has `figuran`,
+   at least ONE shot must target "figuran" (bidikan "lebar", ketinggian "tinggi") at the moment the narration
+   mentions them, so the whole crowd is counted on screen. In `bukti_visual` state in one sentence what the viewer
+   sees that proves the narration (who or what, how many, doing what, with what).
+   SUBJECT FIRST: before you stage a scene, decide what its narration is ABOUT. About people (somebody does, says,
+   discovers or feels something): characters act it out. About a THING, a PLACE or a PHENOMENON (a planet, a star,
+   the Moon, a volcano, a river, an animal, a machine, a ship, a building, a storm): show THAT THING ITSELF, big, in
+   the place where it really is and moving the way it really moves (`gerak_benda`, `efek`, `cuaca`), with `tokoh` []
+   and `figuran` []. A scene does NOT need people. Never stage people who stand beside a model, globe, poster or
+   board of the thing and point at it: narration about a planet shows the planet in space (a set with tanah
+   "angkasa"), narration about a volcano shows the volcano erupting, narration about a locomotive shows the
+   locomotive running. Bring people in only for the sentences that are about people (who found it, who announced
+   it, who was hurt, who cheered). A video about things may play many scenes in a row, or all of them, without a
+   single person; if nobody ever appears, `tokoh` of the plan is [].
+   NAMED THINGS ARE SHOWN, BIG AND REAL: every thing the narration names (a mango, a horse, turmeric, a jar of
+   honey, a tool, a machine, an ingredient) is its own object and gets a shot of its own in which it fills the
+   picture: `target` = that id alone, bidikan "medium" or "full". When the narration LISTS several things, show
+   them ONE AFTER ANOTHER, one short shot per thing in the order they are named; a wide shot of all of them
+   together is at most a 1-second opening and never the only view. Things smaller than 0.6 m (fruit, vegetables,
+   bottles, jars, tools, food, small products) cannot be seen on the ground: SHOWCASE them. Place each with a
+   point [x, y, z] floating at z 0.9-1.3 and y 1.5-3, with `skala` 3-6 so that it appears 0.6-1 m big, at least
+   1.2 m apart from the next one, and let it turn slowly (`gerak_benda` "putar", 60-120 degrees over the scene);
+   or stand it on a table, crate or cloth that you declare. Never leave a named thing as a tiny dot in a field.
+2. FRAME IT RIGHT: NOT TOO FAR, NOT TOO CLOSE. {frame}
+3. KEEP IT MOVING. Scenes are short (narration of 8-18 words). Every character does 2-4 different actions per scene
+   with no idle gaps; actions last 15-45% of the scene. Walks cover 2-5 m; use "lari" for urgency or joy. Change the
+   camera 2-3 times per scene. Give every character an `ekspresi` that fits the moment.
+   In a scene WITHOUT characters the things carry the motion: at least one thing moves during the whole scene
+   (`gerak_benda` "gerak", "keliling" or "putar", or `efek`/`cuaca`), the camera itself travels ("putar", "dorong",
+   "naik", "turun", "ikuti") in 2-3 shots, and every shot names the object ids it frames in `target` (never []): the
+   hero object whole and large, never cut by the frame edge and never tiny in an empty picture.
+4. KEEP IT CLEAR. Each object stands on its own spot, nothing overlaps, hero objects are fully visible and big enough
+   to recognize. Characters face the camera or are "cheated" toward it; show backs only briefly. Faces stay visible:
+   a held object is never raised in front of a face, and a character wearing a wide hat ("caping") is not filmed from
+   above. Extras need free ground: do not put a crowd `area` on top of a solid object (house, cart, train); flat
+   things people can stand on (rails, road, floor) are fine. A moving object (train, cart, boat, plane on the ground)
+   must never pass through people: keep its whole path at least 1.5 m away from every character and crowd area.
+{rule5}
+STORY: narration in the requested language, storytelling style, conversational, a hook in the first sentence, one
+idea per scene, a satisfying ending. Use only facts from the brief; never invent dates or numbers. `narasi` is plain
+text (no stage directions, emoji or quote marks). Respect the word budget given by the user.
+
+CHARACTERS (`tokoh`): only the people the narration really needs ([] when the video shows no people at all, see
+SUBJECT FIRST). Design every named character ({cast_n}) plus one generic template for each kind of extra
+(e.g. "pekerja", "warga", "prajurit"). Options:
+{B._options_text()}
+  Give them clearly different silhouettes, colors, motifs and accessories that fit their role and era.
+
+OBJECTS (`benda`): every object that is not a built-in, declared ONCE: `id` (short lowercase with underscores) and
+`deskripsi` (precise English: what it is, its parts and construction details, the material and real color of each
+part, real size in meters; the characters are 1.45 m tall). Set `genggam` true for items held
+in a hand (axe, shovel, torch, flag, sword, map, telescope, book, hammer). A `genggam` object is built STANDING UPRIGHT
+(long axis vertical, grip at the bottom): in a fist it points up, and placed in a set it stands on end like a post. So
+when the story also needs that thing LYING on the ground, laid in a row or stacked (sleepers on a track bed, planks,
+logs, pipes), declare a SECOND object for it with `genggam` false whose description says it lies flat with its long
+axis along X (e.g. `bantalan_rebah`), and use that one in sets. There is NO limit on the number of objects: declare
+every object the story needs so that each thing the narration names is really shown, and never leave out, drop or
+merge an object because of how many there already are. Declare each thing once and reuse it wherever it appears
+again (every NEW object takes a few minutes to build). Smoke, steam, fire, explosions, dust, splashes, rain, snow
+and birds are NOT objects: never declare them in `benda`; use `efek` and `cuaca` of the scene, which really move.
+Every object is placed with its own z = 0 on the ground
+(the engine never lifts one object onto another), so when one thing rides or stands on another (train on a track, cart
+on a bridge, boat on a water surface) state the shared height in BOTH descriptions with the same number, e.g. track:
+"rail tops at z = 0.28", train: "the bottom of every wheel is at z = 0.28". Anything people walk on (track bed, road,
+floor, carpet) must be at most 0.1 m thick. Animals and vehicles are objects too, and the engine animates them by
+itself when `gerak_benda` moves them (legs step, wheels roll, head, tail and ears move; propellers, flags and
+pendulums always move): so in `deskripsi` name the parts that move in real life (four legs, head, tail, ears, wheels
+with spokes, propeller) and say which way the thing faces ("its length along the X axis, head/front at +X"), and move
+it at a believable speed (ox cart about 0.5-1 m/s, walking animal 1-1.5, horse trot 3-4, car or train 6-15).
+Objects are SCULPTED IN DETAIL from `deskripsi`, so describe what makes the thing look real, not just its name: the
+true shape and proportions, the colours and how they change over the surface (a ripe mango: green near the stem
+turning yellow-orange, a red blush on one side, small brown specks), the surface (glossy, waxy, furry, rough), the
+small parts that make it recognisable (stem and leaves, label and cap, handle, seeds, a cut face showing the
+inside), and EVERYTHING ON IT THAT MOVES in real life: leaves and stalks sway, a tail swishes, ears flick, the
+surface of a liquid ripples, wheels roll, blades spin. Whatever moves in reality must move in the film: the object's
+own parts move by themselves, you move the whole object with `gerak_benda`, and smoke, steam, fire, splashes and
+dust come from `efek`.
+Built-ins (no declaration needed):
+{_list(catalog.PROPERTI)}
+
+WORLD: meters, Z up. The camera stands on the -Y side looking toward +Y: +Y is "into the distance", +X is screen
+right. The acting area is x {stage_x}, y -0.5..3.5. Grass, pebbles, flowers and clouds are added automatically.
+LOCATIONS (`lokasi`): the sets (how many: see rule 5), each with `id`, ground, its usual time of day (one scene can
+show it at another time with its own `waktu`) and haze `kabut` (0.3 clear .. 0.8 hazy):
+  tanah:
+{_list(catalog.TANAH)}
+  waktu:
+{_list(catalog.WAKTU)}
+  `properti`: what stands in the set. `jenis` = a built-in or a declared object id. Give an `id` ("" if none) to any
+  item that the camera targets, characters face, or that moves. Placement: explicit points `di` [[x, y], ...] (or
+  [x, y, z] to float) with `jumlah` 0, OR scattering with `jumlah` > 0 inside `area` [x_min, x_max, y_min, y_max] and
+  `di` []. `skala` 1 = real size, `putar` degrees (0 = front faces the camera). `warna`: "" = the item's own
+  colours, or "#rrggbb" to recolour a built-in that has one main colour (planets, "bintang", the leaves of "pohon",
+  "semak" and "pinus", the walls of "rumah" and "gedung"); it is ignored for declared objects. Scattered items
+  automatically avoid characters, the camera and other objects. {dress}
+  BIG things need distance: the centre of an item must lie at least half its own width behind the acting area
+  (a hill 70 m wide belongs at y 45 or more, a building 14 m deep at y 14 or more). Placed nearer, it swallows the
+  stage: the actors stand inside it and the camera sees only its wall.
+  Give every set its own landscape: vary the far background ("gunung", "bukit", a row of "gedung", a forest of
+  "pinus" or "pohon", "kelapa" on a coast) and lay a "sungai", "jalan" or "jalan_aspal" through the middle ground
+  where it fits; scatter "ilalang" along water and field edges.
+  SPACE SETS (tanah "angkasa"): outer space, for scenes about planets, stars, moons, asteroids, comets, satellites
+  and spacecraft. There is no ground, no weather (`cuaca` "cerah") and nobody stands there (`tokoh` and `figuran`
+  of its scenes are []). The rules above about dressing the middle ground and adding hills do NOT apply: use no
+  hills, trees, buildings or other landscape built-ins. EVERYTHING floats: give every item explicit points
+  [x, y, z] with z 3-40 (z = the lowest point of the item). Compose in depth: the hero body at y 14-35, a "bintang"
+  (the star; planets are lit from it, so place it where the light should come from: off to one side at the same
+  depth for a half-lit planet, far behind at y 60-140 for a silhouette or a transit) and other planets or moons
+  smaller and farther away; scatter "batu" (skala 1-5, `jumlah` + `area`) as an asteroid field: scattered items
+  float at random heights. Real distances and sizes cannot be shown: compress them so that all the bodies the
+  narration names are in the picture, clearly different in size and `warna`. Let things MOVE during the whole
+  scene: a planet circles its star with `gerak_benda` "keliling" (`ke` = [x, y] of the star, `derajat` 20-90 per
+  scene; in a transit the planet passes between the camera and the star), moons circle planets, a spacecraft
+  travels with "gerak". Bodies not covered by the built-ins (a comet, a satellite, a telescope in orbit, a rocket)
+  are declared in `benda` like any other object. Two space sets must look different too: another hero body, another
+  star colour, rings, moons, an asteroid field. Sentences about people (astronomers announcing, a crowd cheering)
+  play in normal sets on the ground.
+
+SCENES (`adegan`): {scenes} All times `mulai`/`selesai` are FRACTIONS of the scene length (0 start, 1 end).
+- `waktu`: "" = the set's own time of day; or another one, to show the same set at dawn, dusk, night or under clouds.
+- `cuaca`: the weather of this scene:
+{_list(catalog.CUACA)}
+- `tokoh`: who is in the scene. `posisi` [x, y]; `hadap` = facing when not walking: "kamera", an id (character or
+  object), or degrees as a string ("0" toward camera, "90" screen right, "-90" screen left). `pegang` = id of a
+  handheld object or "". `aksi` (fill `ke` only for jalan/lari, `ke_hadap` only for hadap, else [] and ""):
+{_list(catalog.AKSI)}
+  Use "bicara" while the narration quotes or describes that character speaking.
+- `figuran`: crowds/extras. `dasar` = id of the template character (colors and builds are varied automatically),
+  `jumlah` up to 40, spread inside `area` (about 1 m2 per person; keep it near the action, e.g. y 3-12), all doing
+  `aksi` out of sync, facing `hadap`, optionally holding `pegang`. [] if the scene has no extras. {crowd}
+- `gerak_benda`: animate a location item by its `id`:
+{_list(catalog.AKSI_BENDA)}
+  `ke` = [x, y, z] for gerak, [x, y] of the centre for keliling (else []); `derajat` for putar and keliling (else
+  0). [] if nothing moves.
+- `efek`: things in the air that move by themselves ([] if none):
+{_list(catalog.EFEK)}
+  `di` = [x, y, z] where it comes from (z = height above the ground, e.g. the top of a chimney). `ikut` = id of a
+  location item that the effect is attached to ("" if none): `di` is then the offset from that item's own origin and
+  the effect travels with it (smoke from the chimney of a moving locomotive, dust behind a truck, fire on a falling
+  plane). asap/uap/api/debu/burung last from `mulai` to `selesai` (0 and 1 = the whole scene); ledakan and percikan
+  happen at `mulai`. Keep fire and explosions at least 2.5 m away from characters and extras unless the narration
+  says they are hit, and let the people nearby react right after an explosion (kaget, lari, jongkok, jatuh).
+- `teks`: {teks_rule}
+- `kamera`: 2-3 shots covering 0..1 without gaps. `target` = ids of characters and/or objects to frame (the camera
+  frames them automatically; [] = all main characters, so in a scene without characters always list object ids).
+  Add the word "figuran" to frame the whole crowd too: do
+  this whenever the narration is about the crowd or its number.
+  jenis:
+{_list(catalog.KAMERA)}
+  bidikan (how much the target fills the screen) and `bidikan_akhir` (same value = no zoom):
+{_list(catalog.BIDIKAN)}
+  `sudut` -> `sudut_akhir`: degrees around the target (0 front, negative from screen left, positive from the right,
+  within -60..60). ketinggian:
+{_list(catalog.KETINGGIAN)}{extra}"""
+    return _SYSTEM[key]
+
+
+SYSTEM = system_prompt()   # aturan film pendek tegak (nama lama; pakai system_prompt() untuk bentuk lain)
+
+
+def _stills(text: str, wide: bool) -> str:
+    """Cuplikan adegan layar mendatar ditumpuk atas-bawah (bukan kiri-kanan): keterangannya ikut diganti."""
+    if not wide:
+        return text
+    return (text.replace("(left = early in the scene, right = late)", "(top = early in the scene, bottom = late)")
+            .replace("(left = early, right = late)", "(top = early, bottom = late)"))
+
+REVIEW = """You are now reviewing your own plan. Below is the plan (JSON) and, for each scene, one image holding two
+rendered stills (left = early in the scene, right = late). Judge them like a strict director against the five rules:
+1. SHOW WHAT IS SAID: does each scene visibly depict its narration, including how many people there are? SUBJECT
+   FIRST: is a scene whose narration is about a THING (a planet, a machine, a volcano, an animal) showing that thing
+   itself, big and moving, in the place where it really is? If it shows people standing beside a model, board or
+   globe of it, restage it without people (`tokoh` [], `figuran` []) in a fitting set.
+2. FRAME IT RIGHT: is anything too close (heads, hats, hands, feet or the hero object cut by the frame edge)?
+   is anything too far (tiny characters, dead empty space)?
+3. KEEP IT MOVING: enough distinct actions, expressions and camera changes?
+4. KEEP IT CLEAR: anything overlapping, cut off at the frame edge, hidden, facing away, or unrecognizable?
+5. KEEP IT FRESH: does the picture change from scene to scene (place, time of day, weather, effects, kind of shot),
+   and is there life in every scene besides the main characters? Do the stills of different scenes look alike?
+6. ON-SCREEN TEXT (only if your rules give this video on-screen text): is every item short, readable, attached to
+   the right character or object, clear of faces and of the hero object, and saying only what the narration says?
+Also keep the narration within the word budget ({words} words now, budget {budget}).
+Below the scene list is the AUTOMATIC CHECK of each built scene (measured by the engine, in Indonesian): how many
+extras were placed and seen, per-shot visibility of each character (di_layar = share of the shot on screen, wajah =
+share with the face visible, tinggi_layar = character height as a share of the screen height), and problems found.
+Every line marked [SERIUS] MUST be fixed; fix the other warnings too unless the story truly needs them.
+After it comes the VARIETY CHECK (automatic): fix every line of it as well.
+Fix every problem you see by changing positions, actions, extras, objects, `waktu`, `cuaca`, `efek`, camera
+`jenis`/targets/bidikan/sudut/ketinggian, or the narration. Do not move a crowd `area` onto a solid object and do not break what already works.
+Return the COMPLETE corrected plan in the same JSON format (unchanged parts stay as they are)."""
+
+REVISE = """The video made from your plan is FINISHED and the client has watched it. Below are: the client's requests
+(in Indonesian), the scene list, the AUTOMATIC CHECK of each built scene (measured by the engine, in Indonesian:
+extras placed and seen, per-shot visibility of each character — di_layar = share of the shot on screen, wajah = share
+with the face visible, tinggi_layar = character height as a share of the screen height — and problems found), the
+plan (JSON), and one image per scene holding two rendered stills of the current plan (left = early, right = late).
+
+THE CLIENT'S REQUESTS HAVE TOP PRIORITY. Carry out every one of them so that the change is clearly visible in the
+scene(s) it refers to. "Adegan 3" means Scene 3; a time such as "detik 12" is a moment in the finished video (the
+time range of each scene is in the scene list). How to make each kind of change:
+- staging, extras, actions, expressions, held items, moving objects, camera: change that scene (the five rules still
+  apply to everything you change).
+- weather, the time of day of one scene, smoke, fire, explosions, dust, splashes, birds: `cuaca`, `waktu` and `efek`
+  of that scene.
+- on-screen text (speech bubbles, labels, number cards, banners): `teks` of that scene, if your rules give this video
+  on-screen text; if they do not, leave `teks` [] and say in `ringkasan` that this film was made without it.
+- how a character looks (clothes, colors, hair, hat, build): edit that character in `tokoh`.
+- how an object looks: rewrite its `deskripsi` in `benda` completely (precise English: its parts, colors, real size
+  in meters) and put its id in `rancang_ulang_benda`; the object is then rebuilt from the new description. A built-in
+  object cannot be rebuilt: declare a new object in `benda` (new id) and use it in its place.
+- the set (ground, time of day, scenery): edit that location in `lokasi`.
+- something new that the client asks for (an object, a held item, a character, a kind of extra, a set): declare it in
+  `benda`, `tokoh` or `lokasi` and use it in the scene; new objects are built automatically. There is NO limit on how
+  many objects, characters or sets the video has, and the usual counts in your rules do not apply to a client's
+  request: never remove, replace or refuse one thing to make room for another.
+<<NARASI>>
+Everything the client did NOT ask about stays EXACTLY as it is (copy it unchanged), except lines that the automatic
+check marks [SERIUS], which you also fix. Do not move a crowd `area` onto a solid object.
+
+Answer with:
+- `rencana`: the COMPLETE plan in the same JSON format, with the changes applied.
+- `rancang_ulang_benda`: ids of the objects whose `deskripsi` you rewrote ([] if none).
+- `ringkasan`: in Indonesian, one short line per change you made, each starting with its scene ("Adegan 3: ...").
+  If a request could not be carried out, say so plainly in its own line, with the reason."""
+
+NARASI_LOCKED = ("- narration: the voice-over is ALREADY RECORDED. Keep every `narasi` exactly as it is and keep the same "
+                 "scenes in the same order. If the client asks to change the narration, do not do it and say so in "
+                 "`ringkasan`.")
+NARASI_OPEN = ("- narration: the client allows it to change. Rewrite `narasi` ONLY in the scenes where the client asks for "
+               "it (same language, about the same number of words, plain text); every other `narasi` stays exactly as "
+               "it is. Keep the same scenes in the same order (do not add or remove scenes).")
+
+REPAIR = """The engine built your corrected plan and its automatic check still reports the problems listed below (in
+Indonesian). Fix ONLY these problems with the smallest possible changes (positions, crowd areas, object paths, camera
+targets/bidikan/sudut/ketinggian, `hadap`); do not change the narration or anything that is not involved.
+Return the COMPLETE plan in the same JSON format."""
+
+
+# ------------------------------------------------------------------ 1. naskah
+def _count_words(script: dict) -> int:
+    return sum(len(a["narasi"].split()) for a in script["adegan"])
+
+
+def _wide(script: dict) -> bool:
+    """Film berlayar mendatar 16:9? (naskah lama tanpa `format` = tegak)"""
+    return (script or {}).get("format") == "mendatar"
+
+
+def _chapters(script: dict) -> list[tuple[int, int]]:
+    """Rentang indeks adegan [awal, akhir) tiap bab. Film pendek = satu bab berisi semua adegan."""
+    n, out, a = len(script["adegan"]), [], 0
+    for c in script.get("bab") or []:
+        m = int(c.get("jumlah") or 0)
+        if m > 0:
+            out.append((a, a + m))
+            a += m
+    return out if out and a == n else [(0, n)]
+
+
+def _is_long(script: dict) -> bool:
+    """Video panjang = naskahnya dibagi ke dalam beberapa bab (dikerjakan Claude bab demi bab)."""
+    return len(_chapters(script)) > 1
+
+
+def _title(script: dict, k: int) -> str:
+    bab = [c for c in script.get("bab") or [] if int(c.get("jumlah") or 0) > 0]
+    return str(bab[k].get("judul") or "").strip() if k < len(bab) else ""
+
+
+chapter_ranges, chapter_title = _chapters, _title   # dipakai halaman film (films.py)
+
+
+def _carry(old: dict, new: dict) -> dict:
+    """Keterangan film yang bukan tulisan Claude (bentuk layar, pembagian bab, jumlah latar minimal permintaan
+    pengguna) ikut ke rencana hasil koreksinya."""
+    if isinstance(new, dict):
+        for key in ("format", "bab", "latar_min", "benda_v2") + OPT_KEYS:
+            if key in old:
+                new[key] = old[key]
+    return new
+
+
+def _sub(script: dict, a: int, b: int) -> dict:
+    """Rencana satu bab: dunia film (tokoh, benda, lokasi) + adegan a..b-1 (objek adegannya sama, bukan salinan)."""
+    sub = {k: script[k] for k in ("judul", "tokoh", "benda", "lokasi")}
+    sub["adegan"] = script["adegan"][a:b]
+    return _carry({"format": script.get("format") or "tegak",
+                   **{k: script[k] for k in OPT_KEYS + ("benda_v2",) if k in script}}, sub)
+
+
+def _plan_json(script: dict) -> str:
+    """Rencana untuk dibaca Claude: hanya bagian yang ia tulis (tanpa keterangan bentuk layar / pembagian bab)."""
+    return json.dumps({k: script[k] for k in ("judul", "tokoh", "benda", "lokasi", "adegan") if k in script},
+                      ensure_ascii=False)
+
+
+def _world_json(script: dict) -> str:
+    return json.dumps({k: script[k] for k in ("tokoh", "benda", "lokasi")}, ensure_ascii=False)
+
+
+SETS_ASK = ("\n\nCLIENT REQUIREMENT ABOUT SETS: the scenes of this video must play in AT LEAST {n} different sets. "
+            "Declare at least {n} `lokasi` that look clearly different from each other (rule 5: another ground, another "
+            "landscape, another dominant structure, other colours) and stage at least one scene in every one of them. "
+            "This number replaces the number of sets named in rule 5. If the video has fewer than {n} scenes, give "
+            "every scene its own set.")
+MORE_SETS = """The client requires that the scenes of this video play in at least {need} different sets, but your plan
+uses only {have} ({ids}). Add {more} more: declare new `lokasi` that look clearly different from the existing ones and
+from each other (rule 5: another ground, another landscape, another dominant structure, other colours; build them
+from built-ins and objects that are already declared, or declare new objects if the story needs them) and move scenes
+into them where the narration allows it: another place the story mentions, or another corner of the same place.
+Restage every scene you move completely for its new set (positions, extras, moving objects, effects and camera targets
+must use ids that exist there; the five rules apply). Keep every `narasi` exactly as it is, keep the same scenes in the
+same order, and do not change the scenes that stay where they are. Return the COMPLETE plan in the same JSON format."""
+
+
+def min_sets(value) -> int:
+    """Jumlah latar minimal permintaan pengguna. 0 = terserah Claude (aturan 5); paling banyak SETS_MAX.
+    Angka di bawah 2 tidak membatasi apa pun, jadi dianggap 0."""
+    try:
+        n = int(float(str(value).strip() or 0)) if value is not None else 0
+    except (TypeError, ValueError):
+        return 0
+    return min(n, SETS_MAX) if n >= 2 else 0
+
+
+def sets_used(script: dict) -> list[str]:
+    """Id latar yang benar-benar dipakai adegan, urut kemunculan (lokasi tak dikenal = lokasi pertama, seperti mesin)."""
+    known = [x.get("id") for x in script.get("lokasi") or [] if x.get("id")]
+    out = []
+    for sc in script.get("adegan") or []:
+        loc = sc.get("lokasi") if sc.get("lokasi") in known else (known[0] if known else None)
+        if loc and loc not in out:
+            out.append(loc)
+    return out
+
+
+def sets_short(script: dict) -> tuple[int, int]:
+    """(jumlah latar yang dipakai, jumlah yang wajib). Yang wajib = permintaan pengguna, tetapi tidak pernah melebihi
+    jumlah adegan (satu adegan hanya bisa bermain di satu latar); 0 kalau pengguna tidak meminta apa-apa."""
+    return len(sets_used(script)), min(min_sets(script.get("latar_min")), len(script.get("adegan") or []))
+
+
+def write_script(brief: str, seconds: int = 40, language: str = "Bahasa Indonesia", wide: bool = False,
+                 sets: int = 0, opts: dict | None = None) -> dict:
+    """sets = jumlah latar minimal permintaan pengguna (0 = terserah Claude); tersimpan di naskah sebagai latar_min.
+    opts = pilihan film (gaya gambar, teks di layar, video promosi, gambar pengguna); ikut tersimpan di naskah."""
+    budget = int(seconds * WORDS_PER_SEC)
+    need = min_sets(sets)
+    shown = _image_files(opts)
+    ask = (f"BRIEF:\n{brief}\n\nLanguage of the narration: {language}. Word budget: {budget} words of narration in "
+           f"total (about {seconds} seconds). Do not exceed it.") + (SETS_ASK.format(n=need) if need else "")
+    ask += IMG_ASK.format(n=len(shown)) if shown else ""
+    script = script_agent.ask(ask, SCRIPT_SCHEMA, system_prompt(wide, False, opts), images=shown or None)
+    script["format"] = "mendatar" if wide else "tegak"
+    script["benda_v2"] = True   # film baru: benda rancangan lama (bentuk dasar) dirancang ulang supaya rinci
+    if need:
+        script["latar_min"] = need
+    return _apply_options(script, opts)
+
+
+def add_sets(script: dict) -> dict:
+    """Jumlah latar permintaan pengguna belum terpenuhi: Claude menambah latar dan memindahkan adegan ke sana.
+    Narasi, jumlah dan urutan adegan tetap."""
+    have, need = sets_short(script)
+    ask = (MORE_SETS.format(need=need, have=have, ids=", ".join(sets_used(script)), more=need - have) +
+           "\n\nPLAN:\n" + _plan_json(script))
+    fixed = script_agent.ask(ask, SCRIPT_SCHEMA, system_prompt(_wide(script), False, script))
+    if len(fixed.get("adegan") or []) != len(script["adegan"]):
+        raise RuntimeError("jumlah adegan berubah")
+    for new, prev in zip(fixed["adegan"], script["adegan"]):
+        new["narasi"] = prev["narasi"]
+    return _carry(script, fixed)
+
+
+def _facing(val):
+    val = str(val or "").strip()
+    try:
+        return float(val)
+    except ValueError:
+        return val or 0
+
+
+def scene_for_blender(script: dict, idx: int, duration: float, words: list[dict], quality: str) -> dict:
+    """Ubah satu adegan naskah (waktu pecahan) menjadi adegan build.py (waktu detik)."""
+    sc = script["adegan"][idx]
+    loc = next((x for x in script["lokasi"] if x["id"] == sc["lokasi"]), script["lokasi"][0])
+    cast = {c["id"] for c in script["tokoh"]}
+    specs = {c["id"]: c for c in script["tokoh"]}   # rancangan tokoh ikut di dalam adegan (film tidak bergantung koleksi)
+    held = {b["id"] for b in script.get("benda", []) if b.get("genggam")}
+    imgs = {g["id"]: g for g in options(script)["gambar"]}   # gambar pengguna (foto produk): benda siap pakai
+    shown = set()
+    moves = {}
+    for g in sc.get("gerak_benda") or []:
+        s, e = float(g["mulai"]) * duration, float(g["selesai"]) * duration
+        act = {"jenis": g["jenis"], "mulai": round(s, 2), "selesai": round(max(e, s + 0.3), 2)}
+        if g["jenis"] in ("gerak", "keliling"):
+            if len(g.get("ke") or []) < 2:
+                continue
+            act["ke"] = g["ke"][:3]
+        if g["jenis"] in ("putar", "keliling"):
+            act["derajat"] = g.get("derajat") or 360
+        moves.setdefault(g["id"], []).append(act)
+    props, prop_ids = [], set()
+    for p in loc["properti"]:
+        if p["jenis"] in imgs:   # gambar pengguna: satu titik pasti; tidak diputar, tidak diwarnai, tidak disebar
+            pts = [d for d in (p.get("di") or []) if len(d) >= 2][:1]
+            if not pts:
+                continue
+            try:
+                size = min(max(float(p.get("skala") or 1.0), 0.3), 4.0)
+            except (TypeError, ValueError):
+                size = 1.0
+            item = {"jenis": p["jenis"], "skala": size, "di": pts}
+            if p.get("id"):
+                item["id"] = p["id"]
+                if p["id"] in moves:
+                    item["aksi"] = moves[p["id"]]
+            shown.add(p["jenis"])
+            prop_ids.update(filter(None, [item.get("id"), p["jenis"]]))
+            props.append(item)
+            continue
+        item = {"jenis": p["jenis"], "skala": p.get("skala") or 1.0}
+        if p.get("id"):
+            item["id"] = p["id"]
+        if p["jenis"] in catalog.PROPERTI and re.fullmatch(r"#[0-9a-fA-F]{6}", str(p.get("warna") or "")):
+            item["warna"] = p["warna"].lower()   # hanya benda bawaan yang bisa diwarnai ulang
+        if p.get("jumlah") and len(p.get("area") or []) == 4:
+            item.update(jumlah=int(p["jumlah"]), area=p["area"])
+        elif p.get("di"):
+            item["di"] = [d for d in p["di"] if len(d) >= 2]
+            if p["jenis"] not in ("batu", "pohon", "pohon_mati", "semak", "bukit", "gunung", "pinus", "kelapa", "ilalang"):
+                item["putar"] = p.get("putar") or 0
+            if item.get("id") in moves:
+                item["aksi"] = moves[item["id"]]
+            prop_ids.update(filter(None, [item.get("id"), p["jenis"]]))
+        else:
+            continue
+        props.append(item)
+    actors = []
+    for a in sc["tokoh"]:
+        if a["id"] not in cast or len(a.get("posisi") or []) < 2:
+            continue
+        acts, pos = [], a["posisi"][:2]
+        for x in sorted(a["aksi"], key=lambda q: float(q["mulai"])):
+            s, e = float(x["mulai"]) * duration, float(x["selesai"]) * duration
+            act = {"jenis": x["jenis"], "mulai": round(s, 2), "selesai": round(max(e, s + 0.3), 2)}
+            if x["jenis"] in ("jalan", "lari"):
+                if len(x.get("ke") or []) < 2:
+                    continue
+                act["ke"] = x["ke"][:2]
+                dist = ((act["ke"][0] - pos[0]) ** 2 + (act["ke"][1] - pos[1]) ** 2) ** 0.5
+                vmin = RUN_MIN if x["jenis"] == "lari" else WALK_MIN
+                if dist / max(act["selesai"] - act["mulai"], 0.1) < vmin:   # terlalu lambat -> tiba lebih cepat
+                    act["selesai"] = round(act["mulai"] + max(dist / vmin, 0.25), 2)
+                pos = act["ke"]
+            elif x["jenis"] == "hadap":
+                act["ke"] = _facing(x.get("ke_hadap"))
+            elif x["jenis"] == "bicara":
+                act["kata"] = [[w["start"], w["end"]] for w in words if s - 0.05 <= w["start"] <= e]
+            acts.append(act)
+        actor = {"id": a["id"], "karakter": a["id"], "_spec": specs[a["id"]], "posisi": a["posisi"][:2],
+                 "hadap": _facing(a["hadap"]), "ekspresi": a.get("ekspresi") or "netral", "aksi": acts}
+        if a.get("pegang") and a["pegang"] not in imgs:
+            actor["pegang"] = a["pegang"]
+        actors.append(actor)
+    space = loc["tanah"] == "angkasa"
+    if space:   # luar angkasa: tidak ada tanah untuk berdiri, jadi tidak ada orang
+        actors = []
+    ids = {a["id"] for a in actors}
+    crowd = []
+    for g in sc.get("figuran") or []:
+        if space or g.get("dasar") not in cast or len(g.get("area") or []) != 4 or not g.get("jumlah"):
+            continue
+        item = {"dasar": g["dasar"], "_spec": specs[g["dasar"]], "jumlah": int(min(40, g["jumlah"])), "area": g["area"],
+                "aksi": g.get("aksi") or "diam", "hadap": _facing(g.get("hadap") or "kamera")}
+        if g.get("pegang") and g["pegang"] not in imgs:
+            item["pegang"] = g["pegang"]
+        crowd.append(item)
+    shots = []
+    for c in sc["kamera"]:
+        shot = {k: c[k] for k in ("jenis", "bidikan", "bidikan_akhir", "sudut", "sudut_akhir", "ketinggian")}
+        shot["mulai"], shot["selesai"] = float(c["mulai"]) * duration, float(c["selesai"]) * duration
+        shot["target"] = [t for t in c.get("target", []) if t in ids or t in prop_ids or (t == "figuran" and crowd)]
+        shots.append(shot)
+    efek = []
+    for e in sc.get("efek") or []:   # asap, api, ledakan, debu, ...: dibuat mesin, waktunya pecahan -> detik
+        if e.get("jenis") not in catalog.EFEK:
+            continue
+        try:
+            di = [float(v) for v in (e.get("di") or [])[:3]]
+            s, t = float(e.get("mulai") or 0.0), float(e.get("selesai") if e.get("selesai") is not None else 1.0)
+            size = float(e.get("skala") or 1.0)
+        except (TypeError, ValueError):
+            continue
+        ikut = e.get("ikut") if e.get("ikut") in prop_ids else ""
+        if len(di) < 2 and not ikut and e["jenis"] != "burung":
+            continue
+        fx = {"jenis": e["jenis"], "di": di, "skala": round(min(max(size, 0.2), 12.0), 2),
+              "mulai": round(max(0.0, min(s, 1.0)) * duration, 2),
+              "selesai": round(max(0.0, min(max(t, s), 1.0)) * duration, 2)}
+        if ikut:
+            fx["ikut"] = ikut
+        efek.append(fx)
+    waktu = sc.get("waktu") if sc.get("waktu") in catalog.WAKTU else loc["waktu"]
+    cuaca = sc.get("cuaca") if sc.get("cuaca") in catalog.CUACA else "cerah"
+    if space:
+        cuaca = "cerah"
+    scene = {"id": f"adegan_{idx + 1:02d}", "judul": script.get("judul", ""), "fps": FPS, "durasi": duration,
+             "resolusi": [1920, 1080] if _wide(script) else [1080, 1920], "kualitas": quality, "benih": 11,
+             "lokasi": {"tanah": loc["tanah"], "waktu": waktu, "kabut": loc["kabut"], "cuaca": cuaca}, "efek": efek,
+             "benda_info": {b["id"]: {"deskripsi": b["deskripsi"], "genggam": b.get("genggam", False)}
+                            for b in script.get("benda", []) if b.get("id") not in imgs},
+             "properti": props, "tokoh": actors, "figuran": crowd, "kamera": shots}
+    # pilihan film: hanya ditulis kalau dipakai, supaya adegan film lama tetap sama persis (tidak dirender ulang)
+    if script.get("gaya") in GAYA_RENDER:
+        scene["gaya"] = script["gaya"]
+    if shown:
+        scene["gambar"] = {k: {"berkas": imgs[k]["berkas"], "w": imgs[k]["w"], "h": imgs[k]["h"],
+                               "alpha": imgs[k]["alpha"]} for k in sorted(shown)}
+    if script.get("teks_layar"):
+        scene["jangkar"] = True   # mesin mencatat titik tempel teks (kepala tokoh, puncak benda) -> jangkar.json
+    return scene
+
+
+def scene_texts(script: dict, idx: int) -> list[dict]:
+    """Butir teks di layar satu adegan, sudah dirapikan ([] kalau film ini dibuat tanpa teks di layar). Balon kata
+    hanya untuk tokoh yang ada di adegan itu; label untuk tokoh atau benda ber-id di latarnya."""
+    if not script.get("teks_layar"):
+        return []
+    sc = script["adegan"][idx]
+    loc = next((x for x in script["lokasi"] if x["id"] == sc["lokasi"]), script["lokasi"][0])
+    cast = set() if loc["tanah"] == "angkasa" else {a.get("id") for a in sc.get("tokoh") or []}
+    things = {p.get("id") for p in loc["properti"] if p.get("id")} | {p["jenis"] for p in loc["properti"] if p.get("di")}
+    items = teks_layar.clean_items(sc.get("teks"), {x for x in cast | things if x})
+    return [it for it in items if it["jenis"] != "balon" or it["ikut"] in cast]
+
+
+def _png_size(path) -> tuple[int, int]:
+    with open(path, "rb") as f:
+        head = f.read(24)
+    return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+
+
+# ------------------------------------------------------------------ 2. pemeriksaan storyboard
+def _est_duration(sc: dict) -> float:
+    return max(2.5, len(sc["narasi"].split()) * 0.42 + TAIL)
+
+
+def storyboard(script: dict, out_dir: Path, log=print, progress=None, idxs=None) -> tuple[list[Path], list[dict]]:
+    """Render 2 gambar cepat per adegan (perkiraan durasi dari jumlah kata) dan gabungkan berdampingan (layar tegak)
+    atau atas-bawah (layar mendatar).
+
+    idxs = indeks adegan yang dikerjakan (bawaan: semua). Mengembalikan (lembar gambar, laporan pemeriksaan otomatis)
+    untuk adegan-adegan itu, berurutan. progress(pecahan 0..1, pesan) opsional.
+    """
+    prog = progress or (lambda frac, msg="": None)
+    sb = out_dir / "storyboard"
+    sb.mkdir(exist_ok=True)
+    up = bool(script.get("benda_v2"))   # film baru: benda rancangan lama ikut dirancang ulang (rinci)
+    new = [b for b in script.get("benda") or []
+           if b.get("id") and not (B.prop_current if up else B.prop_known)(B._slug(b["id"]))]
+    if new:
+        prog(0.0, f"Claude merancang {len(new)} benda secara rinci (±10-20 menit) ...")
+    B.design_many(script.get("benda") or [], script.get("judul", ""), log, upgrade=up)   # dirancang bersamaan
+    sheets, reports = [], []
+    idxs = list(range(len(script["adegan"]))) if idxs is None else list(idxs)
+    n_sc, base = len(script["adegan"]), (0.6 if new else 0.0)
+    stack = "vstack" if _wide(script) else "hstack"
+    for j, i in enumerate(idxs):
+        sc = script["adegan"][i]
+        prog(base + (1 - base) * j / max(len(idxs), 1), f"Cuplikan adegan {i + 1}/{n_sc} ...")
+        dur = _est_duration(sc)
+        scene = scene_for_blender(script, i, dur, [], "cepat")
+        n = round(dur * FPS)
+        f1, f2 = max(1, int(n * 0.3)), max(2, int(n * 0.8))
+        res = B.render(scene, sb / f"a{i + 1:02d}", preview=True, stills=[f1, f2],
+                       log=lambda s: log("   " + s) if s.startswith("INFO benda") else None)
+        texts = scene_texts(script, i)
+        if texts:   # Claude harus melihat teks layarnya juga (menutupi wajah? salah tempel?)
+            try:
+                anchors = teks_layar.read_anchors(sb / f"a{i + 1:02d}")
+                for j, fr in enumerate((f1, f2)):
+                    img = Path(res["images"][j])
+                    ass = teks_layar.still(texts, anchors, fr, n, *_png_size(img))
+                    if ass:
+                        res["images"][j] = teks_layar.burn_still(FFMPEG, img, ass, img.with_name("t_" + img.name))
+            except Exception as e:   # noqa: BLE001 - cuplikan tanpa teks masih berguna
+                log(f"   WARNING teks layar cuplikan adegan {i + 1} dilewati: {e}")
+        sheet = sb / f"adegan_{i + 1:02d}.jpg"
+        subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-i", str(res["images"][0]), "-i", str(res["images"][1]),
+                        "-filter_complex", f"[0][1]{stack}=inputs=2,scale=760:-2", "-q:v", "4", str(sheet)],
+                       check=True, creationflags=B.NO_WINDOW)
+        sheets.append(sheet)
+        reports.append(res.get("report") or {})
+    return sheets, reports
+
+
+def check_text(reports: list[dict], first: int = 0) -> str:
+    """Laporan pemeriksaan otomatis sebagai teks ringkas untuk Claude. first = indeks adegan dari laporan pertama."""
+    out = []
+    for i, r in enumerate(reports, start=first):
+        out.append(f"Scene {i + 1}:")
+        for g in r.get("figuran") or []:
+            out.append(f"  figuran {g['dasar']}: diminta {g['diminta']}, ditempatkan {g['ditempatkan']}, di luar area "
+                       f"{g['di_luar_area']}")
+        if r.get("jumlah_figuran"):
+            out.append(f"  figuran terlihat di layar paling banyak {r.get('figuran_terlihat_maks', 0)} dari {r['jumlah_figuran']}")
+        for s in r.get("shot") or []:
+            who = "; ".join(f"{k} di_layar {v['di_layar']} wajah {v['wajah']} tinggi_layar {v['tinggi_layar']}"
+                            for k, v in (s.get("tokoh") or {}).items()) or "tidak ada tokoh utama di layar"
+            out.append(f"  shot {s['shot']} ({s.get('bidikan')}, target {s.get('target')}): {who}; figuran di layar "
+                       f"{s.get('figuran_di_layar', 0)}")
+        out += [f"  [SERIUS] {m}" for m in r.get("serius") or []]
+        out += [f"  peringatan: {m}" for m in r.get("peringatan") or []]
+    return "\n".join(out)
+
+
+def problems(reports: list[dict], serious_only: bool = True, first: int = 0) -> list[str]:
+    out = []
+    for i, r in enumerate(reports, start=first):
+        out += [f"adegan {i + 1}: {m}" for m in r.get("serius") or []]
+        if not serious_only:
+            out += [f"adegan {i + 1}: (peringatan) {m}" for m in r.get("peringatan") or []]
+    return out
+
+
+def variety_notes(script: dict, first: int = 0, last: int | None = None) -> list[str]:
+    """Pemeriksaan variasi otomatis (teks Inggris untuk Claude) atas adegan first..last-1: jumlah latar yang
+    diminta pengguna (hanya kalau seluruh film diperiksa), deretan adegan yang latarnya sama persis, bidikan yang
+    itu-itu saja, dan adegan tanpa kehidupan selain tokoh utama."""
+    scenes = script["adegan"]
+    last = len(scenes) if last is None else last
+    locs = {x.get("id"): x for x in script.get("lokasi") or []}
+
+    def look(i):
+        sc = scenes[i]
+        return (sc.get("lokasi"), sc.get("waktu") or (locs.get(sc.get("lokasi")) or {}).get("waktu"),
+                sc.get("cuaca") or "cerah")
+
+    notes, i = [], first
+    if first == 0 and last == len(scenes):   # seluruh film: jumlah latar permintaan pengguna
+        have, need = sets_short(script)
+        if have < need:
+            notes.append(f"The client requires at least {need} different sets, but the scenes play in only {have} "
+                         f"({', '.join(sets_used(script))}): declare {need - have} more `lokasi` that look clearly "
+                         "different (another ground, landscape, dominant structure) and move scenes into them, so that "
+                         f"at least {need} sets are each used by at least one scene.")
+    while i < last:
+        j = i
+        while j + 1 < last and look(j + 1) == look(i):
+            j += 1
+        if j - i >= 2:
+            notes.append(f"Scenes {i + 1}-{j + 1} all play in set '{look(i)[0]}' with the same time of day and weather, "
+                         f"so the picture does not change for {j - i + 1} scenes: give some of them another `waktu` or "
+                         "`cuaca`, add `efek`, or use another set.")
+        i = j + 1
+    staged = [k for k in range(first, last) if scenes[k].get("kamera")]
+    shots = [c for k in staged for c in scenes[k]["kamera"]]
+    n = len(shots)
+    if n >= 6:
+        kinds = [c.get("jenis") for c in shots]
+        if kinds.count("dorong") > 0.5 * n:
+            notes.append(f"{kinds.count('dorong')} of {n} camera shots are \"dorong\": replace some with \"putar\", "
+                         "\"naik\", \"turun\", \"ikuti\" or \"genggam\".")
+        heights = [c.get("ketinggian") for c in shots]
+        if heights.count("normal") > 0.7 * n:
+            notes.append(f"{heights.count('normal')} of {n} shots are at eye level (\"normal\"): use \"rendah\", "
+                         "\"tinggi\" and \"burung\" as well.")
+        unused = [k for k in catalog.KAMERA if k not in kinds]
+        if n >= 12 and unused:
+            notes.append("Camera moves never used: " + ", ".join(unused) + ".")
+    same = [f"{b + 1}" for a, b in zip(staged, staged[1:]) if b == a + 1 and all(
+        scenes[a]["kamera"][0].get(key) == scenes[b]["kamera"][0].get(key) for key in ("jenis", "bidikan", "ketinggian"))]
+    if same:
+        notes.append("These scenes open with exactly the same kind of shot as the scene before them: "
+                     + ", ".join(same) + ". Open them differently.")
+    dead = [str(k + 1) for k in staged if not (scenes[k].get("figuran") or scenes[k].get("gerak_benda")
+                                                or scenes[k].get("efek") or (scenes[k].get("cuaca") or "cerah") != "cerah")]
+    if staged and len(dead) > 0.34 * len(staged):
+        notes.append("Nothing moves besides the main characters in scenes " + ", ".join(dead) + ": add extras at work, "
+                     "a passing vehicle or animal (`gerak_benda`), `efek` or `cuaca` where the story allows it.")
+    return notes
+
+
+def _variety_text(script: dict, first: int = 0, last: int | None = None) -> str:
+    return "\n".join(f"- {x}" for x in variety_notes(script, first, last)) or "(nothing to report)"
+
+
+LOCKED = ("\nIMPORTANT: the voice-over is ALREADY RECORDED. Keep every `narasi` exactly as it is, keep the same scenes "
+          "in the same order, and only improve the staging (positions, actions, extras, objects, camera).")
+
+
+def review_script(script: dict, sheets: list[Path], budget: int, reports: list[dict] | None = None,
+                  locked: bool = False) -> dict:
+    lines = [f"Scene {i + 1}: \"{a['narasi']}\" (image {i + 1})" for i, a in enumerate(script["adegan"])]
+    wide = _wide(script)
+    ask = (_stills(REVIEW, wide).format(words=_count_words(script), budget=budget) + (LOCKED if locked else "") +
+           "\n\nSCENES:\n" + "\n".join(lines) +
+           "\n\nAUTOMATIC CHECK:\n" + (check_text(reports) if reports else "(not available)") +
+           "\n\nVARIETY CHECK:\n" + _variety_text(script) +
+           "\n\nPLAN:\n" + _plan_json(script))
+    return _carry(script, script_agent.ask(ask, SCRIPT_SCHEMA, system_prompt(wide, False, script), images=sheets))
+
+
+def final_path(out_dir: Path, script: dict) -> Path:
+    """Berkas video jadi sebuah film (namanya dari judul)."""
+    return out_dir / f"{B._slug(script.get('judul', ''))[:40] or 'film'}.mp4"
+
+
+def scene_times(out_dir: Path, n: int) -> list[tuple[float, float]] | None:
+    """Rentang waktu (mulai, selesai) tiap adegan di video jadi, dihitung dari panjang suaranya.
+    None kalau suaranya belum lengkap."""
+    out, t = [], 0.0
+    for i in range(n):
+        raw = out_dir / "audio" / f"adegan_{i + 1:02d}.pcm"
+        if not raw.exists():
+            return None
+        dur = round((raw.stat().st_size // 2 / RATE + TAIL) * FPS) / FPS
+        out.append((round(t, 2), round(t + dur, 2)))
+        t += dur
+    return out
+
+
+def _used_props(script: dict, idx: int) -> set[str]:
+    """Jenis benda yang tampil di satu adegan (di lokasinya atau dipegang tokoh/figuran)."""
+    sc = script["adegan"][idx]
+    loc = next((x for x in script["lokasi"] if x["id"] == sc["lokasi"]), script["lokasi"][0])
+    used = {p["jenis"] for p in loc["properti"]}
+    used |= {a.get("pegang") for a in (sc.get("tokoh") or []) + (sc.get("figuran") or [])}
+    return {u for u in used if u}
+
+
+def _signature(script: dict, idx: int) -> str:
+    """Sidik jari satu adegan: berubah kalau ada APA PUN yang memengaruhi gambarnya (penataan, tokoh, benda yang
+    dipakai, lokasi, narasi). Dipakai untuk merender ulang hanya adegan yang benar-benar berubah."""
+    sc = scene_for_blender(copy.deepcopy(script), idx, 10.0, [], "cepat")
+    used = _used_props(script, idx)
+    sc["benda_info"] = {k: v for k, v in sc["benda_info"].items() if k in used}
+    sc.pop("judul", None)
+    sc["narasi"] = script["adegan"][idx]["narasi"]
+    return json.dumps(sc, ensure_ascii=False, sort_keys=True)
+
+
+def revise_script(script: dict, sheets: list[Path], reports: list[dict], notes: str, allow_narration: bool = False,
+                  times: list[tuple[float, float]] | None = None) -> dict:
+    """Claude menata ulang rencana berdasarkan catatan penonton. Mengembalikan jawaban berbentuk RESTAGE_SCHEMA."""
+    lines = []
+    for i, a in enumerate(script["adegan"]):
+        when = f", {times[i][0]:.1f}-{times[i][1]:.1f} s of the video" if times else ""
+        lines.append(f"Scene {i + 1} (image {i + 1}{when}): \"{a['narasi']}\"")
+    wide = _wide(script)
+    ask = (_stills(REVISE, wide).replace("<<NARASI>>", NARASI_OPEN if allow_narration else NARASI_LOCKED) +
+           "\n\nCLIENT REQUESTS:\n" + notes.strip() +
+           "\n\nSCENES:\n" + "\n".join(lines) +
+           "\n\nAUTOMATIC CHECK:\n" + (check_text(reports) if reports else "(not available)") +
+           "\n\nPLAN:\n" + _plan_json(script))
+    return script_agent.ask(ask, RESTAGE_SCHEMA, system_prompt(wide, False, script), images=sheets)
+
+
+def restage(out_dir: Path, log=print, notes: str = "", allow_narration: bool = False, only_changed: bool = False,
+            progress=None) -> dict:
+    """Tata ulang film yang SUDAH ada. Narasi & suara tetap (kecuali allow_narration), jumlah & urutan adegan tetap.
+
+    Tanpa `notes`: Claude memeriksa lagi semua adegan dengan mesin terbaru dan mengoreksi penataannya.
+    Dengan `notes` (catatan penonton setelah menonton videonya): Claude mengerjakan catatan itu — penataan, tokoh,
+    lokasi, dan benda (benda yang deskripsinya ditulis ulang dirancang ulang) — dan tidak menyentuh yang lain.
+    only_changed=True: hanya adegan yang rencananya berubah yang ditandai untuk dirender ulang (kalau False: semua).
+    Kalau Claude gagal menjawab saat ada `notes`, film TIDAK diubah dan kesalahannya dilempar ke pemanggil.
+
+    Mengembalikan {"script", "berubah": [nomor adegan], "ringkasan": [baris], "benda": [id benda dirancang ulang],
+    "narasi": [nomor adegan yang narasinya berubah]}.
+    """
+    prog = progress or (lambda stage, frac, msg="": None)
+    sp = out_dir / "naskah.json"
+    script = json.loads(sp.read_text(encoding="utf-8"))
+    old = copy.deepcopy(script)
+    notes = (notes or "").strip()
+    n_sc = len(old["adegan"])
+    long = _is_long(script)
+    n = 1
+    while (out_dir / f"naskah_sebelum_tata_ulang_{n}.json").exists():
+        n += 1
+    summary, redo = [], []
+    if long:   # video panjang: dikerjakan per bab, hanya bab yang disebut catatan yang dirender cuplikannya
+        log(f"Tata ulang video panjang ({n_sc} adegan, {len(_chapters(script))} bab): Claude "
+            f"{'memilah catatanmu, lalu menata ulang bab yang disebut' if notes else 'mengoreksi tiap bab'} ...")
+        script, summary, redo = _restage_long(script, out_dir, notes, allow_narration, n, log, prog)
+    else:
+        log(f"Tata ulang: render cuplikan {n_sc} adegan + pemeriksaan otomatis, lalu Claude "
+            f"{'mengerjakan catatanmu' if notes else 'mengoreksi'} ...")
+        sheets, reports = storyboard(script, out_dir, log, lambda f, m="": prog("storyboard", f, m))
+        for m in problems(reports, serious_only=False):
+            log("   temuan pemeriksaan: " + m)
+    if long:
+        pass
+    elif notes:
+        prog("koreksi", 0.0, "Claude membaca catatanmu & menata ulang adegan (±5-10 menit) ...")
+        ans = revise_script(script, sheets, reports, notes, allow_narration, scene_times(out_dir, n_sc))
+        fixed = ans.get("rencana") or {}
+        if not (fixed.get("lokasi") and fixed.get("tokoh") and len(fixed.get("adegan") or []) == n_sc):
+            raise RuntimeError("Jawaban Claude tidak lengkap (rencana kosong atau jumlah adegannya berubah). "
+                               "Film tidak diubah; coba klik Tata Ulang lagi.")
+        script = _carry(old, fixed)
+        summary = [str(x).strip() for x in ans.get("ringkasan") or [] if str(x).strip()]
+        for line in summary:
+            log("   perubahan: " + line)
+        wanted = {str(x) for x in ans.get("rancang_ulang_benda") or []}
+        redo = [b for b in script.get("benda") or [] if b.get("id") in wanted and B.prop_known(B._slug(b["id"]))
+                and B._slug(b["id"]) not in catalog.PROPERTI]
+    else:
+        prog("koreksi", 0.0, "Claude melihat cuplikan & mengoreksi penataan (±5-10 menit) ...")
+        try:
+            fixed = review_script(script, sheets, _count_words(script), reports, locked=True)
+            if fixed.get("lokasi") and fixed.get("tokoh") and len(fixed.get("adegan") or []) == n_sc:
+                script = fixed
+        except Exception as e:
+            log(f"   WARNING koreksi Claude dilewati: {e}")
+    prog("koreksi", 1.0)
+
+    # narasi yang berlaku: yang lama (suara sudah direkam), kecuali penonton mengizinkan narasinya diubah
+    script["judul"] = old["judul"]
+    narr = [(a.get("narasi") or "").strip() if allow_narration and notes else "" for a in script["adegan"]]
+    narr = [x or b["narasi"] for x, b in zip(narr, old["adegan"])]
+
+    def lock(s):
+        s["judul"] = old["judul"]
+        for a, text in zip(s["adegan"], narr):
+            a["narasi"] = text
+        return s
+
+    if not long:   # (video panjang: benda sudah dirancang sebelum cuplikan bab dirender)
+        redo = _design_changes(script, redo, out_dir, n, log, prog)
+
+    prog("periksa", 0.0, "Mesin memeriksa rencana baru ...")
+    script = lock(verify(lock(script), out_dir, log))
+    prog("periksa", 1.0)
+
+    redo_ids = {b["id"] for b in redo}
+    changed = [i for i in range(n_sc)
+               if _signature(old, i) != _signature(script, i) or (_used_props(script, i) & redo_ids)]
+    new_voice = [i for i in range(n_sc) if script["adegan"][i]["narasi"] != old["adegan"][i]["narasi"]]
+    # teks di layar ditempel saat penggabungan: kalau hanya teksnya yang berubah, adegannya tidak dirender ulang
+    new_text = [i for i in range(n_sc) if scene_texts(old, i) != scene_texts(script, i)]
+    (out_dir / f"naskah_sebelum_tata_ulang_{n}.json").write_text(json.dumps(old, ensure_ascii=False, indent=1),
+                                                                encoding="utf-8")
+    sp.write_text(json.dumps(script, ensure_ascii=False, indent=1), encoding="utf-8")
+    for i in new_voice:   # narasi berubah: suara adegan itu dibuat ulang saat make()
+        for ext in ("pcm", "json"):
+            (out_dir / "audio" / f"adegan_{i + 1:02d}.{ext}").unlink(missing_ok=True)
+    for i in (changed if only_changed else range(n_sc)):
+        (out_dir / f"adegan_{i + 1:02d}" / "selesai").unlink(missing_ok=True)
+    log("   adegan yang berubah: " + (", ".join(str(i + 1) for i in changed) or "tidak ada") +
+        (f"; narasi berubah di adegan {', '.join(str(i + 1) for i in new_voice)}" if new_voice else "") +
+        (f"; teks layar berubah di adegan {', '.join(str(i + 1) for i in new_text)}" if new_text else ""))
+    return {"script": script, "berubah": [i + 1 for i in changed], "ringkasan": summary,
+            "benda": sorted(redo_ids), "narasi": [i + 1 for i in new_voice], "teks": [i + 1 for i in new_text]}
+
+
+def _props_ready(script: dict) -> bool:
+    """Semua benda yang dipakai film sudah ada di koleksi (tidak ada yang harus dirancang saat adegan disusun)?"""
+    kinds = {p.get("jenis") for loc in script.get("lokasi") or [] for p in loc.get("properti") or []}
+    kinds |= {a.get("pegang") for sc in script["adegan"] for a in (sc.get("tokoh") or []) + (sc.get("figuran") or [])}
+    return all(B.prop_known(k) or B.prop_known(B._slug(k)) for k in kinds if k)
+
+
+def audit_script(script: dict, out_dir: Path, log=print, idxs=None) -> list[dict]:
+    """Susun tiap adegan di Blender TANPA merender dan kembalikan laporan pemeriksaannya (beberapa detik per adegan).
+
+    idxs = indeks adegan yang diperiksa (bawaan: semua); laporannya berurutan sesuai idxs. Kalau adegannya banyak
+    (video panjang) dan semua benda sudah ada, tiga adegan diperiksa sekaligus."""
+    idxs = list(range(len(script["adegan"]))) if idxs is None else list(idxs)
+
+    def one(i):
+        scene = scene_for_blender(script, i, _est_duration(script["adegan"][i]), [], "cepat")
+        try:
+            return B.render(scene, out_dir / "periksa" / f"a{i + 1:02d}", preview=True, audit=True,
+                            log=lambda s: None)["report"]
+        except Exception as e:
+            log(f"   WARNING adegan {i + 1} gagal diperiksa: {str(e)[-300:]}")
+            return {}
+
+    if len(idxs) > 12 and _props_ready(script):
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            return list(pool.map(one, idxs))
+    return [one(i) for i in idxs]
+
+
+def auto_repair(script: dict, reports: list[dict], log=print) -> int:
+    """Perbaikan pasti (tanpa Claude) untuk masalah yang jawabannya jelas. Mengembalikan jumlah perbaikan."""
+    n = 0
+    for sc, r in zip(script["adegan"], reports):
+        shots = sc.get("kamera") or []
+        if not shots:
+            continue
+        wide = next((s for s in shots if s.get("bidikan") == "lebar"), shots[0])
+        for m in r.get("serius") or []:
+            if "tidak pernah terlihat di layar" in m:      # tokoh ada di adegan tapi tak pernah dibidik
+                cid = m.split("'")[1]
+                if cid not in wide["target"]:
+                    wide["target"] = list(wide["target"]) + [cid]
+                    n += 1
+            elif m.startswith("kerumunan") and "figuran" not in wide["target"]:
+                wide["target"] = list(wide["target"]) + ["figuran"]
+                wide["bidikan"] = wide["bidikan_akhir"] = "lebar"
+                wide["ketinggian"] = "tinggi"
+                n += 1
+            elif m.startswith("benda besar '") and " (y = " in m:   # benda raksasa menelan panggung: geser ke belakang
+                name = m.split("'")[1]
+                try:
+                    y = float(m.split(" (y = ")[1].split(")")[0])
+                except ValueError:
+                    continue
+                loc = next((x for x in script.get("lokasi") or [] if x.get("id") == sc.get("lokasi")), None)
+                items = [p for p in (loc or {}).get("properti") or [] if p.get("di") and len(p["di"][0]) >= 2]
+                item = (next((p for p in items if p.get("id") == name), None)
+                        or next((p for p in items if p.get("jenis") == name), None))
+                if item and float(item["di"][0][1]) < y:
+                    item["di"][0] = [item["di"][0][0], y] + list(item["di"][0][2:])
+                    n += 1
+    if n:
+        log(f"   {n} masalah diperbaiki otomatis (target kamera ditambah / benda besar digeser ke belakang)")
+    return n
+
+
+def verify(script: dict, out_dir: Path, log=print) -> dict:
+    """Pemeriksaan akhir rencana SETELAH dikoreksi Claude: perbaikan otomatis, lalu (kalau masih ada masalah serius)
+    satu putaran perbaikan oleh Claude. Rencana yang lebih buruk daripada sebelumnya tidak dipakai."""
+    reports = audit_script(script, out_dir, log)
+    if auto_repair(script, reports, log):
+        reports = audit_script(script, out_dir, log)
+    long = _is_long(script)
+    system = system_prompt(_wide(script), long, script)
+    # film pendek: satu "bab" = seluruh rencana (Claude boleh mengubah apa pun). Video panjang: tiap bab yang
+    # bermasalah diperbaiki sendiri; tokoh/benda/lokasi tidak berubah karena dipakai bab lain juga.
+    for k, (a, b) in enumerate(_chapters(script)):
+        bad = problems(reports[a:b], first=a)
+        if not bad:
+            continue
+        log(f"   pemeriksaan otomatis: masih ada {len(bad)} masalah serius{f' di bab {k + 1}' if long else ''} — "
+            "Claude memperbaiki ...")
+        for m in bad:
+            log("     - " + m)
+        try:
+            sub = _sub(script, a, b) if long else script
+            ask = (REPAIR + (_chapter_note(script, k) if long else "") + "\n\nPROBLEMS:\n" + "\n".join(bad) +
+                   "\n\nAUTOMATIC CHECK (full):\n" + check_text(reports[a:b], a) + "\n\nPLAN:\n" + _plan_json(sub))
+            if long:
+                scenes = _chapter_scenes(script_agent.ask(ask, CHAPTER_SCHEMA, system, timeout=CHAPTER_TIMEOUT),
+                                         sub["adegan"], script)
+                fixed = dict(script, adegan=script["adegan"][:a] + scenes + script["adegan"][b:])
+            else:
+                fixed = script_agent.ask(ask, SCRIPT_SCHEMA, system)
+                if not (fixed.get("adegan") and fixed.get("lokasi") and fixed.get("tokoh") and
+                        len(fixed["adegan"]) == len(script["adegan"])):
+                    continue
+                _save_cast(_carry(script, fixed))
+            idxs = list(range(a, b))
+            r2 = audit_script(fixed, out_dir, log, idxs)
+            if auto_repair({"adegan": fixed["adegan"][a:b]}, r2, log):
+                r2 = audit_script(fixed, out_dir, log, idxs)
+            if len(problems(r2, first=a)) < len(bad):
+                script, reports = fixed, reports[:a] + r2 + reports[b:]
+        except Exception as e:
+            log(f"   WARNING perbaikan oleh Claude dilewati: {e}")
+    left = problems(reports)
+    warn = sum(len(r.get("peringatan") or []) for r in reports)
+    placed = sum(g["ditempatkan"] for r in reports for g in r.get("figuran") or [])
+    asked = sum(g["diminta"] for r in reports for g in r.get("figuran") or [])
+    log(f"   pemeriksaan otomatis: {len(left)} masalah serius, {warn} peringatan, figuran {placed}/{asked} ditempatkan")
+    for m in left:
+        log("     - [SERIUS] " + m)
+    (out_dir / "pemeriksaan.json").write_text(json.dumps(reports, ensure_ascii=False, indent=1), encoding="utf-8")
+    return script
+
+
+# ------------------------------------------------------------------ video panjang: kerangka + penataan per bab
+OUTLINE = """BRIEF:
+{brief}
+
+Language of the narration: {language}. This is a LONG video of about {minutes} ({seconds} seconds). Word budget: {budget}
+words of narration in total. Write at least {low} words, otherwise the video ends up too short; do not exceed the budget.
+
+STEP 1 OF 2: THE OUTLINE. Write now:
+- `judul`, `tokoh`, `benda`, `lokasi`: the complete cast, objects and sets of the WHOLE video. They are final: the next
+  step can only use what you declare here. Declare everything the story needs (every named character, every kind of
+  extra, every tool, vehicle, animal and building the narration mentions) and nothing it does not need.
+- `bab`: about {n} chapters, each with a short `judul` and {lo}-{hi} scenes (about {total} scenes in the whole video).
+  For every scene: `lokasi` (id of its set), `waktu` ("" = the set's usual time of day, or another one), `cuaca`,
+  `narasi` (8-18 words) and `bukti_visual` (one sentence: who OR WHAT is on screen, how many, doing what, with what,
+  and what else moves: smoke, fire, explosions, rain, vehicles, crowds). Every scene must be something that the
+  declared characters, extras, objects and that location can literally show. SUBJECT FIRST (rule 1) is decided HERE:
+  for every scene about a thing rather than about people, give it the set where that thing really is (outer space
+  for planets and stars) and a `bukti_visual` without people.
+  Rule 5 (KEEP IT FRESH) is decided HERE: declare enough clearly different sets, travel between them, and never
+  write more than 2 scenes in a row with the same `lokasi`, `waktu` and `cuaca`.
+Do NOT write positions, actions or camera shots yet: step 2 stages the scenes, one chapter at a time.
+
+A long video must hold attention to the end: open with a hook in the first two scenes; give every chapter one clear
+stage of the story with its own small turn or question; change the location, the time of day or the weather between
+chapters when the story allows it (the same set at another time of day does not need a second location: give those
+scenes their own `waktu`); close by returning to the opening image or question. Do not repeat the same sentence pattern or the same picture twice. If
+the brief has too few facts for this length, tell what happens in more concrete steps (what people do, see, carry,
+build, feel) instead of inventing dates, names or numbers."""
+
+STAGE = """This is a long video written in chapters. Its story, narration, characters, objects and locations are FINAL
+(below). STEP 2: stage chapter {k} of {n} ("{title}"), scenes {a}-{b} of the video.
+Answer with `adegan` holding exactly {m} scenes in the order given. For every scene copy `lokasi`, `waktu`, `cuaca`
+and `narasi` exactly as given, write `bukti_visual`, and stage it with `tokoh`, `figuran`, `gerak_benda`, `efek`,
+`teks` and `kamera` following THE FIVE RULES. Use only the declared characters (also as `dasar` of extras), objects and location items, by their ids: nothing
+new can be added and the locations cannot be changed.
+Continuity: when the next scene plays in the same location right after, characters start where they ended, holding
+the same things. Variety: this is one chapter of a long video, so vary shot sizes, camera angles, who is in the shot
+and what they do from scene to scene; never stage two scenes in a row the same way."""
+
+CHAPTER_NOTE = ("\nIMPORTANT: this plan is chapter {k} of {n} of a longer video (scenes {a}-{b}). `tokoh`, `benda` and "
+                "`lokasi` are shared with the other chapters and FINAL: they are in the plan for reference only and you "
+                "cannot change them. Answer with `adegan` alone: all {m} scenes of this chapter, complete, in the same "
+                "order.")
+
+ROUTE = """The video made from this plan is FINISHED and the client has watched it. It is a long video, so its plan is
+kept as a shared WORLD (`tokoh`, `benda`, `lokasi`) plus scenes that are staged chapter by chapter. Below are the
+client's requests (in Indonesian), the scene list of the whole video (number, location, time range in the finished
+video, narration) and the WORLD (JSON). The work is split in two:
+
+A. YOU, NOW: the WORLD. Carry out every request about
+- how a character looks (clothes, colors, hair, hat, build): edit that character in `tokoh`;
+- how an object looks: rewrite its `deskripsi` in `benda` completely (precise English: its parts, colors, real size
+  in meters) and put its id in `rancang_ulang_benda`; the object is then rebuilt from the new description. A built-in
+  object cannot be rebuilt: declare a new object in `benda` (new id) and use it in its place in the location;
+- the set (ground, time of day, haze, scenery, where things stand): edit that location in `lokasi`;
+- something new that a scene needs (a new object, a held item, a new character or kind of extra, a new set): declare
+  it here and place new objects in the location, because step B cannot add anything to the world. There is NO limit
+  on how many objects, characters or sets the video has, and the usual counts in your rules do not apply to a
+  client's request: never remove, replace or refuse one thing to make room for another.
+Return the COMPLETE `tokoh`, `benda` and `lokasi`. Everything the client did not ask about stays EXACTLY as it is
+(copy it unchanged). Never rename or remove an existing id: the scenes refer to them.
+
+B. LATER, scene by scene: the STAGING (positions, actions, expressions, extras, held items, moving objects, weather
+and time of day of a scene, smoke/fire/explosions/dust, camera, narration). You do not do this now. List in `adegan` every scene that has to be restaged: `nomor` (the scene number)
+and `permintaan` (what must change in that scene: the client's request in their own words, plus anything you changed
+or added in the world that this scene must now use, with its id). "Adegan 12" means scene 12; a time such as
+"detik 95" or "menit 2:10" means the scene whose time range contains it. A general staging request ("kamera terlalu
+jauh") is listed for every scene it applies to. Scenes that only need the new look of a character, object or set are
+NOT listed: they are re-rendered automatically.
+
+`ringkasan`: in Indonesian, one short line per change you made to the WORLD ("Tokoh kusir: ...", "Benda pedati: ...",
+"Lokasi desa: ..."), [] if none. If a request cannot be carried out, say so plainly in its own line, with the reason."""
+
+REVISE_CHAPTER = """The video made from this plan is FINISHED and the client has watched it. This plan is chapter {k} of {n}
+of a long video (scenes {a}-{b}). Below are: the client's requests for scenes of this chapter (in Indonesian), the
+scene list, the AUTOMATIC CHECK of each built scene (measured by the engine, in Indonesian: extras placed and seen,
+per-shot visibility of each character — di_layar = share of the shot on screen, wajah = share with the face visible,
+tinggi_layar = character height as a share of the screen height — and problems found), the plan (JSON), and one image
+per scene holding two rendered stills of the current plan (left = early, right = late).
+
+THE CLIENT'S REQUESTS HAVE TOP PRIORITY. Carry out every one of them so that the change is clearly visible in the
+scene it refers to, by changing that scene's staging: positions, actions, expressions, extras, held items, moving
+objects, weather (`cuaca`), time of day (`waktu`), effects (`efek`), camera (the five rules still apply to everything
+you change).
+`tokoh`, `benda` and `lokasi` are shared with the other chapters and FINAL: requests about how characters, objects or
+sets look have ALREADY been applied to them; they are in the plan for reference only and you cannot change them. Use
+the new objects or extras that a request names by their ids.
+<<NARASI>>
+Every scene and every detail the client did NOT ask about stays EXACTLY as it is (copy it unchanged), except lines
+that the automatic check marks [SERIUS], which you also fix. Do not move a crowd `area` onto a solid object.
+
+Answer with:
+- `adegan`: all {m} scenes of this chapter, complete, in the same order.
+- `ringkasan`: in Indonesian, one short line per change you made, each starting with its scene number as written in
+  the scene list ("Adegan 12: ..."). If a request could not be carried out, say so plainly in its own line, with the
+  reason."""
+
+
+def n_chapters(seconds: int) -> int:
+    """Jumlah bab video panjang: ±7 adegan (±13 kata per adegan) per bab."""
+    return max(2, -(-int(seconds * WORDS_PER_SEC) // (13 * 7)))
+
+
+def _chapter_note(script: dict, k: int) -> str:
+    chapters = _chapters(script)
+    a, b = chapters[k]
+    return CHAPTER_NOTE.format(k=k + 1, n=len(chapters), a=a + 1, b=b, m=b - a)
+
+
+def _story_text(script: dict) -> str:
+    """Seluruh narasi per bab (konteks cerita untuk Claude saat menata satu bab)."""
+    out = []
+    for k, (a, b) in enumerate(_chapters(script)):
+        out.append(f"Chapter {k + 1}" + (f": {_title(script, k)}" if _title(script, k) else ""))
+        out += [f"  {i + 1}. {script['adegan'][i]['narasi']}" for i in range(a, b)]
+    return "\n".join(out)
+
+
+def _chapter_scenes(ans: dict, old: list[dict], script: dict, keep_narration: bool = True) -> list[dict]:
+    """Jawaban Claude untuk satu bab -> adegannya. Jumlah adegan harus sama; narasi (kecuali diizinkan berubah) dan
+    lokasi yang tidak dikenal dikembalikan ke yang lama."""
+    scenes = (ans or {}).get("adegan") or []
+    if len(scenes) != len(old):
+        raise RuntimeError(f"jawaban Claude berisi {len(scenes)} adegan, seharusnya {len(old)}")
+    locs = {x.get("id") for x in script["lokasi"]}
+    for new, prev in zip(scenes, old):
+        if keep_narration or not (new.get("narasi") or "").strip():
+            new["narasi"] = prev["narasi"]
+        if keep_narration or new.get("lokasi") not in locs:
+            new["lokasi"] = prev["lokasi"]
+        if not (new.get("bukti_visual") or "").strip():
+            new["bukti_visual"] = prev.get("bukti_visual") or ""
+    return scenes
+
+
+def _retry(fn, what: str, log, tries: int = 2):
+    """Panggilan Claude yang gagal dicoba sekali lagi (kecuali kuota habis / belum login: percuma diulang)."""
+    for n in range(tries):
+        try:
+            return fn()
+        except Exception as e:
+            text = str(e)
+            if n + 1 == tries or "Kuota Claude" in text or "belum login" in text or "tidak ditemukan" in text:
+                raise
+            log(f"   WARNING {what} gagal ({text.splitlines()[0][:160]}), dicoba sekali lagi ...")
+
+
+def write_outline(brief: str, seconds: int, language: str = "Bahasa Indonesia", wide: bool = False,
+                  sets: int = 0, opts: dict | None = None) -> dict:
+    """Kerangka video panjang: dunia film + narasi SEMUA adegan, dibagi ke dalam bab.
+
+    sets = jumlah latar minimal permintaan pengguna (0 = terserah Claude). Latar video panjang diputuskan DI SINI
+    (penataan per bab tidak bisa menambah lokasi), jadi kerangka yang latarnya kurang diminta sekali lagi.
+    Mengembalikan naskah yang adegannya BELUM ditata: tiap adegan baru berisi lokasi, narasi, bukti_visual."""
+    budget = int(seconds * WORDS_PER_SEC)
+    need = min_sets(sets)
+    minutes = f"{seconds / 60:.1f}".rstrip("0").rstrip(".") + " minutes"
+    ask = OUTLINE.format(brief=brief, language=language, minutes=minutes, seconds=seconds, budget=budget,
+                         low=int(budget * 0.88), n=n_chapters(seconds), lo=5, hi=CHAPTER_MAX, total=round(budget / 13))
+    ask += SETS_ASK.format(n=need) if need else ""
+    shown = _image_files(opts)
+    ask += IMG_ASK.format(n=len(shown)) if shown else ""
+
+    def lack(x):   # berapa latar yang masih kurang dari permintaan pengguna
+        have, want = sets_short(x)
+        return max(0, want - have)
+
+    best = None
+    for attempt in range(2):   # narasi jauh di bawah target (video kependekan) atau latarnya kurang: minta sekali lagi
+        note = ""
+        if best is not None and _count_words(best) < 0.8 * budget:
+            note += (f"\n\nIMPORTANT: your previous outline had only {_count_words(best)} words of narration in "
+                     f"{len(best['adegan'])} scenes, far below the budget, so the video would be much too short. This "
+                     f"time write about {round(budget / 13)} scenes and at least {int(budget * 0.88)} words of narration.")
+        if best is not None and lack(best):
+            note += (f"\n\nIMPORTANT: the scenes of your previous outline play in only {len(sets_used(best))} different "
+                     f"sets ({', '.join(sets_used(best))}), but the client requires at least {need}. This time declare "
+                     f"at least {need} clearly different `lokasi` and give every one of them at least one scene.")
+        try:
+            script = _apply_options(_outline_script(script_agent.ask(
+                ask + note, OUTLINE_SCHEMA, system_prompt(wide, True, opts), images=shown or None, timeout=1500), wide), opts)
+        except Exception:
+            if best is None:
+                raise
+            break
+        if need:
+            script["latar_min"] = need
+        if best is None or (-lack(script), _count_words(script)) > (-lack(best), _count_words(best)):
+            best = script
+        if _count_words(best) >= 0.8 * budget and not lack(best):
+            break
+    return best
+
+
+def _outline_script(out: dict, wide: bool) -> dict:
+    """Jawaban kerangka Claude -> naskah berdaftar adegan lurus + pembagian bab (adegannya belum ditata)."""
+    locs = [x.get("id") for x in out.get("lokasi") or [] if x.get("id")]
+    chapters = []
+    for c in out.get("bab") or []:
+        scenes = [{"lokasi": x.get("lokasi") if x.get("lokasi") in locs else (locs[0] if locs else ""),
+                   "waktu": x.get("waktu") if x.get("waktu") in catalog.WAKTU else "",
+                   "cuaca": x.get("cuaca") if x.get("cuaca") in catalog.CUACA else "cerah",
+                   "narasi": x["narasi"].strip(), "bukti_visual": (x.get("bukti_visual") or "").strip()}
+                  for x in c.get("adegan") or [] if (x.get("narasi") or "").strip()]
+        parts = -(-len(scenes) // CHAPTER_MAX)
+        for j in range(parts):   # bab yang terlalu panjang dipecah rata supaya penataannya muat dalam satu jawaban
+            chunk = scenes[len(scenes) * j // parts:len(scenes) * (j + 1) // parts]
+            chapters.append({"judul": str(c.get("judul") or "").strip(), "jumlah": len(chunk), "adegan": chunk})
+    if not (out.get("tokoh") and locs and chapters):
+        raise RuntimeError("Jawaban Claude tidak lengkap (kerangka tanpa tokoh, lokasi, atau adegan). Coba lagi.")
+    return {"judul": out.get("judul") or "Film", "format": "mendatar" if wide else "tegak", "benda_v2": True,
+            "tokoh": out["tokoh"], "benda": out.get("benda") or [], "lokasi": out["lokasi"],
+            "adegan": [x for c in chapters for x in c["adegan"]],
+            "bab": [{"judul": c["judul"], "jumlah": c["jumlah"]} for c in chapters]}
+
+
+def stage_chapter(script: dict, k: int) -> list[dict]:
+    """Penataan satu bab video panjang: posisi, aksi, figuran, gerak benda, dan kamera tiap adegannya."""
+    chapters = _chapters(script)
+    a, b = chapters[k]
+    todo = "\n".join(f"Scene {i + 1} [lokasi: {script['adegan'][i]['lokasi']}, waktu: "
+                     f"\"{script['adegan'][i].get('waktu') or ''}\", cuaca: {script['adegan'][i].get('cuaca') or 'cerah'}]: "
+                     f"\"{script['adegan'][i]['narasi']}\"\n"
+                     f"   must show: {script['adegan'][i].get('bukti_visual') or '(decide yourself)'}"
+                     for i in range(a, b))
+    ask = (STAGE.format(k=k + 1, n=len(chapters), title=_title(script, k), a=a + 1, b=b, m=b - a) +
+           "\n\nTHE WHOLE STORY (for context):\n" + _story_text(script) +
+           "\n\nWORLD (final):\n" + _world_json(script) + "\n\nSCENES TO STAGE:\n" + todo)
+    ans = script_agent.ask(ask, CHAPTER_SCHEMA, system_prompt(_wide(script), True, script), timeout=CHAPTER_TIMEOUT)
+    scenes = _chapter_scenes(ans, script["adegan"][a:b], script)
+    for new, prev in zip(scenes, script["adegan"][a:b]):   # waktu & cuaca sudah diputuskan di kerangka (kesinambungan)
+        for key in ("waktu", "cuaca"):
+            if key in prev:
+                new[key] = prev[key]
+    return scenes
+
+
+def review_chapter(script: dict, k: int, sheets: list[Path], reports: list[dict]) -> list[dict]:
+    """Koreksi satu bab video panjang: Claude melihat cuplikan adegan bab itu dan memperbaiki penataannya."""
+    a, b = _chapters(script)[k]
+    sub = _sub(script, a, b)
+    lines = [f"Scene {a + i + 1}: \"{x['narasi']}\" (image {i + 1})" for i, x in enumerate(sub["adegan"])]
+    words = _count_words(sub)
+    ask = (_stills(REVIEW, _wide(script)).format(words=words, budget=words) + LOCKED + _chapter_note(script, k) +
+           "\n\nSCENES:\n" + "\n".join(lines) +
+           "\n\nAUTOMATIC CHECK:\n" + (check_text(reports, a) if reports else "(not available)") +
+           "\n\nVARIETY CHECK:\n" + _variety_text(script, a, b) +
+           "\n\nPLAN:\n" + _plan_json(sub))
+    ans = script_agent.ask(ask, CHAPTER_SCHEMA, system_prompt(_wide(script), True, script), images=sheets,
+                           timeout=CHAPTER_TIMEOUT)
+    return _chapter_scenes(ans, sub["adegan"], script)
+
+
+def revise_chapter(script: dict, k: int, sheets: list[Path], reports: list[dict], requests: str,
+                   allow_narration: bool = False, times=None) -> tuple[list[dict], list[str]]:
+    """Tata ulang satu bab video panjang menurut catatan penonton. Mengembalikan (adegan bab itu, ringkasan)."""
+    chapters = _chapters(script)
+    a, b = chapters[k]
+    sub = _sub(script, a, b)
+    lines = []
+    for i, x in enumerate(sub["adegan"]):
+        when = f", {times[a + i][0]:.1f}-{times[a + i][1]:.1f} s of the video" if times else ""
+        lines.append(f"Scene {a + i + 1} (image {i + 1}{when}): \"{x['narasi']}\"")
+    ask = (_stills(REVISE_CHAPTER, _wide(script)).format(k=k + 1, n=len(chapters), a=a + 1, b=b, m=b - a)
+           .replace("<<NARASI>>", NARASI_OPEN if allow_narration else NARASI_LOCKED) +
+           "\n\nCLIENT REQUESTS:\n" + requests.strip() +
+           "\n\nSCENES:\n" + "\n".join(lines) +
+           "\n\nAUTOMATIC CHECK:\n" + (check_text(reports, a) if reports else "(not available)") +
+           "\n\nPLAN:\n" + _plan_json(sub))
+    ans = script_agent.ask(ask, CHAPTER_RESTAGE_SCHEMA, system_prompt(_wide(script), True, script), images=sheets,
+                           timeout=CHAPTER_TIMEOUT)
+    scenes = _chapter_scenes(ans, sub["adegan"], script, keep_narration=not allow_narration)
+    return scenes, [str(x).strip() for x in ans.get("ringkasan") or [] if str(x).strip()]
+
+
+def route_notes(script: dict, notes: str, times=None) -> dict:
+    """Video panjang: catatan penonton dipilah menjadi perubahan DUNIA film (langsung dikerjakan Claude di sini) dan
+    daftar adegan yang penataannya harus diubah. Mengembalikan jawaban berbentuk ROUTE_SCHEMA."""
+    lines = []
+    for k, (a, b) in enumerate(_chapters(script)):
+        lines.append(f"Chapter {k + 1}" + (f": {_title(script, k)}" if _title(script, k) else ""))
+        for i in range(a, b):
+            sc = script["adegan"][i]
+            when = f", {times[i][0]:.1f}-{times[i][1]:.1f} s" if times else ""
+            lines.append(f"  Scene {i + 1} ({sc['lokasi']}{when}): \"{sc['narasi']}\"")
+    ask = (ROUTE + "\n\nCLIENT REQUESTS:\n" + notes.strip() + "\n\nSCENES:\n" + "\n".join(lines) +
+           "\n\nWORLD:\n" + _world_json(script))
+    return script_agent.ask(ask, ROUTE_SCHEMA, system_prompt(_wide(script), True, script), timeout=1200)
+
+
+def _review_chapters(script: dict, out_dir: Path, ks: list[int], log, prog, lock=None, on_done=None) -> None:
+    """Cuplikan + koreksi Claude untuk bab-bab `ks`. Cuplikan dirender bergantian (Blender), koreksinya berjalan
+    bersamaan (sampai 3 bab). Bab yang koreksinya gagal memakai penataan yang sudah ada."""
+    lock = lock or threading.RLock()
+    chapters = _chapters(script)
+    count = [0]
+
+    def finish(k):
+        with lock:
+            count[0] += 1
+            if on_done:
+                on_done(k)
+        prog("koreksi", count[0] / len(ks), f"Claude mengoreksi penataan: {count[0]}/{len(ks)} bab selesai ...")
+
+    def review(k, sheets, reports):
+        a, b = chapters[k]
+        try:
+            scenes = _retry(lambda: review_chapter(script, k, sheets, reports), f"koreksi bab {k + 1}", log)
+            with lock:
+                script["adegan"][a:b] = scenes
+        except Exception as e:
+            log(f"   WARNING koreksi bab {k + 1} dilewati: {str(e).splitlines()[0][:200]}")
+        finish(k)
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        futs = []
+        for j, k in enumerate(ks):
+            a, b = chapters[k]
+            prog("storyboard", j / len(ks), f"Cuplikan bab {k + 1}/{len(chapters)} (adegan {a + 1}-{b}) ...")
+            try:
+                sheets, reports = storyboard(script, out_dir, log, None, idxs=range(a, b))
+            except Exception as e:
+                log(f"   WARNING cuplikan bab {k + 1} gagal ({str(e).splitlines()[0][:200]}); bab ini tidak dikoreksi")
+                finish(k)
+                continue
+            for m in problems(reports, first=a):
+                log("   temuan pemeriksaan: " + m)
+            futs.append(pool.submit(review, k, sheets, reports))
+        prog("storyboard", 1.0)
+        for f in futs:
+            f.result()
+    prog("koreksi", 1.0)
+
+
+def plan_long(brief: str, out_dir: Path, seconds: int, language: str = "Bahasa Indonesia", wide: bool = False,
+              log=print, progress=None, sets: int = 0, opts: dict | None = None) -> dict:
+    """Naskah video panjang, dikerjakan per bab (lihat keterangan di awal berkas). Kemajuannya disimpan di
+    naskah_draf.json: {"script": naskah, "bab": [0 = baru kerangka, 1 = sudah ditata, 2 = sudah dikoreksi]}."""
+    prog = progress or (lambda stage, frac, msg="": None)
+    dp = out_dir / "naskah_draf.json"
+    lock = threading.RLock()
+    script = state = None
+    try:
+        draft = json.loads(dp.read_text(encoding="utf-8")) if dp.exists() else {}
+        if (draft.get("script") or {}).get("adegan") and len(draft.get("bab") or []) == len(_chapters(draft["script"])):
+            script, state = draft["script"], [int(x) for x in draft["bab"]]
+            log(f"Naskah: melanjutkan kerangka yang sudah ada ({sum(1 for x in state if x >= 1)}/{len(state)} bab sudah "
+                f"ditata, {sum(1 for x in state if x >= 2)} sudah dikoreksi)")
+    except (OSError, ValueError, TypeError, KeyError):
+        script = None
+    if script is None:
+        log("1/5 Claude menulis kerangka: tokoh, benda, lokasi & narasi seluruh video ...")
+        prog("naskah", 0.0, "Claude menulis kerangka & narasi seluruh video (±5-10 menit) ...")
+        script = write_outline(brief, seconds, language, wide, sets, opts)
+        (out_dir / "naskah_awal.json").write_text(json.dumps(script, ensure_ascii=False, indent=1), encoding="utf-8")
+        state = [0] * len(_chapters(script))
+    chapters = _chapters(script)
+    n = len(chapters)
+
+    def save():
+        with lock:
+            dp.write_text(json.dumps({"script": script, "bab": state}, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    _save_cast(script)
+    save()
+    words, budget = _count_words(script), int(seconds * WORDS_PER_SEC)
+    log(f"   kerangka '{script['judul']}': {n} bab, {len(script['adegan'])} adegan, {words} kata (target {budget}), "
+        f"{len(script['tokoh'])} tokoh, {len(script.get('benda') or [])} benda, {len(script['lokasi'])} lokasi")
+    if words < 0.75 * budget:
+        log(f"   WARNING narasi lebih pendek daripada target: video akan sekitar {words / WORDS_PER_SEC / 60:.1f} menit")
+    have, need = sets_short(script)
+    if have < need:
+        log(f"   WARNING kerangka hanya memakai {have} latar, padahal kamu meminta minimal {need}")
+
+    # b. penataan tiap bab (dua bab sekaligus) bersamaan dengan perancangan benda baru
+    up = bool(script.get("benda_v2"))
+    new = [x for x in script.get("benda") or []
+           if x.get("id") and not (B.prop_current if up else B.prop_known)(B._slug(x["id"]))]
+    todo = [k for k in range(n) if state[k] < 1]
+
+    def stage(k):
+        a, b = chapters[k]
+        scenes = _retry(lambda: stage_chapter(script, k), f"penataan bab {k + 1}", log)
+        with lock:
+            script["adegan"][a:b] = scenes
+            state[k] = max(state[k], 1)
+            save()
+            done = sum(1 for x in state if x >= 1)
+        log(f"   bab {k + 1}/{n} selesai ditata ({b - a} adegan)")
+        prog("naskah", 0.25 + 0.75 * done / n, f"Claude menata adegan: {done}/{n} bab selesai ...")
+
+    if todo or new:
+        log(f"2/5 Claude menata {len(todo)} bab" + (f" dan merancang {len(new)} benda baru" if new else "") + " ...")
+        prog("naskah", 0.25, f"Claude menata adegan {len(todo)} bab" +
+             (f" & merancang {len(new)} benda baru" if new else "") + " (±3-5 menit per bab) ...")
+        errors = []
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            props = (pool.submit(B.design_many, script.get("benda") or [], script.get("judul", ""), log, 2, False, up)
+                     if new else None)
+            for k, f in [(k, pool.submit(stage, k)) for k in todo]:
+                try:
+                    f.result()
+                except Exception as e:
+                    errors.append(f"bab {k + 1}: {str(e).splitlines()[0][:200]}")
+            if props:
+                try:
+                    props.result()
+                except Exception as e:   # benda yang gagal dirancang dicoba lagi saat cuplikan / render
+                    log(f"   WARNING perancangan benda: {str(e).splitlines()[0][:200]}")
+        if errors:
+            raise RuntimeError("Penataan adegan belum selesai (" + "; ".join(errors) + "). Klik Lanjutkan: bab yang "
+                               "sudah jadi tidak diulang.")
+
+    # c. cuplikan + koreksi per bab
+    todo = [k for k in range(n) if state[k] < 2]
+    if todo:
+        log(f"2/5 Pemeriksaan storyboard per bab: cuplikan {sum(chapters[k][1] - chapters[k][0] for k in todo)} adegan, "
+            "lalu Claude mengoreksi ...")
+
+        def done(k):
+            state[k] = 2
+            save()
+
+        _review_chapters(script, out_dir, todo, log, prog, lock, done)
+
+    # d. pemeriksaan akhir semua adegan (bab yang masih bermasalah serius diperbaiki sendiri-sendiri)
+    try:
+        prog("periksa", 0.0, f"Mesin memeriksa {len(script['adegan'])} adegan ...")
+        script = verify(script, out_dir, log)
+    except Exception as e:
+        log(f"   WARNING pemeriksaan akhir dilewati: {e}")
+    prog("periksa", 1.0)
+    return script
+
+
+def _design_changes(script: dict, redo: list[dict], out_dir: Path, n: int, log, prog) -> list[dict]:
+    """Tata ulang: benda yang diminta diperbaiki dirancang ULANG dari deskripsi barunya (rancangan lama disimpan di
+    benda_sebelum_tata_ulang_<n>), benda yang baru dideklarasikan dirancang. Mengembalikan benda yang berhasil
+    dirancang ulang."""
+    new = [b for b in script.get("benda") or [] if b.get("id") and not B.prop_known(B._slug(b["id"]))]
+    if redo:
+        prog("benda", 0.0, f"Claude merancang ulang {len(redo)} benda: {', '.join(b['id'] for b in redo)} (±5-10 menit) ...")
+        keep = out_dir / f"benda_sebelum_tata_ulang_{n}"
+        keep.mkdir(exist_ok=True)
+        for b in redo:
+            src = B.PROP_DIR / f"{B._slug(b['id'])}.json"
+            if src.exists():
+                (keep / src.name).write_bytes(src.read_bytes())
+        done = set(B.design_many(redo, script.get("judul", ""), log, force=True))
+        redo = [b for b in redo if B._slug(b["id"]) in done]
+    if new:    # benda yang baru dideklarasikan dirancang bersamaan (bukan satu per satu saat pemeriksaan)
+        prog("benda", 0.5 if redo else 0.0, f"Claude merancang {len(new)} benda baru (±5-10 menit) ...")
+        B.design_many(new, script.get("judul", ""), log)
+    prog("benda", 1.0)
+    return redo
+
+
+def _restage_long(script: dict, out_dir: Path, notes: str, allow_narration: bool, n: int, log, prog):
+    """Tata ulang video panjang. Mengembalikan (naskah baru, ringkasan perubahan, benda yang dirancang ulang).
+
+    Tanpa catatan: semua bab dikoreksi lagi. Dengan catatan: satu panggilan memilah catatan (perubahan tokoh, benda,
+    lokasi dikerjakan di situ), lalu hanya bab yang adegannya disebut yang ditata ulang (dengan cuplikan gambarnya)."""
+    chapters = _chapters(script)
+    n_sc = len(script["adegan"])
+    lock = threading.RLock()
+    if not notes:
+        _review_chapters(script, out_dir, list(range(len(chapters))), log, prog, lock)
+        prog("benda", 1.0)
+        return script, [], []
+    prog("koreksi", 0.0, "Claude membaca catatanmu & memilah adegan yang perlu ditata ulang (±3-6 menit) ...")
+    times = scene_times(out_dir, n_sc)
+    ans = route_notes(script, notes, times)
+
+    def ids(items):
+        return {x.get("id") for x in items or [] if x.get("id")}
+
+    if not (ans.get("tokoh") and ans.get("lokasi") and ids(script["tokoh"]) <= ids(ans["tokoh"])
+            and ids(script["lokasi"]) <= ids(ans["lokasi"])):
+        raise RuntimeError("Jawaban Claude tidak lengkap (ada tokoh atau lokasi yang hilang). Film tidak diubah; "
+                           "coba klik Tata Ulang lagi.")
+    benda = list(ans.get("benda") or [])
+    benda += [b for b in script.get("benda") or [] if b.get("id") not in ids(benda)]   # benda lama tidak boleh hilang
+    script["tokoh"], script["benda"], script["lokasi"] = ans["tokoh"], benda, ans["lokasi"]
+    _save_cast(script)
+    summary = [str(x).strip() for x in ans.get("ringkasan") or [] if str(x).strip()]
+    wanted = {str(x) for x in ans.get("rancang_ulang_benda") or []}
+    redo = [b for b in benda if b.get("id") in wanted and B.prop_known(B._slug(b["id"]))
+            and B._slug(b["id"]) not in catalog.PROPERTI]
+    asks = {}   # indeks adegan -> permintaan penataan
+    for item in ans.get("adegan") or []:
+        try:
+            i = int(round(float(item.get("nomor")))) - 1
+        except (TypeError, ValueError):
+            continue
+        text = str(item.get("permintaan") or "").strip()
+        if 0 <= i < n_sc and text:
+            asks[i] = (asks.get(i, "") + " " + text).strip()
+    for line in summary:
+        log("   perubahan: " + line)
+    log("   adegan yang penataannya diminta berubah: " + (", ".join(str(i + 1) for i in sorted(asks)) or "tidak ada"))
+    redo = _design_changes(script, redo, out_dir, n, log, prog)   # benda harus siap sebelum cuplikan bab dirender
+
+    ks = [k for k, (a, b) in enumerate(chapters) if any(a <= i < b for i in asks)]
+    count, failed, world_changes = [0], [], len(summary)
+
+    def revise(k, sheets, reports):
+        a, b = chapters[k]
+        req = "\n".join(f"Adegan {i + 1}: {asks[i]}" for i in range(a, b) if i in asks)
+        try:
+            scenes, lines = _retry(lambda: revise_chapter(script, k, sheets, reports, req, allow_narration, times),
+                                   f"tata ulang bab {k + 1}", log)
+            with lock:
+                script["adegan"][a:b] = scenes
+                summary.extend(lines)
+            for line in lines:
+                log("   perubahan: " + line)
+        except Exception as e:
+            reason = str(e).splitlines()[0][:200]
+            with lock:
+                failed.append(k)
+                summary.append(f"Adegan {a + 1}-{b}: tata ulang GAGAL ({reason}); adegan-adegan ini tidak berubah. "
+                               "Coba tata ulang lagi untuk adegan ini.")
+            log(f"   WARNING tata ulang bab {k + 1} gagal: {reason}")
+        with lock:
+            count[0] += 1
+        prog("koreksi", count[0] / len(ks), f"Claude menata ulang: {count[0]}/{len(ks)} bab selesai ...")
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        futs = []
+        for j, k in enumerate(ks):
+            a, b = chapters[k]
+            prog("storyboard", j / len(ks), f"Cuplikan bab {k + 1}/{len(chapters)} (adegan {a + 1}-{b}) ...")
+            sheets, reports = storyboard(script, out_dir, log, None, idxs=range(a, b))
+            futs.append(pool.submit(revise, k, sheets, reports))
+        for f in futs:
+            f.result()
+    if ks and len(failed) == len(ks) and not world_changes and not redo:
+        raise RuntimeError("Claude gagal menata ulang semua bab yang diminta. Film tidak diubah; coba klik Tata Ulang lagi.")
+    return script, summary, redo
+
+
+# ------------------------------------------------------------------ 5. teks (ASS)
+def _ass_time(t: float) -> str:
+    t = max(0.0, t)
+    return f"{int(t // 3600)}:{int(t % 3600 // 60):02d}:{t % 60:05.2f}"
+
+
+def captions_ass(words: list[dict], path: Path, wide: bool = False) -> None:
+    """Teks 1-3 kata per tampilan, huruf besar tebal, kata terpanjang berwarna kuning.
+
+    Layar mendatar: sampai 4 kata per tampilan, huruf lebih kecil, di tepi bawah gambar (seperti teks film)."""
+    max_words, max_len = (4, 22) if wide else (3, 14)
+    res_x, res_y = (1920, 1080) if wide else (1080, 1920)
+    style = ("Arial Black,60,&H00FFFFFF,&H00FFFFFF,&H00101010,&H80000000,-1,0,0,0,100,100,1,0,1,5,2,2,160,160,54,1" if wide
+             else "Arial Black,82,&H00FFFFFF,&H00FFFFFF,&H00101010,&H80000000,-1,0,0,0,100,100,1,0,1,7,3,2,60,60,500,1")
+    chunks, cur = [], []
+    for w in words:
+        clean = re.sub(r"[^\w\-%']+", "", w["text"], flags=re.UNICODE)
+        if not clean:
+            continue
+        cur.append({**w, "clean": clean.upper()})
+        length = sum(len(x["clean"]) for x in cur) + len(cur) - 1
+        if len(cur) >= max_words or length >= max_len or re.search(r"[.,!?;:]$", w["text"]):
+            chunks.append(cur)
+            cur = []
+    if cur:
+        chunks.append(cur)
+    head = f"""[Script Info]
+ScriptType: v4.00+
+PlayResX: {res_x}
+PlayResY: {res_y}
+WrapStyle: 2
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Teks,{style}
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+    lines = []
+    for i, ch in enumerate(chunks):
+        start = ch[0]["start"]
+        end = chunks[i + 1][0]["start"] if i + 1 < len(chunks) else ch[-1]["end"] + 0.3
+        end = min(end, ch[-1]["end"] + 0.6)
+        hl = max(range(len(ch)), key=lambda k: len(ch[k]["clean"])) if len(ch) > 1 else -1
+        text = " ".join(("{\\c&H00D4FF&}" + w["clean"] + "{\\c&HFFFFFF&}") if k == hl else w["clean"]
+                        for k, w in enumerate(ch))
+        pop = "{\\fscx82\\fscy82\\t(0,90,\\fscx100\\fscy100)}"
+        lines.append(f"Dialogue: 0,{_ass_time(start)},{_ass_time(end)},Teks,,0,0,0,,{pop}{text}")
+    path.write_text(head + "\n".join(lines) + "\n", encoding="utf-8")
+
+
+# ------------------------------------------------------------------ alur lengkap
+def _save_cast(script: dict) -> None:
+    """Tokoh baru ditambahkan ke koleksi (studio3d/characters) supaya bisa dipakai lagi; tokoh yang SUDAH ada di
+    koleksi tidak pernah ditimpa. Film sendiri memakai rancangan di naskahnya (`_spec` di tiap adegan)."""
+    for c in script["tokoh"]:
+        c["id"] = B._slug(c["id"])
+        if not (B.CHAR_DIR / f"{c['id']}.json").exists():
+            B.save_character(copy.deepcopy(c))
+
+
+def make(brief: str, out_dir: Path, seconds: int = 40, voice: str = "", model: str = "", quality: str = "standar",
+         language: str = "Bahasa Indonesia", log=print, progress=None, fmt: str = "tegak", sets: int = 0,
+         opts: dict | None = None) -> Path:
+    """progress(tahap, pecahan 0..1, pesan) opsional; tahap: naskah, storyboard, koreksi, periksa, suara, render, gabung.
+
+    fmt = bentuk layar film BARU: "tegak" (9:16) atau "mendatar" (16:9); film yang naskahnya sudah ada memakai bentuk
+    yang tersimpan di naskahnya. sets = jumlah latar minimal permintaan pengguna untuk film BARU (0 = terserah Claude).
+    opts = pilihan film BARU: {"gaya": kunci GAYA, "teks_layar": bool, "jenis": "" | "promosi", "gambar": [...]}
+    (lihat options()); film yang naskahnya sudah ada memakai pilihan yang tersimpan di naskahnya.
+    seconds >= LONG_FROM = video panjang (naskah ditulis per bab, lihat plan_long)."""
+    prog = progress or (lambda stage, frac, msg="": None)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    t0 = time.time()
+    seconds = min(int(seconds), MAX_SECONDS)
+    budget = int(seconds * WORDS_PER_SEC)
+    wide = fmt == "mendatar"
+
+    # 1-2. naskah + pemeriksaan storyboard (dipakai ulang kalau sudah ada: melanjutkan tidak mengulang dari nol)
+    sp = out_dir / "naskah.json"
+    if not sp.exists() and options(opts)["gaya"] == "auto":   # "Biar Claude yang pilih": diputuskan sebelum naskah
+        prog("naskah", 0.0, "Claude memilih gaya gambar ...")
+        opts = dict(opts or {}, gaya=_auto_style(brief, out_dir, opts, log))
+    if sp.exists():
+        script = json.loads(sp.read_text(encoding="utf-8"))
+        log("Naskah: memakai naskah.json yang sudah ada")
+    elif seconds >= LONG_FROM:   # video panjang: kerangka dulu, lalu ditata & dikoreksi per bab
+        script = plan_long(brief, out_dir, seconds, language, wide, log, prog, sets, opts)
+        sp.write_text(json.dumps(script, ensure_ascii=False, indent=1), encoding="utf-8")
+        (out_dir / "naskah_draf.json").unlink(missing_ok=True)
+    else:
+        log("1/5 Claude menulis naskah & arahan 3D ...")
+        prog("naskah", 0.0, "Claude menulis naskah & arahan 3D (±10-15 menit) ...")
+        script = write_script(brief, seconds, language, wide, sets, opts)
+        prog("naskah", 1.0)
+        (out_dir / "naskah_awal.json").write_text(json.dumps(script, ensure_ascii=False, indent=1), encoding="utf-8")
+        _save_cast(script)
+        for n in range(REVIEW_ROUNDS):
+            log(f"2/5 Pemeriksaan storyboard: render cuplikan {len(script['adegan'])} adegan, lalu Claude mengoreksi ...")
+            try:
+                sheets, reports = storyboard(script, out_dir, log, lambda f, m="": prog("storyboard", f, m))
+                for m in problems(reports):
+                    log("   temuan pemeriksaan: " + m)
+                prog("koreksi", 0.0, "Claude melihat cuplikan & mengoreksi arahannya (±5-10 menit) ...")
+                fixed = review_script(script, sheets, budget, reports)
+                prog("koreksi", 1.0)
+                if fixed.get("adegan") and fixed.get("lokasi") and fixed.get("tokoh"):
+                    script = fixed
+                    _save_cast(script)
+            except Exception as e:  # pemeriksaan gagal: naskah awal tetap dipakai
+                log(f"   WARNING pemeriksaan storyboard dilewati: {e}")
+                break
+        have, need = sets_short(script)
+        if have < need:   # jumlah latar permintaan pengguna belum terpenuhi: Claude diminta sekali lagi, khusus itu
+            log(f"   latar yang dipakai baru {have}, kamu meminta minimal {need}: Claude menambah latar ...")
+            prog("koreksi", 1.0, "Claude menambah latar supaya sesuai permintaanmu (±5 menit) ...")
+            try:
+                fixed = add_sets(script)
+                if fixed.get("lokasi") and fixed.get("tokoh") and sets_short(fixed)[0] > have:
+                    script = fixed
+                    _save_cast(script)
+            except Exception as e:
+                log(f"   WARNING penambahan latar dilewati: {e}")
+        # pemeriksaan akhir: rencana yang SUDAH dikoreksi disusun lagi dan dicek mesin (figuran lengkap? semua terlihat?)
+        try:
+            prog("periksa", 0.0, "Mesin memeriksa rencana akhir ...")
+            script = verify(script, out_dir, log)
+        except Exception as e:
+            log(f"   WARNING pemeriksaan akhir dilewati: {e}")
+        prog("periksa", 1.0)
+        sp.write_text(json.dumps(script, ensure_ascii=False, indent=1), encoding="utf-8")
+    _save_cast(script)
+    scenes = script["adegan"]
+    log(f"   '{script['judul']}': {len(scenes)} adegan, {_count_words(script)} kata, tokoh: "
+        f"{', '.join(c['nama'] for c in script['tokoh'])}"
+        + ("; layar mendatar 16:9" if _wide(script) else "")
+        + (f"; gaya {GAYA[script['gaya']].split(' — ')[0].lower()}" if script.get("gaya") in GAYA_RENDER else "")
+        + ("; teks di layar" if script.get("teks_layar") else "")
+        + ("; video promosi" if script.get("jenis") == "promosi" else "")
+        + (f"; {len(options(script)['gambar'])} gambar pengguna" if options(script)["gambar"] else "")
+        + (f"; {len(_chapters(script))} bab" if _is_long(script) else ""))
+    have, need = sets_short(script)
+    log(f"   latar: {have} tempat berbeda" + (f" (kamu meminta minimal {min_sets(script.get('latar_min'))})" if need else "")
+        + (" — WARNING belum terpenuhi; minta tambahannya lewat catatan Tata ulang" if have < need else ""))
+
+    # 3. suara per adegan
+    voice = voice or elevenlabs.default_voice()
+    model = model or elevenlabs.DEFAULT_MODEL
+    audio = out_dir / "audio"
+    audio.mkdir(exist_ok=True)
+    timing = []
+    log("3/5 ElevenLabs membuat suara ...")
+    for i, sc in enumerate(scenes):
+        raw, wj = audio / f"adegan_{i + 1:02d}.pcm", audio / f"adegan_{i + 1:02d}.json"
+        if not (raw.exists() and wj.exists()):
+            prog("suara", i / len(scenes), f"ElevenLabs membuat suara adegan {i + 1}/{len(scenes)} ...")
+            pcm, words = elevenlabs.tts(sc["narasi"], voice, model, 1.0, "id" if "indonesia" in language.lower() else None,
+                                        scenes[i - 1]["narasi"] if i else "",
+                                        scenes[i + 1]["narasi"] if i + 1 < len(scenes) else "")
+            raw.write_bytes(pcm[:len(pcm) // 2 * 2])
+            wj.write_text(json.dumps(words, ensure_ascii=False), encoding="utf-8")
+        words = json.loads(wj.read_text(encoding="utf-8"))
+        nframes = round((len(raw.read_bytes()) / 2 / RATE + TAIL) * FPS)
+        timing.append({"frames": nframes, "dur": nframes / FPS, "words": words})
+    log(f"   total {sum(t['dur'] for t in timing):.1f} dtk")
+
+    pcm_all, all_words, offset = bytearray(), [], 0.0
+    for i, t in enumerate(timing):
+        pcm = (audio / f"adegan_{i + 1:02d}.pcm").read_bytes()
+        pcm_all += pcm + b"\x00" * (round(t["dur"] * RATE) * 2 - len(pcm))
+        all_words += [{"text": w["text"], "start": w["start"] + offset, "end": w["end"] + offset} for w in t["words"]]
+        offset += t["dur"]
+    with wave.open(str(out_dir / "suara.wav"), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(bytes(pcm_all))
+    captions_ass(all_words, out_dir / "teks.ass", _wide(script))
+
+    # 4. render tiap adegan
+    log("4/5 Blender merender adegan ...")
+    clips = []
+    total, done = sum(t["frames"] for t in timing) or 1, 0
+    prog("suara", 1.0)
+    for i, t in enumerate(timing):
+        d = out_dir / f"adegan_{i + 1:02d}"
+        mp4 = d / f"adegan_{i + 1:02d}.mp4"
+        clips.append(mp4)
+        if mp4.exists() and (d / "selesai").exists():
+            done += t["frames"]
+            continue
+        scene = scene_for_blender(copy.deepcopy(script), i, t["dur"], t["words"], quality)
+        ts = time.time()
+        label = f"Blender merender adegan {i + 1}/{len(timing)}"
+        prog("render", done / total, label + " ...")
+        res = B.render(scene, d, log=lambda s: log("   " + s) if s.startswith("INFO benda") else None,
+                       progress=lambda fr, n, base=done, label=label: prog(
+                           "render", (base + min(fr, n)) / total, f"{label}: frame {fr}/{n}"))
+        done += t["frames"]
+        (d / "selesai").write_text("ok", encoding="utf-8")
+        rep = res.get("report") or {}
+        fig = rep.get("figuran") or []
+        note = (f", figuran {sum(g['ditempatkan'] for g in fig)}/{sum(g['diminta'] for g in fig)}" if fig else "")
+        log(f"   adegan {i + 1}/{len(timing)} selesai ({t['dur']:.1f} dtk video, render {time.time() - ts:.0f} dtk{note})")
+        for m in rep.get("serius") or []:
+            log(f"     [SERIUS] {m}")
+        for m in rep.get("peringatan") or []:
+            log(f"     peringatan: {m}")
+
+    # 5. gabung: klip + suara + teks
+    log("5/5 Menggabungkan video, suara, dan teks ...")
+    prog("gabung", 0.0, "Menggabungkan video, suara, dan teks ...")
+    (out_dir / "daftar.txt").write_text("".join(f"file '{c.relative_to(out_dir).as_posix()}'\n" for c in clips),
+                                        encoding="utf-8")
+    final = final_path(out_dir, script)
+    layar, offs, rows = "", 0.0, []
+    for i, t in enumerate(timing):   # teks di layar (balon kata, label, kartu angka, pita): ditempel di sini
+        items = scene_texts(script, i)
+        if items:
+            rows.append({"mulai": offs, "durasi": t["dur"], "teks": items,
+                         "jangkar": teks_layar.read_anchors(out_dir / f"adegan_{i + 1:02d}")})
+        offs += t["dur"]
+    if rows:
+        try:
+            layar = teks_layar.build(rows, *((1920, 1080) if _wide(script) else (1080, 1920)))
+        except Exception as e:   # noqa: BLE001 - video tanpa teks layar masih lebih baik daripada gagal total
+            log(f"   WARNING teks di layar dilewati: {e}")
+    if layar:
+        (out_dir / "layar.ass").write_text(layar, encoding="utf-8")
+        log(f"   teks di layar: {sum(len(r['teks']) for r in rows)} butir di {len(rows)} adegan")
+    else:
+        (out_dir / "layar.ass").unlink(missing_ok=True)
+    subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", "daftar.txt",
+                    "-i", "suara.wav", "-vf", ("ass=layar.ass," if layar else "") + "ass=teks.ass",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18",
+                    "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", final.name],
+                   check=True, cwd=str(out_dir), creationflags=B.NO_WINDOW)
+    prog("gabung", 1.0)
+    log(f"Selesai dalam {(time.time() - t0) / 60:.1f} menit: {final}")
+    return final

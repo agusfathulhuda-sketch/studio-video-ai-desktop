@@ -1,6 +1,7 @@
 """Konfigurasi aplikasi. Nilai dibaca dari file .env (lihat .env.example)."""
 import os
 import shutil
+import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -11,10 +12,18 @@ load_dotenv(BASE_DIR / ".env")
 PROJECTS_DIR = BASE_DIR / "projects"
 REMOTION_DIR = BASE_DIR / "remotion"
 ASSETS_DIR = BASE_DIR / "assets"
+CHANNEL_DIR = BASE_DIR / "channel"  # Channel Harian: pengaturan, riwayat, login YouTube (tidak di-commit)
 PROJECTS_DIR.mkdir(exist_ok=True)
 ASSETS_DIR.mkdir(exist_ok=True)
+CHANNEL_DIR.mkdir(exist_ok=True)
+
+# Dijalankan dari PAKET aplikasi desktop (ada folder runtime/ berisi Python bawaan)? Kalau ya, alat bawaan paket
+# (FFmpeg, Node) didahulukan daripada yang kebetulan terpasang di PC itu, supaya hasilnya sama di semua PC.
+PACKAGED = (BASE_DIR / "runtime" / "python").is_dir()
 
 # --- Agent naskah (Claude) ---
+# Akun & API key Claude diatur di halaman ⚙️ Pengaturan API (kunci.py). Nilai .env di bawah hanya dipakai sebagai
+# isi awal saat gudang kunci pertama kali dibuat, dan sebagai bawaan model/ketelitian.
 # "claude_max" = lewat Claude Code yang login dengan langganan Claude Max/Pro (tanpa API key)
 # "api"        = lewat Claude API (butuh ANTHROPIC_API_KEY, bayar per pemakaian)
 SCRIPT_PROVIDER = os.getenv("SCRIPT_PROVIDER", "claude_max")
@@ -70,11 +79,27 @@ TRANS_FRAMES = 14  # durasi transisi antar scene (frame)
 
 def find_ffmpeg() -> str:
     local = BASE_DIR / "ffmpeg" / "bin" / "ffmpeg.exe"
+    if PACKAGED and local.exists():
+        return str(local)
     return shutil.which("ffmpeg") or (str(local) if local.exists() else "ffmpeg")
 
 
+def find_node() -> str:
+    local = BASE_DIR / "runtime" / "node" / "node.exe"
+    if local.exists():
+        return str(local)
+    return shutil.which("node") or "node"
+
+
+def pythonw() -> Path:
+    """python tanpa jendela konsol milik lingkungan yang sedang berjalan (venv saat pengembangan, runtime/ di paket)."""
+    exe = Path(sys.executable)
+    cand = exe.with_name("pythonw.exe")
+    return cand if cand.exists() else exe
+
+
 FFMPEG = find_ffmpeg()
-NODE = shutil.which("node") or "node"
+NODE = find_node()
 
 
 def find_claude_cli() -> str | None:
@@ -85,7 +110,7 @@ def find_claude_cli() -> str | None:
     if found:
         return found
     home = Path.home()
-    local = home / ".local" / "bin" / "claude.exe"
+    local = home / ".local" / "bin" / "claude.exe"   # tempat pemasang resmi (claude.ai/install.ps1) menaruhnya
     if local.exists():
         return str(local)
     candidates = []
