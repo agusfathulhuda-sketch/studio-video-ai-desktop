@@ -1,6 +1,6 @@
 // Halaman film 3D: status pekerjaan, video hasil, daftar adegan + catatan, tombol Tata ulang, riwayat.
 // Harus sama dengan APP_VERSION di app.py.
-const APP_VERSION = '2.16';
+const APP_VERSION = '2.17';
 const root = document.querySelector('.film');
 const fid = root.dataset.fid;
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -170,9 +170,10 @@ function renderScenes() {
       chapter.textContent = s.bab ? `Bab ${s.bab}${s.bab_judul ? ' · ' + s.bab_judul : ''}` : '';
     }
     $('.num', el).textContent = `Adegan ${s.n}`;
-    $('.f-time', el).textContent = s.mulai === null ? '' : `${clock(s.mulai)} – ${clock(s.selesai)}`
-      + (s.figuran ? ` · ${s.figuran} figuran` : '');
-    $('.f-narration', el).textContent = s.narasi;
+    const klip = s.klip ? `🎥 video asli ${s.klip.id}${s.klip.asli ? ' (suara asli)' : ''}` : '';
+    $('.f-time', el).textContent = [s.mulai === null ? '' : `${clock(s.mulai)} – ${clock(s.selesai)}`
+      + (s.figuran ? ` · ${s.figuran} figuran` : ''), klip].filter(Boolean).join(' · ');
+    $('.f-narration', el).textContent = s.narasi || (s.klip && s.klip.asli ? '(narator diam: suara asli video)' : '');
     $('.f-narration', el).title = s.bukti ? `Yang seharusnya terlihat: ${s.bukti}` : '';
     const img = $('.f-poster img', el);
     if (s.poster && img.dataset.src !== s.poster) { img.src = s.poster; img.dataset.src = s.poster; }

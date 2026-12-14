@@ -260,6 +260,11 @@ span.radio input { width: auto; flex: none; }
 .f-version { margin-top: 12px; }
 .f-info { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; font-size: 13px; margin: 14px 0; }
 .f-info dt { color: var(--muted); }
+.f3d-klip-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin-top: 10px; padding: 10px;
+  border: 1px solid var(--border); border-radius: 8px; }
+.f3d-klip-row b, .f3d-klip-row input { grid-column: 1 / -1; }
+.f3d-klip-row b { font-size: 13px; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .f3d-klip-row { grid-template-columns: 1fr; } }
 .f-info dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .f-story { max-height: 160px; overflow: auto; white-space: pre-wrap; }
 .f-history { display: flex; flex-direction: column; gap: 12px; }

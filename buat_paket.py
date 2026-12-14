@@ -39,7 +39,7 @@ KODE_FOLDER = ["agents", "templates", "static", "alat"]
 # pengaturan NON-rahasia dari .env yang ikut ke paket (kunci/token tidak pernah)
 ENV_BOLEH = ["SCRIPT_PROVIDER", "CLAUDE_MODEL", "CLAUDE_EFFORT", "ELEVENLABS_MODEL", "OPENAI_IMAGE_MODEL",
              "OPENAI_IMAGE_SIZE", "OPENAI_IMAGE_QUALITY", "OPENAI_TTS_MODEL", "OPENAI_TTS_VOICE", "VOICE_PROVIDER",
-             "WHISPER_MODEL", "USE_WHISPER", "HF_HUB_DISABLE_SYMLINKS_WARNING"]
+             "WHISPER_MODEL", "USE_WHISPER", "HF_HUB_DISABLE_SYMLINKS_WARNING", "YOUTUBE_UPLOAD"]
 # folder yang tidak pernah masuk zip (data pribadi / hasil kerja kalau paket sempat dijalankan di PC ini)
 PRIBADI = ("pengaturan/", "projects/", "channel/", "studio3d/out/", "assets/")
 BERAT = ("runtime/", "blender/", "ffmpeg/", "remotion/node_modules/", "studio3d/manusia/")

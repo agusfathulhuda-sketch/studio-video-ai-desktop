@@ -17,9 +17,9 @@
       dimulai setelah film itu selesai (klik <b>Lanjutkan</b> di halaman filmnya).</div>
     {% endif %}
     {% if errors %}
-    <div class="notice">Film belum dibuat karena gambar ini bermasalah:
+    <div class="notice">Film belum dibuat karena berkas ini bermasalah:
       <ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
-      Pilih ulang gambarnya (isian lain masih ada di bawah), lalu klik Buat film 3D lagi.</div>
+      Pilih ulang gambar dan videonya (isian lain masih ada di bawah), lalu klik Buat film 3D lagi.</div>
     {% endif %}
     <form method="post" action="{{ url_for('film3d_create') }}" class="grid" enctype="multipart/form-data">
       <label class="full">Cerita / topik / bahan *
@@ -52,6 +52,21 @@
           guntingan bendanya saja.</span>
         <span id="f3d-catatan"></span>
       </label>
+      {% if not videos_max %}{# halaman baru di server yang belum dijalankan ulang: server itu belum mengenal unggahan video #}
+      <div class="full notice">Aplikasi baru saja diperbarui. Tutup aplikasinya lalu buka lagi supaya isian
+        <b>Video asli</b> muncul di sini.</div>
+      {% else %}
+      <div class="full">
+        <label>Video asli / rekaman sendiri (opsional, paling banyak {{ videos_max }})
+          <input type="file" name="video" id="f3d-video" multiple
+                 accept="video/mp4,video/quicktime,video/webm,video/x-matroska,.mp4,.mov,.m4v,.webm,.mkv,.avi">
+          <span class="hint small">Rekaman produk, cara pakai, testimoni, atau suasana toko. Film akan berpindah-pindah
+            antara animasi 3D dan potongan video ini. Videonya diputar apa adanya: tidak dicerminkan, tidak diwarnai
+            ulang. Beri keterangan tiap video supaya Claude tahu isinya.</span>
+        </label>
+        <div id="f3d-klip"></div>
+      </div>
+      {% endif %}
       <label>Bentuk video
         <select name="format">
           {% for key, label in formats.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
@@ -105,6 +120,15 @@
       tulis, dan menampilkan foto itu di sedikitnya separuh adegan termasuk adegan penutup. Foto produk tidak pernah
       dibuat ulang jadi benda 3D tiruan. <b>Teks di layar</b> bisa diubah lewat Tata ulang tanpa merender
       ulang adegannya.</p>
+    <p class="hint small"><b>Video asli:</b> unggah rekamanmu sendiri (MP4/MOV, tegak atau mendatar) dan tulis
+      keterangan tiap video: apa yang tampak, dan kalau ada orang bicara, apa yang ia katakan. Claude melihat cuplikan
+      tiap video, lalu menyusun film yang berpindah antara adegan animasi dan potongan videomu (tiap video dipakai
+      sedikitnya sekali, paling banyak dua adegan video berturut-turut). <b>Narator bicara di atasnya</b> = suara
+      videonya dimatikan dan narator menjelaskan apa yang tampak; <b>Pakai suara asli video</b> = narator diam selama
+      potongan itu (untuk testimoni atau orang yang bicara ke kamera). <b>Utuh</b> menampilkan seluruh gambar dan
+      mengisi sisa layar dengan bayangan kabur video itu sendiri; <b>Penuhi layar</b> memotong tepinya. Rekaman HDR
+      (iPhone/Android baru) diubah ke warna layar biasa. Video ditentukan saat film dibuat; lewat Tata ulang kamu bisa
+      memindahkannya, misalnya “adegan 3 pakai video_2 mulai detik 4”.</p>
     <p class="hint small"><b>Gaya gambar:</b> daftarnya sama dengan gaya ilustrasi video 2D. Gaya hanya mengubah cara
       dunia, benda, dan warnanya digambar: tokohnya tetap kartun yang sama, dan foto produk yang kamu unggah selalu
       tampil apa adanya di semua gaya. <b>Biar Claude yang pilih</b> = Claude memilih satu gaya dari isi bahanmu
@@ -159,6 +183,48 @@
       row.style.marginTop = '6px';
       box.appendChild(row);
     });
+  });
+  var vpick = document.getElementById('f3d-video'), vbox = document.getElementById('f3d-klip');
+  // daftar [kunci, tulisan] (bukan objek: tojson mengurutkan kunci objek menurut abjad, pilihan pertama = bawaan)
+  var sounds = {{ (video_sounds or {}).items()|list|tojson }}, fits = {{ (video_fits or {}).items()|list|tojson }};
+  function choice(name, options) {
+    var sel = document.createElement('select');
+    sel.name = name;
+    options.forEach(function (pair) {
+      var opt = document.createElement('option');
+      opt.value = pair[0];
+      opt.textContent = pair[1];
+      sel.appendChild(opt);
+    });
+    return sel;
+  }
+  if (vpick && vbox) vpick.addEventListener('change', function () {
+    vbox.textContent = '';
+    if (vpick.files.length > {{ videos_max or 6 }}) {
+      alert('Paling banyak {{ videos_max or 6 }} video per film. Pilih ulang videonya.');
+      vpick.value = '';
+      return;
+    }
+    Array.prototype.slice.call(vpick.files).forEach(function (file) {
+      var row = document.createElement('div'), name = document.createElement('b'), note = document.createElement('input');
+      row.className = 'f3d-klip-row';
+      name.textContent = '🎥 ' + file.name + ' (' + (file.size / 1048576).toFixed(0) + ' MB)';
+      note.name = 'catatan_video';
+      note.maxLength = 400;
+      note.placeholder = 'Keterangan: apa yang tampak di video ini / apa yang dikatakan orangnya';
+      row.appendChild(name);
+      row.appendChild(note);
+      row.appendChild(choice('suara_video', sounds));
+      row.appendChild(choice('tampilan_video', fits));
+      vbox.appendChild(row);
+    });
+  });
+  if (vpick && vpick.form) vpick.form.addEventListener('submit', function () {
+    var btn = vpick.form.querySelector('button.primary');   // unggahan video besar butuh waktu: beri tanda sedang bekerja
+    if (btn && (vpick.files.length || (pick && pick.files.length))) {
+      btn.disabled = true;
+      btn.textContent = '⏳ Mengunggah & memeriksa berkas… jangan tutup halaman ini';
+    }
   });
   if (kind && text) kind.addEventListener('change', function () {
     if (kind.value === 'promosi') text.checked = true;   // promosi biasanya butuh nama produk, harga, ajakan di layar

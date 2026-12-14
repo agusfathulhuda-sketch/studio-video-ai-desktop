@@ -129,8 +129,11 @@ function render(d) {
   fill($('#pg-opsi [name=claude_effort]'), d.efforts.map((e) => [e, e]), d.opsi.claude_effort);
 
   const yt = d.youtube || {};
-  $('#pg-youtube').textContent = yt.connected
-    ? `✓ Terhubung${yt.channel ? ' ke channel: ' + yt.channel : ''}.` : 'Belum terhubung.';
+  const ytBox = $('#pg-youtube');   // bagian YouTube disembunyikan di aplikasi desktop
+  if (ytBox) {
+    ytBox.textContent = yt.connected
+      ? `✓ Terhubung${yt.channel ? ' ke channel: ' + yt.channel : ''}.` : 'Belum terhubung.';
+  }
 
   const kb = $('#pg-komponen');
   kb.replaceChildren();

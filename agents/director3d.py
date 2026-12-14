@@ -37,7 +37,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from agents import blender_agent as B
-from agents import elevenlabs, script_agent, teks_layar
+from agents import elevenlabs, klip_asli, script_agent, teks_layar
 from config import FFMPEG
 from studio3d import catalog
 
@@ -144,6 +144,43 @@ ROUTE_SCHEMA = _obj({
 })
 
 
+# ---- klip video asli milik pengguna: film berpindah antara animasi dan rekaman asli ----
+# Isian `video` tiap adegan HANYA ada di skema film yang punya klip; film tanpa klip memakai skema yang sama persis
+# seperti sebelumnya (lihat _schema).
+VIDEO_PROP = _obj({"id": STR, "dari": NUM, "sampai": NUM})
+NO_VIDEO = {"id": "", "dari": 0, "sampai": 0}
+_SCHEMAS: dict = {}
+
+
+def _schema(base: dict, src: dict | None) -> dict:
+    """Skema jawaban Claude untuk film `src` (pilihan film atau naskahnya): skema dasarnya, ditambah isian `video` di
+    tiap adegan kalau film itu punya klip video asli."""
+    if not options(src)["klip"]:
+        return base
+    if id(base) not in _SCHEMAS:
+        new = copy.deepcopy(base)
+
+        def walk(node):
+            if isinstance(node, dict):
+                p = node.get("properties")
+                if isinstance(p, dict) and "narasi" in p and "bukti_visual" in p and "video" not in p:
+                    q = {}
+                    for key, val in p.items():
+                        q[key] = val
+                        if key == "bukti_visual":
+                            q["video"] = VIDEO_PROP
+                    node["properties"], node["required"] = q, list(q)
+                for val in list(node.values()):
+                    walk(val)
+            elif isinstance(node, list):
+                for val in node:
+                    walk(val)
+
+        walk(new)
+        _SCHEMAS[id(base)] = new
+    return _SCHEMAS[id(base)]
+
+
 def _list(d: dict) -> str:
     return "\n".join(f"  - {k}: {v}" for k, v in d.items())
 
@@ -196,7 +233,7 @@ RULE5 = '''5. KEEP IT FRESH. The picture must keep changing like a film that tra
 '''
 _SYSTEM: dict = {}
 # ---- pilihan film (bukan tulisan Claude): tersimpan di film.json dan ikut di naskah.json ----
-OPT_KEYS = ("gaya", "teks_layar", "jenis", "gambar")
+OPT_KEYS = ("gaya", "teks_layar", "jenis", "gambar", "klip")
 # gaya gambar: "" = bawaan; "auto" = Claude memilih salah satu gaya saat film dibuat (tidak pernah sampai ke mesin
 # render); sisanya dikerjakan mesin render (studio3d/build.py, GAYA_ATUR). Urutan & namanya mengikuti daftar "Gaya
 # ilustrasi" video 2D (config.ART_STYLES) supaya pilihannya sama di semua menu.
@@ -302,12 +339,65 @@ PROMO_TEKS = """
   the price or the main number if the brief gives one, and a "pita" with the call to action in the last scene."""
 IMG_ASK = ("\n\nThe {n} client image(s) listed in your rules are attached below in that order. Look at them before "
            "you write, so that the narration and the staging fit what they really show.")
+VIDEOS = """
+
+REAL VIDEO CLIPS: this film CUTS BETWEEN 3D ANIMATION AND REAL FOOTAGE. The client supplied the video clips below
+(their own recordings: the product, how it is used, real people, the place). In the first request one contact sheet
+per clip is attached, in this order; a sheet shows frames of the clip in order, each marked with its time in seconds:
+<<LIST>>
+Every scene has a field `video` = {"id", "dari", "sampai"}. An ANIMATED scene has {"id": "", "dari": 0, "sampai": 0}
+and is staged as usual. A VIDEO scene plays one clip full screen instead of animation: `id` = the id of the clip and
+`dari` = the second of the clip where the scene starts (choose it from the contact sheet and the client's note, so
+that the viewer sees what the narration of that scene talks about).
+- The footage is shown exactly as recorded: nothing can be added to it. In a video scene `tokoh`, `figuran`,
+  `gerak_benda`, `efek` and `kamera` are [] and `lokasi` is the id of any existing set (it is not used).
+  `bukti_visual` says what the footage shows during the scene.
+- A clip with sound "narrator": write a `narasi` that fits what the footage REALLY shows from `dari` on; never
+  describe something the footage does not show. The clip plays for as long as that narration lasts, so keep it short
+  enough: at most 1.6 words for every second of footage left after `dari` (6 seconds left = at most 9 words).
+  `sampai` = 0.
+- A clip with OWN SOUND: someone speaks or something is heard in it, and the narrator is silent. `narasi` = "" and
+  the scene lasts from `dari` to `sampai` (3-15 seconds; the client's note tells you what is said). Every second of
+  such a scene uses up <<WPS>> words of your word budget. The narration of the scenes around it leads into it and
+  picks up after it, without repeating what is said in the clip.
+- Use EVERY clip in at least one scene. A long clip may be used in two or three scenes with stretches that do not
+  overlap; never show the same stretch twice.
+- The film must visibly switch between the two kinds of picture: spread the video scenes over the film, never more
+  than 2 video scenes in a row, and keep at least a third of the scenes animated (the hook, explanations, feelings,
+  everything the footage cannot show). The scene after a video scene continues the same thought.
+- Video scenes do not count as sets (rule 5 and the client's requirement about sets are about the animated scenes).
+  In a promotion, a video scene whose footage shows the product counts as a scene with the product on screen.
+- On-screen text in a video scene (only if this video has on-screen text): "kartu" and "pita" only.
+- The preview images you get for review show a video scene as two frames of its footage, exactly as it will appear."""
+VID_ASK = ("\n\nThe contact sheet(s) of the {n} client video clip(s) listed in your rules are attached {where}, in that "
+           "order. Study them before you write: choose the stretch of footage of every video scene from them.")
+CLIP_NOTE = ("\n\nAfter the scene images, {n} more image(s) are attached: the contact sheets of the client's video "
+             "clips ({ids}), for checking and choosing the footage of video scenes.")
+OWN_MIN, OWN_STD, OWN_MAX = 2.0, 6.0, 30.0   # adegan klip bersuara asli: paling pendek, bawaan, paling panjang (detik)
 
 
 def options(src: dict | None) -> dict:
     """Pilihan film dari pengaturan film (film.json) atau dari naskahnya: gaya gambar (kunci GAYA), teks di layar
-    (bool), jenis video ("" | "promosi"), dan gambar pengguna [{id "foto_N", nama, catatan, berkas, lihat, w, h, alpha}]."""
-    src = src or {}
+    (bool), jenis video ("" | "promosi"), gambar pengguna [{id "foto_N", nama, catatan, berkas, lihat, w, h, alpha}],
+    dan klip video asli pengguna [{id "video_N", nama, catatan, berkas, lihat (lembar cuplikan), durasi, w, h, audio,
+    hdr, suara "narator" | "asli", tampilan "utuh" | "penuh"}]."""
+    src = src if isinstance(src, dict) else {}
+    clips = []
+    for k in src.get("klip") or []:
+        if not (isinstance(k, dict) and re.fullmatch(r"video_\d+", str(k.get("id") or "")) and k.get("berkas")):
+            continue
+        try:
+            dur = float(k.get("durasi") or 0)
+        except (TypeError, ValueError):
+            continue
+        if dur < klip_asli.MIN_DETIK:
+            continue
+        clips.append({"id": k["id"], "nama": str(k.get("nama") or "")[:120], "catatan": str(k.get("catatan") or "")[:500],
+                      "berkas": str(k["berkas"]), "lihat": str(k.get("lihat") or ""), "durasi": round(dur, 2),
+                      "w": int(k.get("w") or 0), "h": int(k.get("h") or 0), "audio": bool(k.get("audio")),
+                      "hdr": bool(k.get("hdr")),
+                      "suara": "asli" if k.get("suara") == "asli" and k.get("audio") else "narator",
+                      "tampilan": "penuh" if k.get("tampilan") == "penuh" else "utuh"})
     imgs = []
     for g in src.get("gambar") or []:
         if isinstance(g, dict) and re.fullmatch(r"foto_\d+", str(g.get("id") or "")) and g.get("berkas"):
@@ -316,7 +406,8 @@ def options(src: dict | None) -> dict:
                          "w": int(g.get("w") or 0), "h": int(g.get("h") or 0), "alpha": bool(g.get("alpha"))})
     gaya = str(src.get("gaya") or "")
     return {"gaya": gaya if gaya in GAYA else "", "teks_layar": bool(src.get("teks_layar")),
-            "jenis": "promosi" if src.get("jenis") == "promosi" else "", "gambar": imgs[:IMAGES_MAX]}
+            "jenis": "promosi" if src.get("jenis") == "promosi" else "", "gambar": imgs[:IMAGES_MAX],
+            "klip": clips[:klip_asli.MAKS]}
 
 
 def _apply_options(script: dict, opts: dict | None) -> dict:
@@ -379,6 +470,178 @@ def _image_files(opts: dict | None) -> list[str]:
     return [g["lihat"] for g in options(opts)["gambar"] if Path(g["lihat"]).is_file()]
 
 
+# ------------------------------------------------------------------ klip video asli milik pengguna
+def _clips_text(clips: list[dict], wide: bool) -> str:
+    lines = []
+    for k in clips:
+        shape = "wide" if k["w"] > 1.25 * k["h"] else ("tall" if k["h"] > 1.25 * k["w"] else "about square")
+        same = abs((k["w"] / max(k["h"], 1)) / ((16 / 9) if wide else (9 / 16)) - 1.0) < 0.015
+        fit = ("fills the screen" if same else
+               "fills the screen, its edges are cropped" if k["tampilan"] == "penuh" else
+               "shown whole in the middle of the screen, the rest of the screen is a blurred copy of it")
+        sound = ("OWN SOUND (the narrator is silent while it plays)" if k["suara"] == "asli"
+                 else "narrator (its own sound is muted)")
+        lines.append(f'  - {k["id"]}: {k["durasi"]:.1f} s long, {k["w"]}x{k["h"]} px ({shape}; {fit}); sound: {sound}; '
+                     f'file "{k["nama"]}"; client note: {k["catatan"] or "-"}')
+    return "\n".join(lines)
+
+
+def _clip_files(opts: dict | None) -> list[str]:
+    """Lembar cuplikan klip video pengguna untuk diperlihatkan ke Claude."""
+    return [k["lihat"] for k in options(opts)["klip"] if k["lihat"] and Path(k["lihat"]).is_file()]
+
+
+def _with_clips(script: dict, sheets: list) -> tuple[list, str]:
+    """Gambar untuk koreksi/tata ulang: cuplikan adegan + lembar cuplikan klip (dengan keterangannya untuk Claude)."""
+    extra = _clip_files(script)
+    if not extra:
+        return list(sheets or []), ""
+    return list(sheets or []) + extra, CLIP_NOTE.format(n=len(extra), ids=", ".join(k["id"] for k in options(script)["klip"]))
+
+
+def _is_video(sc: dict) -> bool:
+    return bool(isinstance((sc or {}).get("video"), dict) and sc["video"].get("id"))
+
+
+def _own_sound(sc: dict) -> bool:
+    """Adegan klip bersuara asli (setelah tidy_videos): potongannya punya akhir; narator diam."""
+    try:
+        return _is_video(sc) and float(sc["video"].get("sampai") or 0) > float(sc["video"].get("dari") or 0)
+    except (TypeError, ValueError):
+        return False
+
+
+def scene_clip(script: dict, idx: int) -> dict | None:
+    """Klip video asli yang diputar adegan ini (None = adegan animasi)."""
+    sc = script["adegan"][idx]
+    if not _is_video(sc):
+        return None
+    return next((k for k in options(script)["klip"] if k["id"] == sc["video"]["id"]), None)
+
+
+def tidy_videos(script: dict, scenes: list | None = None) -> dict:
+    """Rapikan isian `video` tiap adegan (atau hanya `scenes`). Film tanpa klip tidak disentuh sama sekali.
+
+    Adegan video: id klip harus dikenal, potongannya dijepit ke panjang klip, penataan 3D-nya dikosongkan (tidak
+    dipakai), teks layarnya hanya kartu/pita. Klip bersuara asli: narasinya dikosongkan dan potongannya punya akhir
+    (`sampai`); klip bernarator: `sampai` = 0 (panjangnya mengikuti narasi)."""
+    if not isinstance(script, dict):
+        return script
+    clips = {k["id"]: k for k in options(script)["klip"]}
+    if not clips:
+        return script
+
+    def num(x):
+        try:
+            return float(x or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    for sc in (script.get("adegan") or []) if scenes is None else scenes:
+        v = sc.get("video") if isinstance(sc.get("video"), dict) else {}
+        k = clips.get(str(v.get("id") or "").strip())
+        if not k:
+            sc["video"] = dict(NO_VIDEO)
+            continue
+        total = k["durasi"]
+        dari, sampai = min(max(num(v.get("dari")), 0.0), max(total - 1.0, 0.0)), 0.0
+        if k["suara"] == "asli":
+            sampai = num(v.get("sampai"))
+            if sampai < dari + OWN_MIN:
+                sampai = dari + OWN_STD
+            sampai = min(sampai, total, dari + OWN_MAX)
+            dari = max(0.0, min(dari, sampai - OWN_MIN))
+            sc["narasi"] = ""
+        sc["video"] = {"id": k["id"], "dari": round(dari, 2), "sampai": round(sampai, 2)}
+        for key in ("tokoh", "figuran", "gerak_benda", "efek", "kamera"):
+            if key in sc:
+                sc[key] = []
+        if "teks" in sc:
+            sc["teks"] = [t for t in sc.get("teks") or [] if isinstance(t, dict) and t.get("jenis") in ("kartu", "pita")]
+    return script
+
+
+def _keep_videos(new: dict, old: dict) -> dict:
+    """Koreksi PENATAAN tidak mengganti adegan mana yang memutar video asli: isian `video` ikut dari rencana lama."""
+    if (isinstance(new, dict) and options(old)["klip"]
+            and len(new.get("adegan") or []) == len(old.get("adegan") or [])):
+        for a, b in zip(new["adegan"], old["adegan"]):
+            a["video"] = copy.deepcopy(b.get("video") or NO_VIDEO)
+    return new
+
+
+def _scene_tag(script: dict, idx: int) -> str:
+    """Keterangan untuk Claude di daftar adegan: adegan ini memutar video asli ("" untuk adegan animasi)."""
+    k = scene_clip(script, idx)
+    if not k:
+        return ""
+    v = script["adegan"][idx]["video"]
+    if k["suara"] == "asli":
+        return f" [REAL VIDEO {k['id']}, seconds {v['dari']:g}-{v['sampai']:g}, own sound, no narration]"
+    return f" [REAL VIDEO {k['id']} from second {v['dari']:g}, clip is {k['durasi']:g} s long]"
+
+
+def _spoken(script: dict) -> int:
+    """Jumlah kata narasi + setara-kata adegan klip bersuara asli (detiknya ikut memakai jatah durasi film).
+    Film tanpa klip: sama dengan jumlah kata narasinya."""
+    extra = sum(_est_duration(sc) for sc in script["adegan"] if _own_sound(sc))
+    return _count_words(script) + int(extra * WORDS_PER_SEC)
+
+
+def video_notes(script: dict, first: int = 0, last: int | None = None) -> list[str]:
+    """Pemeriksaan otomatis pemakaian klip video asli (teks Inggris untuk Claude); [] untuk film tanpa klip."""
+    clips = {k["id"]: k for k in options(script)["klip"]}
+    if not clips:
+        return []
+    scenes = script["adegan"]
+    last = len(scenes) if last is None else last
+    vid = [i for i in range(len(scenes)) if scene_clip(script, i)]
+    notes = []
+    if first == 0 and last == len(scenes):
+        unused = [c for c in clips if not any(scenes[i]["video"]["id"] == c for i in vid)]
+        if unused:
+            notes.append(f"The client's video clip(s) {', '.join(unused)} are not used in any scene: every clip must be "
+                         "played by at least one video scene (set the `video` of a fitting scene, or add a scene).")
+        if len(scenes) > 2 and len(scenes) - len(vid) < len(scenes) / 3:
+            notes.append(f"Only {len(scenes) - len(vid)} of {len(scenes)} scenes are animated: the film must cut between "
+                         "animation and real footage, keep at least a third of the scenes animated.")
+    i = first
+    while i < last:
+        j = i
+        while i in vid and j + 1 < last and (j + 1) in vid:
+            j += 1
+        if j - i >= 2:
+            notes.append(f"Scenes {i + 1}-{j + 1} are {j - i + 1} video scenes in a row: put an animated scene between "
+                         "them (never more than 2 video scenes in a row).")
+        i = j + 1
+    spans = []
+    for i in vid:
+        k, v = clips[scenes[i]["video"]["id"]], scenes[i]["video"]
+        need = _est_duration(scenes[i])
+        a, b = float(v["dari"]), float(v["dari"]) + need
+        if k["suara"] != "asli" and first <= i < last and need > k["durasi"] - a + 0.3:
+            if k["durasi"] >= need:
+                notes.append(f"Scene {i + 1}: its narration needs about {need:.0f} s, but only {k['durasi'] - a:.0f} s of "
+                             f"{k['id']} are left after second {a:.0f}: start earlier (`dari` at most "
+                             f"{max(k['durasi'] - need, 0):.0f}) or shorten the narration.")
+            else:
+                notes.append(f"Scene {i + 1}: its narration needs about {need:.0f} s, but {k['id']} is only "
+                             f"{k['durasi']:.0f} s long: shorten the narration to at most {int(k['durasi'] * 1.6)} words, "
+                             "or split it over this video scene and an animated scene.")
+        for j, cid, c, d in spans:
+            if cid == k["id"] and min(b, d) - max(a, c) > 1.0 and (first <= i < last or first <= j < last):
+                notes.append(f"Scenes {j + 1} and {i + 1} show the same stretch of {cid} (seconds {max(a, c):.0f}-"
+                             f"{min(b, d):.0f}): give them stretches that do not overlap.")
+        spans.append((i, k["id"], a, min(b, k["durasi"])))
+    return notes
+
+
+def _render(scene: dict, out_dir: Path, **kw) -> dict:
+    """Satu adegan -> gambar / klip / laporan: adegan animasi dikerjakan Blender, adegan video asli dipotong dari
+    klip pengguna (agents/klip_asli.py; bentuk keluarannya sama)."""
+    return (klip_asli if scene.get("klip_asli") else B).render(scene, out_dir, **kw)
+
+
 def system_prompt(wide: bool = False, long: bool = False, opts: dict | None = None) -> str:
     """Aturan sutradara untuk Claude. wide = layar mendatar 16:9 (YouTube); long = video panjang yang ditulis per bab;
     opts = pilihan film (atau naskahnya): teks di layar, video promosi, gambar pengguna."""
@@ -387,6 +650,8 @@ def system_prompt(wide: bool = False, long: bool = False, opts: dict | None = No
     extra = PROMO.format(teks=PROMO_TEKS if o["teks_layar"] else "") if o["jenis"] == "promosi" else ""
     if o["gambar"]:
         extra += IMAGES.format(list=_images_text(o["gambar"]))
+    if o["klip"]:
+        extra += VIDEOS.replace("<<LIST>>", _clips_text(o["klip"], wide)).replace("<<WPS>>", f"{WORDS_PER_SEC:g}")
     if o["gaya"] == "isometrik":   # satu-satunya gaya yang mengubah sudut pandang: sutradara harus tahu
         extra += ISO_RULE
     key = (bool(wide), bool(long), teks_rule, extra)
@@ -759,6 +1024,8 @@ def sets_used(script: dict) -> list[str]:
     known = [x.get("id") for x in script.get("lokasi") or [] if x.get("id")]
     out = []
     for sc in script.get("adegan") or []:
+        if _is_video(sc):   # adegan video asli tidak bermain di latar mana pun
+            continue
         loc = sc.get("lokasi") if sc.get("lokasi") in known else (known[0] if known else None)
         if loc and loc not in out:
             out.append(loc)
@@ -768,7 +1035,8 @@ def sets_used(script: dict) -> list[str]:
 def sets_short(script: dict) -> tuple[int, int]:
     """(jumlah latar yang dipakai, jumlah yang wajib). Yang wajib = permintaan pengguna, tetapi tidak pernah melebihi
     jumlah adegan (satu adegan hanya bisa bermain di satu latar); 0 kalau pengguna tidak meminta apa-apa."""
-    return len(sets_used(script)), min(min_sets(script.get("latar_min")), len(script.get("adegan") or []))
+    return len(sets_used(script)), min(min_sets(script.get("latar_min")),
+                                        sum(1 for sc in script.get("adegan") or [] if not _is_video(sc)))
 
 
 def write_script(brief: str, seconds: int = 40, language: str = "Bahasa Indonesia", wide: bool = False,
@@ -777,16 +1045,18 @@ def write_script(brief: str, seconds: int = 40, language: str = "Bahasa Indonesi
     opts = pilihan film (gaya gambar, teks di layar, video promosi, gambar pengguna); ikut tersimpan di naskah."""
     budget = int(seconds * WORDS_PER_SEC)
     need = min_sets(sets)
-    shown = _image_files(opts)
+    shown, clips = _image_files(opts), _clip_files(opts)
     ask = (f"BRIEF:\n{brief}\n\nLanguage of the narration: {language}. Word budget: {budget} words of narration in "
            f"total (about {seconds} seconds). Do not exceed it.") + (SETS_ASK.format(n=need) if need else "")
     ask += IMG_ASK.format(n=len(shown)) if shown else ""
-    script = script_agent.ask(ask, SCRIPT_SCHEMA, system_prompt(wide, False, opts), images=shown or None)
+    ask += VID_ASK.format(n=len(clips), where="after the client images" if shown else "below") if clips else ""
+    script = script_agent.ask(ask, _schema(SCRIPT_SCHEMA, opts), system_prompt(wide, False, opts),
+                              images=(shown + clips) or None)
     script["format"] = "mendatar" if wide else "tegak"
     script["benda_v2"] = True   # film baru: benda rancangan lama (bentuk dasar) dirancang ulang supaya rinci
     if need:
         script["latar_min"] = need
-    return _apply_options(script, opts)
+    return tidy_videos(_apply_options(script, opts))
 
 
 def add_sets(script: dict) -> dict:
@@ -795,12 +1065,12 @@ def add_sets(script: dict) -> dict:
     have, need = sets_short(script)
     ask = (MORE_SETS.format(need=need, have=have, ids=", ".join(sets_used(script)), more=need - have) +
            "\n\nPLAN:\n" + _plan_json(script))
-    fixed = script_agent.ask(ask, SCRIPT_SCHEMA, system_prompt(_wide(script), False, script))
+    fixed = script_agent.ask(ask, _schema(SCRIPT_SCHEMA, script), system_prompt(_wide(script), False, script))
     if len(fixed.get("adegan") or []) != len(script["adegan"]):
         raise RuntimeError("jumlah adegan berubah")
     for new, prev in zip(fixed["adegan"], script["adegan"]):
         new["narasi"] = prev["narasi"]
-    return _carry(script, fixed)
+    return tidy_videos(_keep_videos(_carry(script, fixed), script))
 
 
 def _facing(val):
@@ -812,8 +1082,18 @@ def _facing(val):
 
 
 def scene_for_blender(script: dict, idx: int, duration: float, words: list[dict], quality: str) -> dict:
-    """Ubah satu adegan naskah (waktu pecahan) menjadi adegan build.py (waktu detik)."""
+    """Ubah satu adegan naskah (waktu pecahan) menjadi adegan build.py (waktu detik). Adegan VIDEO ASLI menjadi
+    adegan klip (kunci `klip_asli`) yang dikerjakan agents/klip_asli.py, bukan Blender (lihat _render)."""
     sc = script["adegan"][idx]
+    klip = scene_clip(script, idx)
+    if klip:
+        v = sc["video"]
+        return {"id": f"adegan_{idx + 1:02d}", "judul": script.get("judul", ""), "fps": FPS, "durasi": duration,
+                "resolusi": [1920, 1080] if _wide(script) else [1080, 1920],
+                "klip_asli": {"id": klip["id"], "berkas": klip["berkas"], "dari": float(v.get("dari") or 0),
+                              "sampai": float(v.get("sampai") or 0), "durasi_klip": klip["durasi"], "w": klip["w"],
+                              "h": klip["h"], "hdr": klip["hdr"], "audio": klip["audio"], "suara": klip["suara"],
+                              "tampilan": klip["tampilan"]}}
     loc = next((x for x in script["lokasi"] if x["id"] == sc["lokasi"]), script["lokasi"][0])
     cast = {c["id"] for c in script["tokoh"]}
     specs = {c["id"]: c for c in script["tokoh"]}   # rancangan tokoh ikut di dalam adegan (film tidak bergantung koleksi)
@@ -959,6 +1239,8 @@ def scene_texts(script: dict, idx: int) -> list[dict]:
     if not script.get("teks_layar"):
         return []
     sc = script["adegan"][idx]
+    if scene_clip(script, idx):   # di atas video asli: hanya kartu angka & pita (tidak ada tokoh/benda untuk ditempeli)
+        return [it for it in teks_layar.clean_items(sc.get("teks"), set()) if it["jenis"] in ("kartu", "pita")]
     loc = next((x for x in script["lokasi"] if x["id"] == sc["lokasi"]), script["lokasi"][0])
     cast = set() if loc["tanah"] == "angkasa" else {a.get("id") for a in sc.get("tokoh") or []}
     things = {p.get("id") for p in loc["properti"] if p.get("id")} | {p["jenis"] for p in loc["properti"] if p.get("di")}
@@ -974,6 +1256,8 @@ def _png_size(path) -> tuple[int, int]:
 
 # ------------------------------------------------------------------ 2. pemeriksaan storyboard
 def _est_duration(sc: dict) -> float:
+    if _own_sound(sc):   # klip bersuara asli: adegannya sepanjang potongan klipnya
+        return float(sc["video"]["sampai"]) - float(sc["video"]["dari"])
     return max(2.5, len(sc["narasi"].split()) * 0.42 + TAIL)
 
 
@@ -1004,7 +1288,7 @@ def storyboard(script: dict, out_dir: Path, log=print, progress=None, idxs=None)
         scene = scene_for_blender(script, i, dur, [], "cepat")
         n = round(dur * FPS)
         f1, f2 = max(1, int(n * 0.3)), max(2, int(n * 0.8))
-        res = B.render(scene, sb / f"a{i + 1:02d}", preview=True, stills=[f1, f2],
+        res = _render(scene, sb / f"a{i + 1:02d}", preview=True, stills=[f1, f2],
                        log=lambda s: log("   " + s) if s.startswith("INFO benda") else None)
         texts = scene_texts(script, i)
         if texts:   # Claude harus melihat teks layarnya juga (menutupi wajah? salah tempel?)
@@ -1065,6 +1349,8 @@ def variety_notes(script: dict, first: int = 0, last: int | None = None) -> list
 
     def look(i):
         sc = scenes[i]
+        if _is_video(sc):   # adegan video asli: gambarnya selalu lain dari adegan animasi di sekitarnya
+            return ("video", i, "")
         return (sc.get("lokasi"), sc.get("waktu") or (locs.get(sc.get("lokasi")) or {}).get("waktu"),
                 sc.get("cuaca") or "cerah")
 
@@ -1110,7 +1396,7 @@ def variety_notes(script: dict, first: int = 0, last: int | None = None) -> list
     if staged and len(dead) > 0.34 * len(staged):
         notes.append("Nothing moves besides the main characters in scenes " + ", ".join(dead) + ": add extras at work, "
                      "a passing vehicle or animal (`gerak_benda`), `efek` or `cuaca` where the story allows it.")
-    return notes
+    return notes + video_notes(script, first, last)
 
 
 def _variety_text(script: dict, first: int = 0, last: int | None = None) -> str:
@@ -1123,14 +1409,19 @@ LOCKED = ("\nIMPORTANT: the voice-over is ALREADY RECORDED. Keep every `narasi` 
 
 def review_script(script: dict, sheets: list[Path], budget: int, reports: list[dict] | None = None,
                   locked: bool = False) -> dict:
-    lines = [f"Scene {i + 1}: \"{a['narasi']}\" (image {i + 1})" for i, a in enumerate(script["adegan"])]
+    lines = [f"Scene {i + 1}{_scene_tag(script, i)}: \"{a['narasi']}\" (image {i + 1})"
+             for i, a in enumerate(script["adegan"])]
     wide = _wide(script)
-    ask = (_stills(REVIEW, wide).format(words=_count_words(script), budget=budget) + (LOCKED if locked else "") +
+    images, clip_note = _with_clips(script, sheets)
+    ask = (_stills(REVIEW, wide).format(words=_spoken(script), budget=budget) + (LOCKED if locked else "") + clip_note +
            "\n\nSCENES:\n" + "\n".join(lines) +
            "\n\nAUTOMATIC CHECK:\n" + (check_text(reports) if reports else "(not available)") +
            "\n\nVARIETY CHECK:\n" + _variety_text(script) +
            "\n\nPLAN:\n" + _plan_json(script))
-    return _carry(script, script_agent.ask(ask, SCRIPT_SCHEMA, system_prompt(wide, False, script), images=sheets))
+    fixed = _carry(script, script_agent.ask(ask, _schema(SCRIPT_SCHEMA, script), system_prompt(wide, False, script),
+                                            images=images))
+    # suara sudah direkam (locked): adegan mana yang memutar video asli tidak berubah
+    return tidy_videos(_keep_videos(fixed, script) if locked else fixed)
 
 
 def final_path(out_dir: Path, script: dict) -> Path:
@@ -1146,7 +1437,8 @@ def scene_times(out_dir: Path, n: int) -> list[tuple[float, float]] | None:
         raw = out_dir / "audio" / f"adegan_{i + 1:02d}.pcm"
         if not raw.exists():
             return None
-        dur = round((raw.stat().st_size // 2 / RATE + TAIL) * FPS) / FPS
+        tail = 0.0 if raw.with_suffix(".asli").exists() else TAIL   # klip bersuara asli: tanpa jeda napas narator
+        dur = round((raw.stat().st_size // 2 / RATE + tail) * FPS) / FPS
         out.append((round(t, 2), round(t + dur, 2)))
         t += dur
     return out
@@ -1165,8 +1457,9 @@ def _signature(script: dict, idx: int) -> str:
     """Sidik jari satu adegan: berubah kalau ada APA PUN yang memengaruhi gambarnya (penataan, tokoh, benda yang
     dipakai, lokasi, narasi). Dipakai untuk merender ulang hanya adegan yang benar-benar berubah."""
     sc = scene_for_blender(copy.deepcopy(script), idx, 10.0, [], "cepat")
-    used = _used_props(script, idx)
-    sc["benda_info"] = {k: v for k, v in sc["benda_info"].items() if k in used}
+    if "klip_asli" not in sc:
+        used = _used_props(script, idx)
+        sc["benda_info"] = {k: v for k, v in sc["benda_info"].items() if k in used}
     sc.pop("judul", None)
     sc["narasi"] = script["adegan"][idx]["narasi"]
     return json.dumps(sc, ensure_ascii=False, sort_keys=True)
@@ -1178,14 +1471,15 @@ def revise_script(script: dict, sheets: list[Path], reports: list[dict], notes: 
     lines = []
     for i, a in enumerate(script["adegan"]):
         when = f", {times[i][0]:.1f}-{times[i][1]:.1f} s of the video" if times else ""
-        lines.append(f"Scene {i + 1} (image {i + 1}{when}): \"{a['narasi']}\"")
+        lines.append(f"Scene {i + 1}{_scene_tag(script, i)} (image {i + 1}{when}): \"{a['narasi']}\"")
     wide = _wide(script)
-    ask = (_stills(REVISE, wide).replace("<<NARASI>>", NARASI_OPEN if allow_narration else NARASI_LOCKED) +
+    sheets, clip_note = _with_clips(script, sheets)
+    ask = (_stills(REVISE, wide).replace("<<NARASI>>", NARASI_OPEN if allow_narration else NARASI_LOCKED) + clip_note +
            "\n\nCLIENT REQUESTS:\n" + notes.strip() +
            "\n\nSCENES:\n" + "\n".join(lines) +
            "\n\nAUTOMATIC CHECK:\n" + (check_text(reports) if reports else "(not available)") +
            "\n\nPLAN:\n" + _plan_json(script))
-    return script_agent.ask(ask, RESTAGE_SCHEMA, system_prompt(wide, False, script), images=sheets)
+    return script_agent.ask(ask, _schema(RESTAGE_SCHEMA, script), system_prompt(wide, False, script), images=sheets)
 
 
 def restage(out_dir: Path, log=print, notes: str = "", allow_narration: bool = False, only_changed: bool = False,
@@ -1257,7 +1551,7 @@ def restage(out_dir: Path, log=print, notes: str = "", allow_narration: bool = F
         s["judul"] = old["judul"]
         for a, text in zip(s["adegan"], narr):
             a["narasi"] = text
-        return s
+        return tidy_videos(s)   # adegan klip bersuara asli tidak punya narasi
 
     if not long:   # (video panjang: benda sudah dirancang sebelum cuplikan bab dirender)
         redo = _design_changes(script, redo, out_dir, n, log, prog)
@@ -1304,7 +1598,7 @@ def audit_script(script: dict, out_dir: Path, log=print, idxs=None) -> list[dict
     def one(i):
         scene = scene_for_blender(script, i, _est_duration(script["adegan"][i]), [], "cepat")
         try:
-            return B.render(scene, out_dir / "periksa" / f"a{i + 1:02d}", preview=True, audit=True,
+            return _render(scene, out_dir / "periksa" / f"a{i + 1:02d}", preview=True, audit=True,
                             log=lambda s: None)["report"]
         except Exception as e:
             log(f"   WARNING adegan {i + 1} gagal diperiksa: {str(e)[-300:]}")
@@ -1376,15 +1670,15 @@ def verify(script: dict, out_dir: Path, log=print) -> dict:
             ask = (REPAIR + (_chapter_note(script, k) if long else "") + "\n\nPROBLEMS:\n" + "\n".join(bad) +
                    "\n\nAUTOMATIC CHECK (full):\n" + check_text(reports[a:b], a) + "\n\nPLAN:\n" + _plan_json(sub))
             if long:
-                scenes = _chapter_scenes(script_agent.ask(ask, CHAPTER_SCHEMA, system, timeout=CHAPTER_TIMEOUT),
-                                         sub["adegan"], script)
+                scenes = _chapter_scenes(script_agent.ask(ask, _schema(CHAPTER_SCHEMA, script), system,
+                                                          timeout=CHAPTER_TIMEOUT), sub["adegan"], script)
                 fixed = dict(script, adegan=script["adegan"][:a] + scenes + script["adegan"][b:])
             else:
-                fixed = script_agent.ask(ask, SCRIPT_SCHEMA, system)
+                fixed = script_agent.ask(ask, _schema(SCRIPT_SCHEMA, script), system)
                 if not (fixed.get("adegan") and fixed.get("lokasi") and fixed.get("tokoh") and
                         len(fixed["adegan"]) == len(script["adegan"])):
                     continue
-                _save_cast(_carry(script, fixed))
+                _save_cast(tidy_videos(_keep_videos(_carry(script, fixed), script)))
             idxs = list(range(a, b))
             r2 = audit_script(fixed, out_dir, log, idxs)
             if auto_repair({"adegan": fixed["adegan"][a:b]}, r2, log):
@@ -1522,13 +1816,19 @@ def _story_text(script: dict) -> str:
     return "\n".join(out)
 
 
-def _chapter_scenes(ans: dict, old: list[dict], script: dict, keep_narration: bool = True) -> list[dict]:
+def _chapter_scenes(ans: dict, old: list[dict], script: dict, keep_narration: bool = True,
+                    keep_video: bool = True) -> list[dict]:
     """Jawaban Claude untuk satu bab -> adegannya. Jumlah adegan harus sama; narasi (kecuali diizinkan berubah) dan
-    lokasi yang tidak dikenal dikembalikan ke yang lama."""
+    lokasi yang tidak dikenal dikembalikan ke yang lama. Film berklip video asli: adegan mana yang memutar video
+    ikut dari yang lama (kecuali keep_video=False: tata ulang atas permintaan penonton)."""
     scenes = (ans or {}).get("adegan") or []
     if len(scenes) != len(old):
         raise RuntimeError(f"jawaban Claude berisi {len(scenes)} adegan, seharusnya {len(old)}")
     locs = {x.get("id") for x in script["lokasi"]}
+    if options(script)["klip"]:
+        for new, prev in zip(scenes, old):
+            if keep_video or not isinstance(new.get("video"), dict):
+                new["video"] = copy.deepcopy(prev.get("video") or NO_VIDEO)
     for new, prev in zip(scenes, old):
         if keep_narration or not (new.get("narasi") or "").strip():
             new["narasi"] = prev["narasi"]
@@ -1536,6 +1836,7 @@ def _chapter_scenes(ans: dict, old: list[dict], script: dict, keep_narration: bo
             new["lokasi"] = prev["lokasi"]
         if not (new.get("bukti_visual") or "").strip():
             new["bukti_visual"] = prev.get("bukti_visual") or ""
+    tidy_videos(script, scenes)
     return scenes
 
 
@@ -1564,8 +1865,9 @@ def write_outline(brief: str, seconds: int, language: str = "Bahasa Indonesia", 
     ask = OUTLINE.format(brief=brief, language=language, minutes=minutes, seconds=seconds, budget=budget,
                          low=int(budget * 0.88), n=n_chapters(seconds), lo=5, hi=CHAPTER_MAX, total=round(budget / 13))
     ask += SETS_ASK.format(n=need) if need else ""
-    shown = _image_files(opts)
+    shown, clips = _image_files(opts), _clip_files(opts)
     ask += IMG_ASK.format(n=len(shown)) if shown else ""
+    ask += VID_ASK.format(n=len(clips), where="after the client images" if shown else "below") if clips else ""
 
     def lack(x):   # berapa latar yang masih kurang dari permintaan pengguna
         have, want = sets_short(x)
@@ -1574,8 +1876,8 @@ def write_outline(brief: str, seconds: int, language: str = "Bahasa Indonesia", 
     best = None
     for attempt in range(2):   # narasi jauh di bawah target (video kependekan) atau latarnya kurang: minta sekali lagi
         note = ""
-        if best is not None and _count_words(best) < 0.8 * budget:
-            note += (f"\n\nIMPORTANT: your previous outline had only {_count_words(best)} words of narration in "
+        if best is not None and _spoken(best) < 0.8 * budget:
+            note += (f"\n\nIMPORTANT: your previous outline had only {_spoken(best)} words of narration in "
                      f"{len(best['adegan'])} scenes, far below the budget, so the video would be much too short. This "
                      f"time write about {round(budget / 13)} scenes and at least {int(budget * 0.88)} words of narration.")
         if best is not None and lack(best):
@@ -1583,17 +1885,18 @@ def write_outline(brief: str, seconds: int, language: str = "Bahasa Indonesia", 
                      f"sets ({', '.join(sets_used(best))}), but the client requires at least {need}. This time declare "
                      f"at least {need} clearly different `lokasi` and give every one of them at least one scene.")
         try:
-            script = _apply_options(_outline_script(script_agent.ask(
-                ask + note, OUTLINE_SCHEMA, system_prompt(wide, True, opts), images=shown or None, timeout=1500), wide), opts)
+            script = tidy_videos(_apply_options(_outline_script(script_agent.ask(
+                ask + note, _schema(OUTLINE_SCHEMA, opts), system_prompt(wide, True, opts),
+                images=(shown + clips) or None, timeout=1500), wide), opts))
         except Exception:
             if best is None:
                 raise
             break
         if need:
             script["latar_min"] = need
-        if best is None or (-lack(script), _count_words(script)) > (-lack(best), _count_words(best)):
+        if best is None or (-lack(script), _spoken(script)) > (-lack(best), _spoken(best)):
             best = script
-        if _count_words(best) >= 0.8 * budget and not lack(best):
+        if _spoken(best) >= 0.8 * budget and not lack(best):
             break
     return best
 
@@ -1606,8 +1909,9 @@ def _outline_script(out: dict, wide: bool) -> dict:
         scenes = [{"lokasi": x.get("lokasi") if x.get("lokasi") in locs else (locs[0] if locs else ""),
                    "waktu": x.get("waktu") if x.get("waktu") in catalog.WAKTU else "",
                    "cuaca": x.get("cuaca") if x.get("cuaca") in catalog.CUACA else "cerah",
-                   "narasi": x["narasi"].strip(), "bukti_visual": (x.get("bukti_visual") or "").strip()}
-                  for x in c.get("adegan") or [] if (x.get("narasi") or "").strip()]
+                   "narasi": (x.get("narasi") or "").strip(), "bukti_visual": (x.get("bukti_visual") or "").strip(),
+                   **({"video": x["video"]} if isinstance(x.get("video"), dict) else {})}
+                  for x in c.get("adegan") or [] if (x.get("narasi") or "").strip() or _is_video(x)]
         parts = -(-len(scenes) // CHAPTER_MAX)
         for j in range(parts):   # bab yang terlalu panjang dipecah rata supaya penataannya muat dalam satu jawaban
             chunk = scenes[len(scenes) * j // parts:len(scenes) * (j + 1) // parts]
@@ -1624,7 +1928,7 @@ def stage_chapter(script: dict, k: int) -> list[dict]:
     """Penataan satu bab video panjang: posisi, aksi, figuran, gerak benda, dan kamera tiap adegannya."""
     chapters = _chapters(script)
     a, b = chapters[k]
-    todo = "\n".join(f"Scene {i + 1} [lokasi: {script['adegan'][i]['lokasi']}, waktu: "
+    todo = "\n".join(f"Scene {i + 1}{_scene_tag(script, i)} [lokasi: {script['adegan'][i]['lokasi']}, waktu: "
                      f"\"{script['adegan'][i].get('waktu') or ''}\", cuaca: {script['adegan'][i].get('cuaca') or 'cerah'}]: "
                      f"\"{script['adegan'][i]['narasi']}\"\n"
                      f"   must show: {script['adegan'][i].get('bukti_visual') or '(decide yourself)'}"
@@ -1632,7 +1936,8 @@ def stage_chapter(script: dict, k: int) -> list[dict]:
     ask = (STAGE.format(k=k + 1, n=len(chapters), title=_title(script, k), a=a + 1, b=b, m=b - a) +
            "\n\nTHE WHOLE STORY (for context):\n" + _story_text(script) +
            "\n\nWORLD (final):\n" + _world_json(script) + "\n\nSCENES TO STAGE:\n" + todo)
-    ans = script_agent.ask(ask, CHAPTER_SCHEMA, system_prompt(_wide(script), True, script), timeout=CHAPTER_TIMEOUT)
+    ans = script_agent.ask(ask, _schema(CHAPTER_SCHEMA, script), system_prompt(_wide(script), True, script),
+                           timeout=CHAPTER_TIMEOUT)
     scenes = _chapter_scenes(ans, script["adegan"][a:b], script)
     for new, prev in zip(scenes, script["adegan"][a:b]):   # waktu & cuaca sudah diputuskan di kerangka (kesinambungan)
         for key in ("waktu", "cuaca"):
@@ -1645,15 +1950,16 @@ def review_chapter(script: dict, k: int, sheets: list[Path], reports: list[dict]
     """Koreksi satu bab video panjang: Claude melihat cuplikan adegan bab itu dan memperbaiki penataannya."""
     a, b = _chapters(script)[k]
     sub = _sub(script, a, b)
-    lines = [f"Scene {a + i + 1}: \"{x['narasi']}\" (image {i + 1})" for i, x in enumerate(sub["adegan"])]
-    words = _count_words(sub)
+    lines = [f"Scene {a + i + 1}{_scene_tag(script, a + i)}: \"{x['narasi']}\" (image {i + 1})"
+             for i, x in enumerate(sub["adegan"])]
+    words = _spoken(sub)
     ask = (_stills(REVIEW, _wide(script)).format(words=words, budget=words) + LOCKED + _chapter_note(script, k) +
            "\n\nSCENES:\n" + "\n".join(lines) +
            "\n\nAUTOMATIC CHECK:\n" + (check_text(reports, a) if reports else "(not available)") +
            "\n\nVARIETY CHECK:\n" + _variety_text(script, a, b) +
            "\n\nPLAN:\n" + _plan_json(sub))
-    ans = script_agent.ask(ask, CHAPTER_SCHEMA, system_prompt(_wide(script), True, script), images=sheets,
-                           timeout=CHAPTER_TIMEOUT)
+    ans = script_agent.ask(ask, _schema(CHAPTER_SCHEMA, script), system_prompt(_wide(script), True, script),
+                           images=sheets, timeout=CHAPTER_TIMEOUT)
     return _chapter_scenes(ans, sub["adegan"], script)
 
 
@@ -1666,16 +1972,17 @@ def revise_chapter(script: dict, k: int, sheets: list[Path], reports: list[dict]
     lines = []
     for i, x in enumerate(sub["adegan"]):
         when = f", {times[a + i][0]:.1f}-{times[a + i][1]:.1f} s of the video" if times else ""
-        lines.append(f"Scene {a + i + 1} (image {i + 1}{when}): \"{x['narasi']}\"")
+        lines.append(f"Scene {a + i + 1}{_scene_tag(script, a + i)} (image {i + 1}{when}): \"{x['narasi']}\"")
+    sheets, clip_note = _with_clips(script, sheets)
     ask = (_stills(REVISE_CHAPTER, _wide(script)).format(k=k + 1, n=len(chapters), a=a + 1, b=b, m=b - a)
-           .replace("<<NARASI>>", NARASI_OPEN if allow_narration else NARASI_LOCKED) +
+           .replace("<<NARASI>>", NARASI_OPEN if allow_narration else NARASI_LOCKED) + clip_note +
            "\n\nCLIENT REQUESTS:\n" + requests.strip() +
            "\n\nSCENES:\n" + "\n".join(lines) +
            "\n\nAUTOMATIC CHECK:\n" + (check_text(reports, a) if reports else "(not available)") +
            "\n\nPLAN:\n" + _plan_json(sub))
-    ans = script_agent.ask(ask, CHAPTER_RESTAGE_SCHEMA, system_prompt(_wide(script), True, script), images=sheets,
-                           timeout=CHAPTER_TIMEOUT)
-    scenes = _chapter_scenes(ans, sub["adegan"], script, keep_narration=not allow_narration)
+    ans = script_agent.ask(ask, _schema(CHAPTER_RESTAGE_SCHEMA, script), system_prompt(_wide(script), True, script),
+                           images=sheets, timeout=CHAPTER_TIMEOUT)
+    scenes = _chapter_scenes(ans, sub["adegan"], script, keep_narration=not allow_narration, keep_video=False)
     return scenes, [str(x).strip() for x in ans.get("ringkasan") or [] if str(x).strip()]
 
 
@@ -1688,7 +1995,7 @@ def route_notes(script: dict, notes: str, times=None) -> dict:
         for i in range(a, b):
             sc = script["adegan"][i]
             when = f", {times[i][0]:.1f}-{times[i][1]:.1f} s" if times else ""
-            lines.append(f"  Scene {i + 1} ({sc['lokasi']}{when}): \"{sc['narasi']}\"")
+            lines.append(f"  Scene {i + 1}{_scene_tag(script, i)} ({sc['lokasi']}{when}): \"{sc['narasi']}\"")
     ask = (ROUTE + "\n\nCLIENT REQUESTS:\n" + notes.strip() + "\n\nSCENES:\n" + "\n".join(lines) +
            "\n\nWORLD:\n" + _world_json(script))
     return script_agent.ask(ask, ROUTE_SCHEMA, system_prompt(_wide(script), True, script), timeout=1200)
@@ -1769,7 +2076,7 @@ def plan_long(brief: str, out_dir: Path, seconds: int, language: str = "Bahasa I
 
     _save_cast(script)
     save()
-    words, budget = _count_words(script), int(seconds * WORDS_PER_SEC)
+    words, budget = _spoken(script), int(seconds * WORDS_PER_SEC)
     log(f"   kerangka '{script['judul']}': {n} bab, {len(script['adegan'])} adegan, {words} kata (target {budget}), "
         f"{len(script['tokoh'])} tokoh, {len(script.get('benda') or [])} benda, {len(script['lokasi'])} lokasi")
     if words < 0.75 * budget:
@@ -2078,6 +2385,7 @@ def make(brief: str, out_dir: Path, seconds: int = 40, voice: str = "", model: s
         prog("periksa", 1.0)
         sp.write_text(json.dumps(script, ensure_ascii=False, indent=1), encoding="utf-8")
     _save_cast(script)
+    tidy_videos(script)
     scenes = script["adegan"]
     log(f"   '{script['judul']}': {len(scenes)} adegan, {_count_words(script)} kata, tokoh: "
         f"{', '.join(c['nama'] for c in script['tokoh'])}"
@@ -2086,7 +2394,14 @@ def make(brief: str, out_dir: Path, seconds: int = 40, voice: str = "", model: s
         + ("; teks di layar" if script.get("teks_layar") else "")
         + ("; video promosi" if script.get("jenis") == "promosi" else "")
         + (f"; {len(options(script)['gambar'])} gambar pengguna" if options(script)["gambar"] else "")
+        + (f"; {sum(1 for sc in scenes if _is_video(sc))} adegan video asli dari {len(options(script)['klip'])} klip"
+           if options(script)["klip"] else "")
         + (f"; {len(_chapters(script))} bab" if _is_long(script) else ""))
+    unused = [k["id"] for k in options(script)["klip"]
+              if not any(_is_video(sc) and sc["video"]["id"] == k["id"] for sc in scenes)]
+    if unused:
+        log(f"   WARNING klip {', '.join(unused)} tidak dipakai di adegan mana pun. Minta lewat catatan Tata ulang, "
+            "misalnya: \"pakai video_2 di adegan 4\".")
     have, need = sets_short(script)
     log(f"   latar: {have} tempat berbeda" + (f" (kamu meminta minimal {min_sets(script.get('latar_min'))})" if need else "")
         + (" — WARNING belum terpenuhi; minta tambahannya lewat catatan Tata ulang" if have < need else ""))
@@ -2100,15 +2415,33 @@ def make(brief: str, out_dir: Path, seconds: int = 40, voice: str = "", model: s
     log("3/5 ElevenLabs membuat suara ...")
     for i, sc in enumerate(scenes):
         raw, wj = audio / f"adegan_{i + 1:02d}.pcm", audio / f"adegan_{i + 1:02d}.json"
-        if not (raw.exists() and wj.exists()):
-            prog("suara", i / len(scenes), f"ElevenLabs membuat suara adegan {i + 1}/{len(scenes)} ...")
-            pcm, words = elevenlabs.tts(sc["narasi"], voice, model, 1.0, "id" if "indonesia" in language.lower() else None,
-                                        scenes[i - 1]["narasi"] if i else "",
-                                        scenes[i + 1]["narasi"] if i + 1 < len(scenes) else "")
-            raw.write_bytes(pcm[:len(pcm) // 2 * 2])
-            wj.write_text(json.dumps(words, ensure_ascii=False), encoding="utf-8")
+        mark = raw.with_suffix(".asli")   # tanda: suara adegan ini = suara asli klipnya (isinya: potongan yang dipakai)
+        klip = scene_clip(script, i) if _own_sound(sc) else None
+        if klip:   # klip bersuara asli: narator diam, suaranya diambil dari klip sepanjang potongannya
+            v = sc["video"]
+            key = f"{klip['id']}:{v['dari']:.2f}-{v['sampai']:.2f}"
+            if not (raw.exists() and wj.exists() and mark.exists() and mark.read_text(encoding="utf-8") == key):
+                prog("suara", i / len(scenes), f"Mengambil suara asli klip adegan {i + 1}/{len(scenes)} ...")
+                raw.write_bytes(klip_asli.suara(klip, v["dari"], max(1, round((v["sampai"] - v["dari"]) * FPS)) / FPS))
+                wj.write_text("[]", encoding="utf-8")
+                mark.write_text(key, encoding="utf-8")
+        else:
+            if mark.exists():   # dulu bersuara asli, sekarang tidak: suaranya dibuat ulang
+                for f in (raw, wj, mark):
+                    f.unlink(missing_ok=True)
+            if not (raw.exists() and wj.exists()):
+                if sc["narasi"].strip():
+                    prog("suara", i / len(scenes), f"ElevenLabs membuat suara adegan {i + 1}/{len(scenes)} ...")
+                    pcm, words = elevenlabs.tts(sc["narasi"], voice, model, 1.0,
+                                                "id" if "indonesia" in language.lower() else None,
+                                                scenes[i - 1]["narasi"] if i else "",
+                                                scenes[i + 1]["narasi"] if i + 1 < len(scenes) else "")
+                else:   # adegan tanpa narasi (mis. video asli yang diputar tanpa kata-kata): hening sejenak
+                    pcm, words = klip_asli.senyap(2.2), []
+                raw.write_bytes(pcm[:len(pcm) // 2 * 2])
+                wj.write_text(json.dumps(words, ensure_ascii=False), encoding="utf-8")
         words = json.loads(wj.read_text(encoding="utf-8"))
-        nframes = round((len(raw.read_bytes()) / 2 / RATE + TAIL) * FPS)
+        nframes = round((len(raw.read_bytes()) / 2 / RATE + (0.0 if klip else TAIL)) * FPS)
         timing.append({"frames": nframes, "dur": nframes / FPS, "words": words})
     log(f"   total {sum(t['dur'] for t in timing):.1f} dtk")
 
@@ -2139,9 +2472,11 @@ def make(brief: str, out_dir: Path, seconds: int = 40, voice: str = "", model: s
             continue
         scene = scene_for_blender(copy.deepcopy(script), i, t["dur"], t["words"], quality)
         ts = time.time()
-        label = f"Blender merender adegan {i + 1}/{len(timing)}"
+        real = (scene.get("klip_asli") or {}).get("id")
+        label = (f"Menyiapkan video asli adegan {i + 1}/{len(timing)}" if real
+                 else f"Blender merender adegan {i + 1}/{len(timing)}")
         prog("render", done / total, label + " ...")
-        res = B.render(scene, d, log=lambda s: log("   " + s) if s.startswith("INFO benda") else None,
+        res = _render(scene, d, log=lambda s: log("   " + s) if s.startswith("INFO benda") else None,
                        progress=lambda fr, n, base=done, label=label: prog(
                            "render", (base + min(fr, n)) / total, f"{label}: frame {fr}/{n}"))
         done += t["frames"]
@@ -2149,6 +2484,7 @@ def make(brief: str, out_dir: Path, seconds: int = 40, voice: str = "", model: s
         rep = res.get("report") or {}
         fig = rep.get("figuran") or []
         note = (f", figuran {sum(g['ditempatkan'] for g in fig)}/{sum(g['diminta'] for g in fig)}" if fig else "")
+        note += f", video asli {real}" if real else ""
         log(f"   adegan {i + 1}/{len(timing)} selesai ({t['dur']:.1f} dtk video, render {time.time() - ts:.0f} dtk{note})")
         for m in rep.get("serius") or []:
             log(f"     [SERIUS] {m}")

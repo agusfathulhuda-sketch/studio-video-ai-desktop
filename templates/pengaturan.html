@@ -82,18 +82,20 @@
     </form>
   </section>
 
+  {% if youtube %}
   <section class="panel pg-service">
     <h2>📺 YouTube <span class="muted small">upload video</span></h2>
     <p id="pg-youtube" class="hint">…</p>
     <p class="hint small">Sambungan YouTube (Client ID, login channel, banyak channel) diatur di halaman
       <a href="{{ url_for('channel_page') }}">📅 Channel Harian</a>. Login YouTube tidak ikut diekspor.</p>
   </section>
+  {% endif %}
 
   <section class="panel pg-service">
     <h2>📦 Pindahkan kunci ke PC lain</h2>
     <p class="hint">Ekspor membuat satu berkas berisi semua <b>API key</b> di atas. Di PC tujuan: buka halaman ini → Impor,
       atau taruh berkasnya di folder aplikasi dengan nama <code>kunci_impor.json</code> sebelum aplikasi dibuka pertama kali
-      (berkas itu diimpor lalu dihapus otomatis). Login Claude dan login YouTube tidak ikut: itu dilakukan di tiap PC.</p>
+      (berkas itu diimpor lalu dihapus otomatis). Login Claude{{ ' dan login YouTube' if youtube }} tidak ikut: itu dilakukan di tiap PC.</p>
     <div class="row-gap">
       <button class="btn small" type="button" id="pg-export">⬇ Ekspor API key ke berkas</button>
       <label class="btn small pg-file">⬆ Impor berkas kunci<input type="file" id="pg-import" accept=".json,application/json" hidden></label>

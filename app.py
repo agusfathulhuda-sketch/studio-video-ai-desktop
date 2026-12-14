@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -19,6 +20,7 @@ from pathlib import Path
 from flask import Flask, abort, jsonify, redirect, render_template, request, send_from_directory, url_for
 
 import channel
+import config
 import films
 import jobs
 import kunci
@@ -32,10 +34,10 @@ from projects_store import list_projects, new_project, project_dir, read_json, w
 
 # Naikkan setiap kali UI/JS berubah (samakan dengan APP_VERSION di static/project.js),
 # supaya halaman bisa mendeteksi kalau yang menjawab masih server versi lama.
-APP_VERSION = "2.16"
+APP_VERSION = "2.17"
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 600 * 1024 * 1024  # total upload per request (video aset bisa besar)
+app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 ** 3  # total upload per request (klip video asli untuk Film 3D bisa besar)
 
 LANGUAGES = ["Bahasa Indonesia", "English", "Bahasa Melayu", "Basa Jawa"]
 DURATIONS = [30, 45, 60, 90]
@@ -111,9 +113,30 @@ def keys_status() -> dict:
             "lebih": {"openai": lebih("openai"), "elevenlabs": lebih("elevenlabs")}}
 
 
+def youtube_on() -> bool:
+    """Bagian upload YouTube tampil? (halaman Channel Harian, panel "Upload ke YouTube", status YouTube di Pengaturan)
+
+    Bawaan: disembunyikan di aplikasi desktop, tampil kalau aplikasinya dibuka lewat start.bat di browser.
+    YOUTUBE_UPLOAD=1 di .env = selalu tampil, YOUTUBE_UPLOAD=0 = selalu disembunyikan. Tidak ada data yang dihapus:
+    pengaturan channel, riwayat, dan login YouTube tetap di folder channel/."""
+    if config.YOUTUBE_UPLOAD in ("0", "1"):
+        return config.YOUTUBE_UPLOAD == "1"
+    return not app.config.get("DESKTOP")
+
+
+@app.before_request
+def _youtube_gate():
+    """Selama bagian upload YouTube disembunyikan, alamat-alamatnya juga tidak melayani apa pun."""
+    p = request.path
+    if (p == "/channel" or p.startswith(("/api/channel/", "/api/youtube/"))
+            or (p.startswith(("/api/p/", "/api/film3d/")) and p.endswith("/youtube"))) and not youtube_on():
+        abort(404)
+
+
 @app.context_processor
 def inject_globals():
     return {
+        "youtube": youtube_on(),
         "voices": OPENAI_VOICES,
         "el_voices": elevenlabs.list_voices(),
         "el_voices_error": elevenlabs.voices_error(),
@@ -846,6 +869,7 @@ def _film3d_form(errors=None, form=None):
                            seconds=[(d, films.duration_label(d)) for d in films.SECONDS], formats=films.FORMATS,
                            blender=bool(blender_agent.find_blender()), busy=films.busy(), sets_max=films.SETS_MAX,
                            styles=films.GAYA, kinds=films.JENIS, images_max=films.IMAGES_MAX,
+                           videos_max=films.VIDEO_MAX, video_sounds=films.VIDEO_SUARA, video_fits=films.VIDEO_TAMPILAN,
                            errors=errors or [], form=form or {})
 
 
@@ -869,12 +893,29 @@ def film3d_create():
     uploads = [(up.filename or "", up.read(), notes[i] if i < len(notes) else "")
                for i, up in enumerate(request.files.getlist("gambar")) if up and (up.filename or "").strip()]
     pictures, errors = films.read_images(uploads)
-    if errors:
-        return _film3d_form(errors, f), 400
-    fid = films.create(f.get("nama", "")[:60], cerita[:60000], detik, kualitas,
-                       suara if VOICE_ID.match(suara) else "", model, bahasa, bentuk, f.get("latar_min"),
-                       gaya=f.get("gaya") or "", teks_layar=f.get("teks_layar") == "1", jenis=f.get("jenis") or "")
-    films.save_images(fid, pictures)
+    # klip video asli (rekaman produk, testimoni): disimpan ke folder sementara, diperiksa, baru dipindah ke folder film
+    tmp = Path(tempfile.mkdtemp(prefix="svai_klip_"))
+    try:
+        extra = [f.getlist(k) for k in ("catatan_video", "suara_video", "tampilan_video")]
+        vids = []
+        for i, up in enumerate(request.files.getlist("video")):
+            if not (up and (up.filename or "").strip()):
+                continue
+            ext = Path(up.filename).suffix.lower()
+            path = tmp / f"v{i}{ext if ext in films.VIDEO_EXT else '.bin'}"
+            up.save(path)
+            vids.append((up.filename, path, *[x[i] if i < len(x) else "" for x in extra]))
+        clips, bad = films.read_videos(vids)
+        errors += bad
+        if errors:
+            return _film3d_form(errors, f), 400
+        fid = films.create(f.get("nama", "")[:60], cerita[:60000], detik, kualitas,
+                           suara if VOICE_ID.match(suara) else "", model, bahasa, bentuk, f.get("latar_min"),
+                           gaya=f.get("gaya") or "", teks_layar=f.get("teks_layar") == "1", jenis=f.get("jenis") or "")
+        films.save_images(fid, pictures)
+        films.save_videos(fid, clips)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
     err = films.start(fid, "buat")
     if err:
         films.note(fid, f"Belum dimulai: {err} Klik Lanjutkan setelah itu.")

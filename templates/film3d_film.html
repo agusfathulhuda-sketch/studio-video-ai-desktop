@@ -61,6 +61,7 @@
         <a id="download" class="btn primary block" hidden>⬇️ Download MP4</a>
       </section>
 
+      {% if youtube %}
       <section class="panel" id="yt-panel" hidden>
         <details id="yt-box">
           <summary><h2 class="inline">📺 Upload ke YouTube</h2> <span id="yt-badge" class="chip" hidden></span></summary>
@@ -87,6 +88,7 @@
           </form>
         </details>
       </section>
+      {% endif %}
 
       <section class="panel">
         <details>
@@ -99,6 +101,8 @@
             <dt>Bahasa</dt><dd>{{ film.settings.bahasa }}</dd>
             <dt>Jenis &amp; gaya</dt><dd>{{ film.jenis_label }} · gaya {{ film.gaya_label|lower }} · teks di layar: {{ 'ya' if film.teks_layar else 'tidak' }}</dd>
             {% if film.gambar %}<dt>Gambar</dt><dd>{% for g in film.gambar %}{{ g.id }}: {{ g.nama }}{% if g.catatan %} ({{ g.catatan }}){% endif %}{{ '; ' if not loop.last }}{% endfor %}</dd>{% endif %}
+            {% if film.klip %}<dt>Video asli</dt><dd>{% for k in film.klip %}{{ k.id }}: {{ k.nama }} ({{ '%.0f'|format(k.durasi) }} dtk, {{ 'suara asli' if k.asli else 'narator' }}{% if k.catatan %}; {{ k.catatan }}{% endif %}){% if k.adegan %} → adegan {{ k.adegan|join(', ') }}{% elif film.scenes %} → belum dipakai{% endif %}{{ '; ' if not loop.last }}{% endfor %}
+              <span class="hint small">Lewat Tata ulang kamu bisa minta, misalnya: “adegan 3 pakai video_2 mulai detik 4” atau “adegan 5 jadikan animasi”.</span></dd>{% endif %}
             {% if film.settings.cerita %}<dt>Cerita</dt><dd class="f-story">{{ film.settings.cerita }}</dd>{% endif %}
           </dl>
           <label>Kualitas render

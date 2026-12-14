@@ -9,7 +9,7 @@ tidak perlu memasang Python, Blender, atau FFmpeg.
 - Windows 10 atau 11 (64-bit), dengan Microsoft Edge (sudah ada di Windows).
 - Ruang kosong sekitar 6 GB, RAM 16 GB disarankan. Film 3D dirender oleh komputer ini: makin kencang
   prosesor/kartu grafisnya, makin cepat selesai.
-- Internet (untuk Claude, ElevenLabs, dan upload YouTube).
+- Internet (untuk Claude dan ElevenLabs).
 
 ## Memasang (sekali saja)
 
@@ -51,8 +51,7 @@ pindah ke kunci di bawahnya dan mencatatnya di *Perpindahan kunci terakhir*. Uru
 | Menu | Untuk apa | Cara singkat |
 |---|---|---|
 | **Video satuan** | Video vertikal dari naskah atau materi produk | Isi topik/materi → **⚡ Langsung jadi video**, atau **✍️ Susun naskah dulu** kalau naskahnya mau diedit |
-| **🧊 Film 3D** | Film animasi 3D dari sebuah topik, sampai 10 menit | Isi topik dan pilihan film → **🎬 Buat film 3D** |
-| **📅 Channel Harian** | Satu film per hari untuk sebuah channel YouTube, bisa dijadwalkan dan diupload otomatis | Atur channel sekali, lalu **Buat video** |
+| **🧊 Film 3D** | Film animasi 3D dari sebuah topik, sampai 10 menit; bisa disisipi video asli (rekaman produk, testimoni) | Isi topik dan pilihan film, unggah foto/video kalau ada → **🎬 Buat film 3D** |
 
 Yang perlu diketahui:
 

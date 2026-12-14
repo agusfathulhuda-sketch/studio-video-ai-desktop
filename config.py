@@ -8,6 +8,9 @@ from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
+# Bagian upload YouTube (halaman Channel Harian + panel "Upload ke YouTube"): "" = bawaan (disembunyikan di aplikasi
+# desktop, tampil kalau dibuka lewat start.bat di browser), "1" = selalu tampil, "0" = selalu disembunyikan.
+YOUTUBE_UPLOAD = (os.getenv("YOUTUBE_UPLOAD") or "").strip()
 
 PROJECTS_DIR = BASE_DIR / "projects"
 REMOTION_DIR = BASE_DIR / "remotion"

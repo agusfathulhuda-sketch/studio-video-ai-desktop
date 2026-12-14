@@ -193,6 +193,30 @@ Claude cukup jadi "sutradara": menulis data adegan, Blender yang membangun, meng
 Hanya satu film yang diproses dalam satu waktu. Film yang dibuat lewat terminal (`film3d.py`) ikut tampil di halaman
 ini karena foldernya sama: `studio3d/out/film_NAMA/`.
 
+### Video asli di dalam film (animasi ↔ rekaman sendiri)
+
+Di formulir Film 3D, isian **Video asli / rekaman sendiri** menerima sampai 6 klip (MP4, MOV, M4V, WEBM, MKV, AVI;
+tegak atau mendatar): rekaman produk, cara pakai, testimoni, suasana toko. Film yang dihasilkan **berpindah antara
+adegan animasi 3D dan potongan video itu**.
+
+- Tiap klip diberi **keterangan** (apa yang tampak; kalau ada orang bicara, apa yang ia katakan), pilihan **suara**
+  (*Narator bicara di atasnya* = suara klip dimatikan; *Pakai suara asli video* = narator diam selama potongan itu,
+  cocok untuk testimoni), dan pilihan **tampilan** (*Utuh* = seluruh gambar tampil, sisa layar diisi bayangan kabur
+  video itu sendiri; *Penuhi layar* = tepinya terpotong).
+- Claude melihat lembar cuplikan tiap klip (6–10 gambar bertanda detik) sebelum menulis naskah, lalu memutuskan adegan
+  mana yang memutar klip dan mulai dari detik berapa. Aturannya: tiap klip dipakai sedikitnya sekali, tidak ada
+  potongan yang diputar dua kali, paling banyak dua adegan video berturut-turut, dan sedikitnya sepertiga adegan tetap
+  animasi.
+- Adegan video tidak melewati Blender: klipnya dipotong langsung dari berkas aslimu (`agents/klip_asli.py`), jadi
+  hampir tidak menambah waktu render. Isi gambarnya tidak diubah (tidak dicerminkan, tidak diwarnai ulang, tidak
+  ditarik); yang dilakukan hanya menegakkan menurut tanda rotasi kamera, menyesuaikan ukuran, menyamakan ke 24 fps,
+  dan mengubah rekaman HDR ke warna layar biasa. Gaya gambar film tidak mengenai video asli.
+- Klip yang lebih pendek daripada narasi adegannya diputar dari lebih awal, atau diperlambat (paling jauh setengah
+  kecepatan) dan gambar terakhirnya ditahan; halaman film menampilkan catatannya di adegan itu.
+- Lewat **Tata ulang** klip bisa dipindah atau dilepas, misalnya: "adegan 3 pakai video_2 mulai detik 4" atau
+  "adegan 5 jadikan animasi". Menambah klip baru ke film yang sudah ada belum bisa: buat film baru.
+- Berkas asli klip tersimpan di `studio3d/out/film_NAMA/aset/video_N.*` (daftarnya di `video.json`).
+
 ### Bentuk layar dan video panjang (YouTube)
 
 - **Bentuk video**: *Tegak 9:16* (Shorts/Reels/TikTok) atau *Mendatar 16:9* (video YouTube biasa). Pada layar
@@ -344,6 +368,12 @@ Film lama bisa diberi tampilan baru lewat **Render ulang semua adegan**: tokohny
 cahaya, tanah, pohon, dan rumah langsung realistis (bentuk benda rancangan lama tetap). Supaya benda lama ikut
 dirancang ulang lebih detail, pakai **Tata ulang** dan sebut bendanya di catatan (mis. "rancang ulang kapalnya
 supaya lebih detail").
+
+> **Aplikasi desktop:** bagian upload YouTube (menu 📅 Channel Harian, panel 📺 Upload ke YouTube, status YouTube di
+> ⚙️ Pengaturan API) **disembunyikan** di jendela aplikasi desktop. Kalau aplikasinya dibuka lewat `start.bat` di
+> browser, bagian itu tetap ada. `YOUTUBE_UPLOAD=1` di `.env` menampilkannya juga di desktop, `YOUTUBE_UPLOAD=0`
+> menyembunyikannya di mana pun. Tidak ada data yang dihapus: pengaturan channel, riwayat, dan login YouTube tetap di
+> folder `channel/`.
 
 **Upload film ke YouTube:** di halaman film, panel **📺 Upload ke YouTube** mengisi judul, deskripsi (dari narasi), dan
 tag; isi *Jadwal tayang* kalau videonya ingin tayang pada jam tertentu (disimpan privat di YouTube lalu tayang sendiri;

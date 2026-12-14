@@ -86,6 +86,7 @@
         <div id="no-audio" class="hint">Suara belum dibuat.</div>
       </section>
 
+      {% if youtube %}
       <section class="panel">
         <details id="yt-box">
           <summary><h2 class="inline">📺 Upload ke YouTube</h2></summary>
@@ -108,6 +109,7 @@
           </form>
         </details>
       </section>
+      {% endif %}
 
       <section class="panel">
         <details>
@@ -229,4 +231,4 @@
 </template>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='project.js', v=app_version) }}"></script>
-<script src="{{ url_for('static', filename='yt_upload.js', v=app_version) }}"></script>{% endblock %}
+{% if youtube %}<script src="{{ url_for('static', filename='yt_upload.js', v=app_version) }}"></script>{% endif %}{% endblock %}

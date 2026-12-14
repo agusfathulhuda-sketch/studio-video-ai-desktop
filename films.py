@@ -8,6 +8,8 @@ terminal ikut tampil di halaman. Berkas tambahan yang dipakai halaman:
   riwayat.json   catatan tata ulang yang pernah diminta + ringkasan perubahan dari Claude
   versi_NN.mp4   video sebelum tata ulang / render ulang ke-NN (pembanding)
   youtube.json   status upload film ini ke YouTube (dari panel "Upload ke YouTube" di halaman film)
+  gambar.json    gambar milik pengguna (foto produk, logo) yang ditampilkan di film: aset/foto_N.png
+  video.json     klip video ASLI milik pengguna yang disisipkan di antara adegan animasi: aset/video_N.<ext>
 Hanya SATU film yang diproses dalam satu waktu (Blender memakai seluruh prosesor).
 """
 import os
@@ -20,7 +22,7 @@ import traceback
 from pathlib import Path
 
 from agents import blender_agent as B
-from agents import director3d, youtube_agent
+from agents import director3d, klip_asli, youtube_agent
 from config import FFMPEG
 from projects_store import process_alive, read_json, write_json
 
@@ -45,6 +47,10 @@ JENIS = director3d.JENIS     # jenis video: "" = cerita/penjelasan | "promosi"
 IMAGES_MAX = director3d.IMAGES_MAX
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
 IMAGE_SIDE = 2160            # gambar lebih besar dari ini diperkecil (cukup untuk video 1080p)
+VIDEO_EXT = klip_asli.EXT    # klip video asli milik pengguna (rekaman produk, testimoni) yang disisipkan ke film
+VIDEO_MAX = klip_asli.MAKS
+VIDEO_SUARA = klip_asli.SUARA          # "narator" = narator bicara di atasnya | "asli" = suara videonya sendiri
+VIDEO_TAMPILAN = klip_asli.TAMPILAN    # "utuh" = seluruh gambar tampil | "penuh" = memenuhi layar (tepi terpotong)
 SETS_MAX = director3d.SETS_MAX   # jumlah latar minimal terbesar yang bisa diisi di formulir
 NOTES_MAX = 12000
 
@@ -189,11 +195,69 @@ def images(fid: str) -> list[dict]:
     return [g for g in rows if isinstance(g, dict) and Path(str(g.get("berkas") or "")).is_file()]
 
 
+def read_videos(uploads: list[tuple]) -> tuple[list[dict], list[str]]:
+    """Periksa klip video unggahan pengguna SEBELUM film dibuat.
+
+    uploads = [(nama berkas, path berkas sementara, keterangan, suara, tampilan)]. Mengembalikan (klip siap simpan,
+    daftar kesalahan). Berkas videonya tidak diubah sama sekali: film memutar potongan dari berkas aslinya."""
+    out, errors = [], []
+    for name, path, note, suara, tampilan in uploads:
+        name = Path(name or "").name
+        if not name:
+            continue
+        if len(out) >= VIDEO_MAX:
+            errors.append(f"{name}: paling banyak {VIDEO_MAX} video per film")
+            continue
+        ext = Path(name).suffix.lower()
+        if ext not in VIDEO_EXT:
+            errors.append(f"{name}: format tidak didukung (pakai MP4, MOV, atau WEBM)")
+            continue
+        try:
+            info = klip_asli.baca(path)
+        except ValueError as e:
+            errors.append(f"{name}: {e}")
+            continue
+        out.append({"nama": name[:120], "catatan": " ".join((note or "").split())[:500], "path": str(path), "ext": ext,
+                    "info": info, "suara": "asli" if suara == "asli" and info["audio"] else "narator",
+                    "tampilan": "penuh" if tampilan == "penuh" else "utuh"})
+    return out, errors
+
+
+def save_videos(fid: str, clips: list[dict]) -> list[dict]:
+    """Pindahkan klip hasil read_videos ke folder film (aset/video_N.<ext>, berkas ASLI) + lembar cuplikannya untuk
+    dilihat Claude, dan catat di video.json. Mengembalikan daftar klipnya (bentuk yang dipakai sutradara)."""
+    d = film_dir(fid)
+    rows = []
+    if clips:
+        (d / "aset").mkdir(exist_ok=True)
+    for n, v in enumerate(clips, start=1):
+        full = d / "aset" / f"video_{n}{v['ext']}"
+        shutil.move(v["path"], full)
+        look = d / "aset" / f"video_{n}_lihat.jpg"
+        try:
+            klip_asli.lembar(full, v["info"], look, f"video_{n}")
+        except Exception:   # noqa: BLE001 - tanpa lembar cuplikan klipnya tetap bisa dipakai (Claude hanya tak melihatnya)
+            look = None
+        rows.append({"id": f"video_{n}", "nama": v["nama"], "catatan": v["catatan"], "berkas": str(full),
+                     "lihat": str(look) if look else "", "durasi": v["info"]["durasi"], "w": v["info"]["w"],
+                     "h": v["info"]["h"], "audio": v["info"]["audio"], "hdr": v["info"]["hdr"], "suara": v["suara"],
+                     "tampilan": v["tampilan"]})
+    if rows:
+        write_json(d / "video.json", rows)
+    return rows
+
+
+def videos(fid: str) -> list[dict]:
+    """Klip video asli yang disimpan bersama film (hanya yang berkasnya masih ada)."""
+    rows = read_json(film_dir(fid) / "video.json", []) or []
+    return [v for v in rows if isinstance(v, dict) and Path(str(v.get("berkas") or "")).is_file()]
+
+
 def film_options(fid: str) -> dict:
-    """Pilihan film untuk sutradara: gaya gambar, teks di layar, jenis video, gambar pengguna."""
+    """Pilihan film untuk sutradara: gaya gambar, teks di layar, jenis video, gambar & klip video pengguna."""
     info = settings(fid)
     return director3d.options({"gaya": info.get("gaya"), "teks_layar": info.get("teks_layar"),
-                               "jenis": info.get("jenis"), "gambar": images(fid)})
+                               "jenis": info.get("jenis"), "gambar": images(fid), "klip": videos(fid)})
 
 
 def create(nama: str, cerita: str, detik: int, kualitas: str, suara: str, model: str, bahasa: str,
@@ -201,7 +265,8 @@ def create(nama: str, cerita: str, detik: int, kualitas: str, suara: str, model:
     """Buat folder film baru + film.json. Mengembalikan id film. bentuk = "tegak" (9:16) | "mendatar" (16:9).
     latar_min = jumlah latar (lokasi) minimal yang diminta pengguna; 0 / kosong = Claude yang menentukan.
     gaya = gaya gambar (kunci GAYA: "" realistis, "auto" = Claude memilih, "datar", "anime", ...); teks_layar = balon kata/label/kartu angka di atas gambar;
-    jenis = "" cerita/penjelasan | "promosi". Gambar pengguna disimpan sesudahnya dengan save_images()."""
+    jenis = "" cerita/penjelasan | "promosi". Gambar pengguna disimpan sesudahnya dengan save_images(), klip video
+    asli dengan save_videos()."""
     first = (cerita.strip().splitlines() or [""])[0]
     base = _slug(nama) or _slug(first) or "film"
     fid, k = base, 2
@@ -467,9 +532,12 @@ def view(fid: str) -> dict:
     bentuk = bentuk if bentuk in FORMATS else "tegak"
     chapters = director3d.chapter_ranges(script) if script else []
     heads = {a: k for k, (a, _b) in enumerate(chapters)} if len(chapters) > 1 else {}
+    klip = {k["id"]: k for k in director3d.options(script)["klip"]} if script else {}
     if script:
         times = director3d.scene_times(d, len(script["adegan"]))
         for i, a in enumerate(script["adegan"]):
+            v = a.get("video") if isinstance(a.get("video"), dict) else {}
+            k = klip.get(v.get("id"))
             sd = d / f"adegan_{i + 1:02d}"
             clip = sd / f"adegan_{i + 1:02d}.mp4"
             done = clip.exists() and (sd / "selesai").exists()
@@ -484,6 +552,9 @@ def view(fid: str) -> dict:
                           if poster else None,
                 "figuran": sum(int(g.get("ditempatkan", 0)) for g in fig),
                 "catatan_mesin": [str(m) for m in (rep.get("serius") or []) + (rep.get("peringatan") or [])][:6],
+                # adegan yang memutar klip video asli pengguna (None = adegan animasi)
+                "klip": {"id": k["id"], "nama": k["nama"], "dari": v.get("dari") or 0, "sampai": v.get("sampai") or 0,
+                         "asli": k["suara"] == "asli"} if k else None,
                 # adegan pertama sebuah bab (video panjang) membawa nomor & judul babnya
                 "bab": heads[i] + 1 if i in heads else None,
                 "bab_judul": director3d.chapter_title(script, heads[i]) if i in heads else "",
@@ -507,6 +578,9 @@ def view(fid: str) -> dict:
         "teks_layar": bool((script if script else info).get("teks_layar")),
         "jenis_label": JENIS.get((script if script else info).get("jenis") or "", JENIS[""]),
         "gambar": [{"id": g["id"], "nama": g.get("nama") or "", "catatan": g.get("catatan") or ""} for g in images(fid)],
+        "klip": [{"id": k["id"], "nama": k.get("nama") or "", "catatan": k.get("catatan") or "",
+                  "durasi": float(k.get("durasi") or 0), "asli": k.get("suara") == "asli",
+                  "adegan": [s["n"] for s in scenes if s["klip"] and s["klip"]["id"] == k["id"]]} for k in videos(fid)],
         "durasi_label": duration_label(info["detik"]),
         "scenes": scenes,
         "durasi": total,

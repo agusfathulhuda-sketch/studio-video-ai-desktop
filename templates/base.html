@@ -13,7 +13,7 @@
     <nav class="nav">
       <a href="{{ url_for('index') }}" class="logo">🎬 Studio Video AI</a>
       <a href="{{ url_for('index') }}" class="nav-link">Video satuan</a>
-      <a href="{{ url_for('channel_page') }}" class="nav-link">📅 Channel Harian</a>
+      {% if youtube %}<a href="{{ url_for('channel_page') }}" class="nav-link">📅 Channel Harian</a>{% endif %}
       <a href="{{ url_for('film3d_page') }}" class="nav-link">🧊 Film 3D</a>
       <a href="{{ url_for('settings_page') }}" class="nav-link">⚙️ Pengaturan API</a>
     </nav>
