@@ -1,0 +1,37 @@
+{
+  "id": "teman",
+  "nama": "Teman",
+  "deskripsi": "Teman-teman muda yang ikut senang melihat Rina makin percaya diri.",
+  "usia": "remaja",
+  "badan": "sedang",
+  "tinggi": 1,
+  "kulit": "#d8a47f",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#1e1410"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#7ec8e3",
+    "lengan": "pendek",
+    "motif": "garis",
+    "kancing": false
+  },
+  "aksesori": [
+    "tas"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#34495e"
+  },
+  "sepatu": "#f5f5f5",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

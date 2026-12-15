@@ -1,0 +1,37 @@
+{
+  "id": "dina",
+  "nama": "Dina",
+  "deskripsi": "Perempuan muda pekerja kota yang aktif seharian dan ingin merawat kulitnya.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1,
+  "kulit": "#c68e64",
+  "rambut": {
+    "model": "panjang",
+    "warna": "#2a1a12"
+  },
+  "penutup_kepala": {
+    "model": "hijab",
+    "warna": "#e3aeb3"
+  },
+  "baju": {
+    "warna": "#f5ecdc",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "tas"
+  ],
+  "bawahan": {
+    "model": "rok_panjang",
+    "warna": "#8a6f5a"
+  },
+  "sepatu": "#6b4a3a",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}

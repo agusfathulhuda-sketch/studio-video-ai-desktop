@@ -1,0 +1,37 @@
+{
+  "id": "nadia",
+  "nama": "Nadia",
+  "deskripsi": "Perempuan muda modern yang aktif seharian di luar rumah.",
+  "usia": "dewasa",
+  "badan": "kurus",
+  "tinggi": 1,
+  "kulit": "#e0b08c",
+  "rambut": {
+    "model": "panjang",
+    "warna": "#2a1a12"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#f2a7b8",
+    "lengan": "pendek",
+    "motif": "polos",
+    "kancing": false
+  },
+  "aksesori": [
+    "tas"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#f4efe6"
+  },
+  "sepatu": "#ffffff",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}
