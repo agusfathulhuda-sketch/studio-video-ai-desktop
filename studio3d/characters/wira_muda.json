@@ -1,0 +1,37 @@
+{
+  "id": "wira_muda",
+  "nama": "Wira Muda",
+  "deskripsi": "Kakek Wira semasa muda dalam kenangan, lincah dengan syal merah.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1.05,
+  "kulit": "#b98058",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#1c1410"
+  },
+  "penutup_kepala": {
+    "model": "blangkon",
+    "warna": "#5a3620"
+  },
+  "baju": {
+    "warna": "#f0e2c0",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "syal"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#4a3524"
+  },
+  "sepatu": "#3a2414",
+  "wajah": {
+    "kumis": true,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

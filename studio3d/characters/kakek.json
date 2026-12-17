@@ -1,0 +1,35 @@
+{
+  "id": "kakek",
+  "nama": "Kakek Wira",
+  "deskripsi": "Kakek ramah mantan penunggang kuda, berblangkon, berkumis putih dan berkacamata.",
+  "usia": "lansia",
+  "badan": "kurus",
+  "tinggi": 1,
+  "kulit": "#b98058",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#e6e6e6"
+  },
+  "penutup_kepala": {
+    "model": "blangkon",
+    "warna": "#5a3620"
+  },
+  "baju": {
+    "warna": "#8a4b2a",
+    "lengan": "panjang",
+    "motif": "batik",
+    "kancing": true
+  },
+  "aksesori": [],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#3b3430"
+  },
+  "sepatu": "#4a2f1c",
+  "wajah": {
+    "kumis": true,
+    "jenggot": false,
+    "kacamata": true,
+    "pipi_merah": false
+  }
+}
