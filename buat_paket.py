@@ -127,8 +127,12 @@ def salin_kode(out: Path) -> None:
     for name in KODE_FOLDER:
         robo(BASE / name, out / name, xd=["__pycache__"])
     # mesin Film 3D: kode + pustaka benda/tokoh; hasil film & data manusia diurus terpisah
+    bunyi = Path("studio3d") / "bunyi"   # pustaka efek suara (dibuat ElevenLabs, memakai kredit): hanya DITAMBAH,
     robo(BASE / "studio3d", out / "studio3d", xd=["__pycache__", BASE / "studio3d" / "out", BASE / "studio3d" / "manusia",
-                                                 out / "studio3d" / "out", out / "studio3d" / "manusia"])
+                                                 out / "studio3d" / "out", out / "studio3d" / "manusia",
+                                                 BASE / bunyi, out / bunyi])
+    if (BASE / bunyi).is_dir():          # bunyi yang sudah dibuat di salinan paket tidak pernah dihapus
+        robo(BASE / bunyi, out / bunyi, mirror=False)
     robo(BASE / "remotion", out / "remotion", xd=[BASE / "remotion" / "node_modules", out / "remotion" / "node_modules",
                                                  BASE / "remotion" / "out", "__pycache__"])
     shutil.copy2(kompilasi_peluncur(), out / EXE)
@@ -369,6 +373,28 @@ def periksa(out: Path) -> None:
     kata(f"  pemeriksaan rahasia: {n} berkas diperiksa terhadap {len(secrets)} kunci/token PC ini -> bersih")
 
 
+def data_pribadi(out: Path) -> list[str]:
+    """Data pribadi PC ini yang ada di FOLDER paket karena aplikasinya pernah dijalankan dari sana (zip tidak memuatnya)."""
+    ada = []
+    try:
+        data = json.loads((out / "pengaturan" / "kunci.json").read_text(encoding="utf-8"))
+        n = sum(1 for v in (data.get("kunci") or {}).values() for e in v if e.get("jenis") == "api" and e.get("nilai"))
+        if n:
+            ada.append(f"{n} kunci API (pengaturan/kunci.json)")
+    except (OSError, ValueError, AttributeError):
+        pass
+
+    def isi(rel: str) -> int:
+        d = out / rel
+        return sum(1 for p in d.iterdir() if p.name != ".gitkeep") if d.is_dir() else 0
+
+    for rel, apa in (("channel", "login/riwayat YouTube"), ("projects", "proyek video"), ("studio3d/out", "film"),
+                     ("assets", "berkas musik")):
+        if isi(rel):
+            ada.append(f"{apa} ({rel}/)")
+    return ada
+
+
 def buat_zip(out: Path, dest: Path, hanya_kode: bool = False) -> None:
     kata(f"  menulis {dest.name} ...")
     tmp = dest.with_suffix(".zip.tmp")
@@ -416,7 +442,17 @@ def main() -> None:
     elif a.zip:
         buat_zip(OUT, DIST / f"Studio-Video-AI-{v}.zip")
     kata(f"Selesai dalam {time.time() - t0:.0f} detik. Ukuran folder: {ukuran(OUT) / 1e3:.2f} GB")
-    kata(f"Bagikan ke tim: berkas zip (atau folder '{OUT}') — lalu kunci API lewat tombol Ekspor di halaman Pengaturan API.")
+    if a.kode or a.zip:
+        kata(f"Bagikan ke tim: berkas ZIP di {DIST} — lalu kunci API lewat tombol Ekspor di halaman Pengaturan API.")
+    else:
+        kata("Untuk dibagikan ke tim: jalankan lagi dengan --zip lalu kirim berkas zip-nya.")
+    pribadi = data_pribadi(OUT)
+    if pribadi:
+        kata("PERINGATAN: jangan membagikan atau menyalin FOLDER paketnya. Aplikasi pernah dijalankan dari folder itu, "
+             "jadi di dalamnya ada data pribadi PC ini: " + "; ".join(pribadi) + ". Berkas zip TIDAK memuatnya.")
+    else:
+        kata("Yang dibagikan zip-nya, bukan foldernya: begitu aplikasi dijalankan dari folder itu, kunci dan hasil "
+             "kerja tersimpan di dalamnya.")
 
 
 if __name__ == "__main__":

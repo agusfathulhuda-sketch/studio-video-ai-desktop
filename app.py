@@ -1,8 +1,9 @@
 """UI Flask untuk pipeline video:
-Claude (sutradara: scene, narasi, prompt ilustrasi, penempatan aset) → OpenAI Image (ilustrasi)
-→ ElevenLabs / OpenAI TTS (suara) → Whisper + Remotion + FFmpeg (video).
+Halaman /film3d (halaman utama): Film 3D (Claude menyutradarai, ElevenLabs mengisi suara dan efek suara, Blender
+merender) + tata ulang berdasarkan catatan penonton. Halaman /panduan: penjelasan tiap isian formulirnya.
 Halaman /channel: Channel Harian (peristiwa masa lampau pada tanggal ini → auto upload YouTube).
-Halaman /film3d: Film 3D (Claude menyutradarai, Blender merender) + tata ulang berdasarkan catatan penonton.
+Video satuan 2D (Claude → OpenAI Image → ElevenLabs / OpenAI TTS → Whisper + Remotion + FFmpeg): halamannya
+dihilangkan sejak 2.22 (VIDEO_SATUAN=1 di .env menampilkannya lagi); mesinnya masih dipakai Channel Harian jenis 2D.
 
 Jalankan:  .venv\\Scripts\\python app.py   lalu buka http://127.0.0.1:5000
 """
@@ -16,6 +17,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from flask import Flask, abort, jsonify, redirect, render_template, request, send_from_directory, url_for
 
@@ -34,7 +36,7 @@ from projects_store import list_projects, new_project, project_dir, read_json, w
 
 # Naikkan setiap kali UI/JS berubah (samakan dengan APP_VERSION di static/project.js),
 # supaya halaman bisa mendeteksi kalau yang menjawab masih server versi lama.
-APP_VERSION = "2.17"
+APP_VERSION = "2.23"
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 ** 3  # total upload per request (klip video asli untuk Film 3D bisa besar)
@@ -124,6 +126,53 @@ def youtube_on() -> bool:
     return not app.config.get("DESKTOP")
 
 
+def single_on() -> bool:
+    """Halaman "Video satuan" tampil? Bawaan: tidak (dihilangkan sejak 2.22). VIDEO_SATUAN=1 di .env = tampil lagi.
+    Tidak ada data yang dihapus: proyek lama tetap di folder projects/, dan halaman proyek buatan Channel Harian
+    jenis 2D tetap bisa dibuka dari halaman Channel Harian."""
+    return config.VIDEO_SATUAN == "1"
+
+
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+@app.before_request
+def _local_only():
+    """Server ini hanya untuk halaman aplikasinya sendiri di komputer ini.
+
+    - Host harus alamat komputer ini sendiri. Situs luar yang mengarahkan namanya ke 127.0.0.1 (DNS rebinding) datang
+      dengan Host berisi nama situs itu, jadi ditolak sebelum bisa membaca apa pun.
+    - Permintaan yang mengubah sesuatu (POST/PUT/PATCH/DELETE) harus berasal dari halaman aplikasi sendiri. Browser
+      selalu menyertakan Origin pada permintaan semacam itu, jadi formulir atau skrip situs lain ditolak dan tidak
+      bisa diam-diam memulai pekerjaan yang memakai kredit. Program lokal tanpa Origin (uji, skrip) tetap dilayani."""
+    try:
+        host = (urlsplit("//" + (request.host or "")).hostname or "").lower()
+    except ValueError:
+        host = ""
+    if host not in LOCAL_HOSTS:
+        abort(403)
+    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        origin = request.headers.get("Origin")
+        if origin is not None:
+            try:
+                o = urlsplit(origin)
+            except ValueError:
+                abort(403)
+            if o.scheme not in ("http", "https") or o.netloc.lower() != (request.host or "").lower():
+                abort(403)
+        elif request.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+            abort(403)
+
+
+@app.after_request
+def _own_frame_only(resp):
+    """Halaman dan berkas aplikasi tidak boleh ditampilkan di dalam situs lain (bingkai, gambar, video sisipan)."""
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    resp.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
+    resp.headers.setdefault("Referrer-Policy", "same-origin")
+    return resp
+
+
 @app.before_request
 def _youtube_gate():
     """Selama bagian upload YouTube disembunyikan, alamat-alamatnya juga tidak melayani apa pun."""
@@ -137,6 +186,7 @@ def _youtube_gate():
 def inject_globals():
     return {
         "youtube": youtube_on(),
+        "single": single_on(),
         "voices": OPENAI_VOICES,
         "el_voices": elevenlabs.list_voices(),
         "el_voices_error": elevenlabs.voices_error(),
@@ -192,7 +242,7 @@ def busy_jobs() -> list[str]:
     if films.busy():
         out.append("Film 3D")
     if jobs.running_any():
-        out.append("video satuan")
+        out.append("video 2D")
     ch = channel.running()
     if ch and ch.get("proc") == os.getpid():
         out.append("Channel Harian")
@@ -217,8 +267,8 @@ def _components() -> list[dict]:
          "tidak ditemukan: Film 3D tidak bisa dirender (folder blender/ harus ikut bersama aplikasi)"},
         {"nama": "FFmpeg", "ok": ffmpeg_ok, "ket": "penggabung video dan suara" if ffmpeg_ok else
          "tidak ditemukan: video tidak bisa digabung"},
-        {"nama": "Node + Remotion", "ok": node_ok and remotion_ok, "ket": "render video satuan" if node_ok and remotion_ok
-         else "tidak lengkap: menu Video satuan tidak bisa merender (Film 3D tidak terpengaruh)"},
+        {"nama": "Node + Remotion", "ok": node_ok and remotion_ok, "ket": "render video 2D" if node_ok and remotion_ok
+         else "tidak lengkap: video 2D (Channel Harian jenis 2D) tidak bisa dirender (Film 3D tidak terpengaruh)"},
     ]
 
 
@@ -376,11 +426,21 @@ def api_settings_import():
 
 @app.get("/")
 def index():
+    if not single_on():   # halaman Video satuan dihilangkan: halaman utama = Film 3D
+        return redirect(url_for("film3d_page"))
     return render_template("index.html", projects=list_projects(), bgms=bgm_files())
+
+
+@app.get("/panduan")
+def guide_page():
+    """Penjelasan tiap isian formulir Film 3D (dulu deretan paragraf di bawah formulirnya)."""
+    return render_template("panduan.html", sounds=films.EFEK_SUARA)
 
 
 @app.post("/projects")
 def create_project():
+    if not single_on():
+        abort(404)
     settings = settings_from_form(request.form)
     if not settings.get("content"):
         return redirect(url_for("index"))
@@ -564,7 +624,8 @@ def _films_done(limit: int = 15) -> list[dict]:
 @app.get("/channel")
 def channel_page():
     return render_template("channel.html", ch=channel.load_settings(), bgms=bgm_files(), modes=channel.MODES,
-                           films_done=_films_done(),
+                           films_done=_films_done(), film_sounds=films.EFEK_SUARA,
+                           film_musics=films.music_files(),
                            placeholders=channel.PLACEHOLDERS, engines=channel.ENGINES,
                            film_seconds=[(d, films.duration_label(d)) for d in films.SECONDS],
                            film_formats=films.FORMATS, film_qualities=films.QUALITIES, sets_max=films.SETS_MAX,
@@ -652,6 +713,11 @@ def api_channel_settings():
         s["video"]["film_gaya"] = f.get("film_gaya")
     if "film_gaya" in f:   # formulir yang memuat isian ini: kotak centang kosong tidak ikut terkirim
         s["video"]["film_teks_layar"] = "film_teks_layar" in f
+    if f.get("film_efek_suara") in films.EFEK_SUARA:   # efek suara film 3D ("" = tanpa)
+        s["video"]["film_efek_suara"] = f.get("film_efek_suara")
+    if "film_musik" in f:   # backsound film 3D: nama berkas di folder musik ("" = tanpa) + volume 0..100
+        s["video"]["film_musik"] = f.get("film_musik") if f.get("film_musik") in films.music_files() else ""
+        s["video"]["film_musik_volume"] = films.bunyi.volume_musik(f.get("film_musik_volume"))
     channel.save_settings(s)
     if s["enabled"]:  # jam proses mungkin berubah → perbarui jadwal Windows
         try:
@@ -870,6 +936,8 @@ def _film3d_form(errors=None, form=None):
                            blender=bool(blender_agent.find_blender()), busy=films.busy(), sets_max=films.SETS_MAX,
                            styles=films.GAYA, kinds=films.JENIS, images_max=films.IMAGES_MAX,
                            videos_max=films.VIDEO_MAX, video_sounds=films.VIDEO_SUARA, video_fits=films.VIDEO_TAMPILAN,
+                           blends_max=films.BLEND_MAX, blend_roles=films.BLEND_PERAN, sounds=films.EFEK_SUARA,
+                           musics=films.music_files(), music_ext=films.MUSIK_EKSTENSI, music_max=films.MUSIK_MAKS_MB,
                            errors=errors or [], form=form or {})
 
 
@@ -907,13 +975,41 @@ def film3d_create():
             vids.append((up.filename, path, *[x[i] if i < len(x) else "" for x in extra]))
         clips, bad = films.read_videos(vids)
         errors += bad
+        # aset Blender buatan sendiri (.blend): disimpan sementara, diperiksa Blender, baru dipindah ke folder film
+        extra = [f.getlist(k) for k in ("catatan_aset", "peran_aset", "tinggi_aset")]
+        blends = []
+        for i, up in enumerate(request.files.getlist("aset")):
+            if not (up and (up.filename or "").strip()):
+                continue
+            path = tmp / (f"a{i}.glb" if (up.filename or "").lower().endswith(".glb") else f"a{i}.blend")
+            up.save(path)
+            blends.append((up.filename, path, *[x[i] if i < len(x) else "" for x in extra]))
+        models, bad = films.read_assets(blends) if not errors else ([], [])
+        errors += bad
+        # backsound: musik dari folder musik, atau berkas baru yang diunggah di formulir ini (diperiksa dulu; baru
+        # disimpan ke folder musik kalau tidak ada isian lain yang salah)
+        musik, lagu = f.get("musik") or "", None
+        up = request.files.get("musik_baru")
+        if up and (up.filename or "").strip():
+            ext = Path(up.filename).suffix.lower()
+            lagu = tmp / f"musik{ext if ext in films.MUSIK_EKSTENSI else '.bin'}"
+            up.save(lagu)
+            try:
+                films.check_music(lagu, up.filename)
+            except ValueError as e:
+                errors.append(str(e))
         if errors:
             return _film3d_form(errors, f), 400
+        if lagu:
+            musik = films.save_music(lagu, up.filename)
         fid = films.create(f.get("nama", "")[:60], cerita[:60000], detik, kualitas,
                            suara if VOICE_ID.match(suara) else "", model, bahasa, bentuk, f.get("latar_min"),
-                           gaya=f.get("gaya") or "", teks_layar=f.get("teks_layar") == "1", jenis=f.get("jenis") or "")
+                           gaya=f.get("gaya") or "", teks_layar=f.get("teks_layar") == "1", jenis=f.get("jenis") or "",
+                           efek_suara=f.get("efek_suara") or "", musik=musik,
+                           musik_volume=f.get("musik_volume", films.bunyi.MUSIK_VOLUME))
         films.save_images(fid, pictures)
         films.save_videos(fid, clips)
+        films.save_assets(fid, models)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     err = films.start(fid, "buat")
@@ -922,12 +1018,60 @@ def film3d_create():
     return redirect(url_for("film3d_film", fid=fid))
 
 
+@app.post("/api/aset3d/pratinjau")
+def aset3d_pratinjau():
+    """Pratinjau satu aset 3D (.blend / .glb) di formulir Film 3D, sebelum film dibuat: gambarnya dari semua sisi,
+    ukurannya, gerakannya, atau alasan kenapa berkasnya tidak bisa dipakai. Tidak ada yang disimpan."""
+    _own_page()
+    up = request.files.get("aset")
+    if not (up and (up.filename or "").strip()):
+        return jsonify({"ok": False, "pesan": "tidak ada berkas yang dikirim"}), 400
+    tmp = Path(tempfile.mkdtemp(prefix="svai_lihat_"))
+    try:
+        path = tmp / ("a.glb" if up.filename.lower().endswith(".glb") else "a.blend")
+        up.save(path)
+        return jsonify(films.preview_asset(up.filename, path))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 @app.get("/film3d/<fid>")
 def film3d_film(fid):
     d = _fdir(fid)
     if not films.status(fid)["running"]:
         films.posters(d)   # film buatan terminal: gambar kecil adegan dibuat saat pertama dibuka
-    return render_template("film3d_film.html", fid=fid, film=films.view(fid), qualities=films.QUALITIES)
+    return render_template("film3d_film.html", fid=fid, film=films.view(fid), qualities=films.QUALITIES,
+                           sounds=films.EFEK_SUARA, musics=films.music_files(), music_ext=films.MUSIK_EKSTENSI,
+                           music_max=films.MUSIK_MAKS_MB)
+
+
+@app.get("/musik/<path:name>")
+def music_file(name):
+    """Satu berkas musik dari folder musik, untuk didengarkan dulu di formulir / halaman film."""
+    if name not in films.music_files():
+        abort(404)
+    return send_from_directory(films.MUSIK_DIR, name, max_age=0)
+
+
+@app.post("/api/musik")
+def api_music_upload():
+    """Unggah satu berkas musik ke folder musik (dari halaman film). Menjawab nama berkasnya + daftar terbaru."""
+    _own_page()
+    up = request.files.get("musik")
+    if not (up and (up.filename or "").strip()):
+        return jsonify({"ok": False, "error": "Tidak ada berkas yang dikirim."}), 400
+    tmp = Path(tempfile.mkdtemp(prefix="svai_musik_"))
+    try:
+        ext = Path(up.filename).suffix.lower()
+        path = tmp / f"musik{ext if ext in films.MUSIK_EKSTENSI else '.bin'}"
+        up.save(path)
+        try:
+            name = films.save_music(path, up.filename)
+        except ValueError as e:
+            return jsonify({"ok": False, "error": str(e)}), 400
+        return jsonify({"ok": True, "nama": name, "daftar": films.music_files()})
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 @app.get("/api/film3d/<fid>")
@@ -959,6 +1103,22 @@ def api_film3d_run(fid, mode):
             return jsonify({"ok": False, "error": "Naskah film ini belum ada."}), 400
         if body.get("kualitas") in films.QUALITIES:
             write_json(d / "film.json", {**films.settings(fid), "kualitas": body["kualitas"]})
+    elif mode == "bunyi":   # efek suara / backsound diubah (atau film lama diberi keduanya): tanpa merender ulang
+        if body.get("tingkat") not in films.EFEK_SUARA:
+            return jsonify({"ok": False, "error": "Pilihan efek suara tidak dikenal."}), 400
+        if "musik" in body and body["musik"] and body["musik"] not in films.music_files():
+            return jsonify({"ok": False, "error": "Berkas backsound itu tidak ada (lagi) di folder musik. Pilih "
+                                                  "musik lain atau unggah lagi."}), 400
+        if not view["video"] or not view["video"]["lengkap"]:
+            return jsonify({"ok": False, "error": "Efek suara dan backsound bisa diubah setelah videonya jadi. "
+                                                  "Kalau prosesnya terhenti, klik Lanjutkan dulu."}), 400
+        if films.busy() or films.status(fid)["running"]:
+            return jsonify({"ok": False, "error": "Masih ada film yang diproses. Tunggu sampai selesai dulu."}), 409
+        if films.stale_code():
+            return jsonify({"ok": False, "error": films.RESTART.format(name=films.stale_code())}), 409
+        films.set_sound(fid, body["tingkat"])
+        if "musik" in body:   # halaman versi lama tidak mengirimnya: backsound film itu tidak diubah
+            films.set_music(fid, body["musik"] or "", body.get("musik_volume", view["musik_volume"]))
     else:
         abort(404)
     err = films.start(fid, mode, **params)

@@ -11,6 +11,9 @@ load_dotenv(BASE_DIR / ".env")
 # Bagian upload YouTube (halaman Channel Harian + panel "Upload ke YouTube"): "" = bawaan (disembunyikan di aplikasi
 # desktop, tampil kalau dibuka lewat start.bat di browser), "1" = selalu tampil, "0" = selalu disembunyikan.
 YOUTUBE_UPLOAD = (os.getenv("YOUTUBE_UPLOAD") or "").strip()
+# Halaman "Video satuan" (video 2D dari naskah): dihilangkan dari aplikasi sejak 2.22. "1" = tampilkan lagi.
+# Proyek lama di folder projects/ tidak dihapus.
+VIDEO_SATUAN = (os.getenv("VIDEO_SATUAN") or "").strip()
 
 PROJECTS_DIR = BASE_DIR / "projects"
 REMOTION_DIR = BASE_DIR / "remotion"

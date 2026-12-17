@@ -213,9 +213,31 @@
               <select name="film_kualitas">{% for k, v in film_qualities.items() %}<option value="{{ k }}" {{ 'selected' if (ch.video.film_kualitas or 'standar') == k }}>{{ v }}</option>{% endfor %}</select>
             </label>
             {{ settings_fields(ch.video, bgms, show_brief=True, show_content=False) }}
+            {% if film_sounds %}
+            <label>Efek suara
+              <select name="film_efek_suara">{% for k, v in film_sounds.items() %}<option value="{{ k }}" {{ 'selected' if (ch.video.film_efek_suara if ch.video.film_efek_suara is defined else 'sedang') == k }}>{{ v }}</option>{% endfor %}</select>
+              <span class="hint small">Suasana tempat dan bunyi kejadian (hujan, mesin, ledakan, sorak) di bawah narasi,
+                dibuat ElevenLabs. Bisa diubah lagi di halaman filmnya tanpa merender ulang.</span>
+            </label>
+            {% endif %}
+            {% if film_musics is defined %}
+            <label>Backsound (musik di belakang)
+              <select name="film_musik">
+                <option value="">Tanpa backsound</option>
+                {% for m in film_musics %}<option value="{{ m }}" {{ 'selected' if ch.video.film_musik == m }}>{{ m }}</option>{% endfor %}
+              </select>
+              <span class="hint small">Musik milikmu sendiri di belakang narasi tiap film harian. Musiknya diunggah
+                lewat formulir 🧊 Film 3D (atau taruh berkasnya di folder <code>assets</code>).</span>
+            </label>
+            <label>Volume backsound (0–100)
+              <input type="number" name="film_musik_volume" min="0" max="100" step="5" value="{{ ch.video.film_musik_volume if ch.video.film_musik_volume is defined else 50 }}">
+              <span class="hint small">50 = takaran otomatis yang disarankan: musik mengecil sendiri selama narator
+                bicara. Lebih kecil = lebih pelan, lebih besar = lebih keras.</span>
+            </label>
+            {% endif %}
             <p class="hint small" id="ch-hint-3d">Isian <b>animasi 3D</b> di atas sama dengan formulir di halaman 🧊 Film 3D.
-              Film 3D selalu memakai suara ElevenLabs dan belum memakai musik latar, jadi sumber suara lain, kecepatan
-              bicara, dan musik hanya muncul kalau jenis videonya 2D. <b>Nama akun / brand</b> pada film 3D hanya mengisi
+              Film 3D selalu memakai suara ElevenLabs dan punya isian backsound sendiri, jadi sumber suara lain,
+              kecepatan bicara, dan musik latar 2D hanya muncul kalau jenis videonya 2D. <b>Nama akun / brand</b> pada film 3D hanya mengisi
               kode <code>{brand}</code> di format judul dan deskripsi. Animasi 3D satu menit dibuat ±1 jam, jadi atur jam
               proses cukup jauh sebelum jam tayang. Filmnya juga muncul di menu 🧊 Film 3D: pada mode
               <i>tunggu persetujuan</i> kamu bisa menatanya ulang dulu sebelum klik Upload.</p>

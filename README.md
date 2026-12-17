@@ -136,6 +136,11 @@ terpusat), atau pakai API key dari platform.claude.com.
 
 ## Alur pemakaian
 
+> Sejak versi 2.22 halaman utama aplikasi adalah **🧊 Film 3D**, dan halaman **Video satuan** (video 2D di bawah ini)
+> tidak ditampilkan lagi. Proyek lama tidak dihapus (folder `projects/`), dan mesinnya masih dipakai Channel Harian
+> jenis 2D. Untuk menampilkan lagi halamannya, tulis `VIDEO_SATUAN=1` di `.env` lalu jalankan ulang aplikasinya.
+> Penjelasan tiap isian formulir Film 3D ada di menu **📖 Panduan**.
+
 1. Tempel **naskah cerita / product knowledge**, lalu pilih mode narasi:
    - *Claude menulis narasi*: Claude meringkas materimu sesuai durasi target.
    - *Pakai naskahku apa adanya*: kata-katamu tidak diubah, Claude hanya membagi scene dan menentukan visualnya.
@@ -217,6 +222,55 @@ adegan animasi 3D dan potongan video itu**.
   "adegan 5 jadikan animasi". Menambah klip baru ke film yang sudah ada belum bisa: buat film baru.
 - Berkas asli klip tersimpan di `studio3d/out/film_NAMA/aset/video_N.*` (daftarnya di `video.json`).
 
+### Aset Blender buatan sendiri (produk 3D, tokoh/maskot)
+
+Di formulir Film 3D, isian **Aset 3D buatan sendiri** menerima sampai 6 berkas `.blend` atau model `.glb` (buatanmu
+atau tim animasimu). Aset itu dipakai di adegan sebagai salah satu bahan film: **produk** dalam bentuk 3D,
+**tokoh/maskot**, atau benda lain.
+
+- **Model `.glb` (glTF biner)** dari Blender atau aplikasi 3D lain bisa langsung diunggah, tanpa membuka Blender:
+  program mengubahnya menjadi `.blend` dengan pengimpor glTF bawaan Blender (`studio3d/ubah_glb.py`), apa adanya.
+  Teksturnya harus tertanam di dalam `.glb` (PNG/JPEG); depan model glTF otomatis menjadi depan aset; ukurannya dalam
+  meter. Berkas `.gltf` (beberapa berkas terpisah) tidak diterima: ekspor sebagai `.glb`. Berkas `.glb` aslinya ikut
+  disimpan di folder film (`aset/blend_N.glb`).
+
+- **Menyiapkan berkasnya di Blender:** satu berkas = satu aset. Yang ikut adalah semua benda yang dirender di adegan
+  aktif berkas itu (kamera, lampu, dan benda yang disembunyikan dari render tidak ikut). Depan aset menghadap sumbu
+  **−Y** (arah depan bawaan Blender), sumbu tegak **Z**, ukuran dalam meter. Sebelum menyimpan, klik **File → External
+  Data → Pack Resources** supaya gambar teksturnya ikut di dalam berkas. Berkas disimpan dari Blender 4.5 atau lebih
+  lama (Blender di program ini 4.5); isi yang diambil dari berkas `.blend` lain (linked) harus dijadikan lokal dulu.
+- **Pratinjau 3D sebelum dipakai:** begitu berkasnya dipilih di formulir, di bawah tiap berkas muncul gambar
+  modelnya (±10 detik per berkas, dibuat Blender di komputer ini). Geser gambarnya atau penggesernya untuk memutar
+  model itu satu putaran penuh (12 arah); gambar pertama = seperti dilihat kamera film. Di sebelahnya tertulis ukuran
+  di berkas, jumlah segitiga, dan gerakan yang tersimpan. Berkas yang tidak bisa dipakai langsung diberi alasannya
+  (tekstur belum dikemas, tidak ada benda, terlalu berat, bukan berkas Blender), jadi bisa diganti sebelum filmnya
+  dibuat. Pratinjau tidak menyimpan apa pun (`POST /api/aset3d/pratinjau`, hanya dari halaman program ini).
+- **Saat mengunggah**, tiap aset diberi **keterangan** (ini apa) dan **peran** (*Produk / benda* atau *Tokoh /
+  maskot*). Berkasnya diperiksa sekali lagi saat film dibuat.
+- **Ukuran di adegan ditentukan sutradara (Claude):** ia yang mengatur seberapa besar aset tampil di tiap latar supaya
+  serasi dengan benda dan tokoh lain di sana (ukuran aslinya saat dipakai sebagai bendanya, diperbesar saat dijadikan
+  pajangan; aset yang dipakai bersama diberi skala yang sama). Isian **Tinggi asli (cm)** boleh dikosongkan; isi
+  hanya kalau ukuran di berkasnya bukan ukuran sebenarnya (misalnya model dibuat dalam satuan lain). Ukuran di
+  adegan tertentu bisa diubah lewat catatan **Tata ulang** (contoh: "blend_1 lebih besar di adegan 3").
+- **Tampil apa adanya:** bentuk, bahan, dan warnanya tidak diubah, tidak dicerminkan, dan tidak ikut gaya gambar film;
+  yang diatur hanya ukuran (seragam), letak, dan arah hadapnya. Cahaya dan bayangannya mengikuti adegan, seperti benda
+  lain.
+- **Claude melihat gambar cuplikan** tiap aset sebelum menulis naskah dan memakainya sebagai benda siap pakai
+  (`blend_1`, `blend_2`, ...): produk diberi bidikan sendiri dari dekat, diletakkan di atas meja/alas, atau diperbesar
+  sebagai pajangan; di video promosi model produknya tampil di sedikitnya separuh adegan termasuk penutup.
+- **Gerakan yang tersimpan di berkas ikut dipakai.** Aset bertulang (armature) memutar gerakan bernama
+  `diam`/`idle` sepanjang adegan, `jalan`/`walk` selama ia berpindah tempat (badannya berbelok ke arah jalannya), dan
+  gerakan lain (misalnya `lambai`) pada saat Claude memintanya sesuai narasi. Gerakan benda biasa (kipas berputar)
+  diulang terus sepanjang adegan.
+- **Batasnya:** tokoh buatan sendiri hanya bisa bergerak dengan gerakan yang ada di berkasnya. Ia tidak bisa memegang
+  benda, menggerakkan mulut, atau melakukan aksi tokoh kartun bawaan; tanpa gerakan jalan ia tetap di tempatnya
+  (boleh diputar pelan, muncul, hilang). Langkah kakinya mengikuti laju perpindahan secara perkiraan, jadi kaki masih
+  bisa sedikit meluncur. Menambah aset ke film yang sudah ada belum bisa: buat film baru. Di Channel Harian belum ada
+  isian aset.
+- Kode Python di dalam berkas `.blend` tidak pernah dijalankan (`--disable-autoexec`). Berkas aslinya tersimpan di
+  `studio3d/out/film_NAMA/aset/blend_N.blend` (daftarnya di `blend.json`); pemeriksanya `studio3d/periksa_aset.py`,
+  pemasangnya `studio3d/aset.py`.
+
 ### Bentuk layar dan video panjang (YouTube)
 
 - **Bentuk video**: *Tegak 9:16* (Shorts/Reels/TikTok) atau *Mendatar 16:9* (video YouTube biasa). Pada layar
@@ -233,6 +287,47 @@ adegan animasi 3D dan potongan video itu**.
   di langkah ini), lalu hanya bab yang adegannya kamu sebut yang ditata ulang dan dirender ulang. Sebutkan nomor
   adegan atau menitnya supaya tepat sasaran.
 - Terminal: `film3d.py NAMA "bahan" --detik 300 --mendatar`.
+
+### Backsound (musik milik sendiri, volume otomatis)
+
+Isian **Backsound** di formulir Film 3D memasang **berkas musik milik pengguna** (MP3/WAV/M4A/AAC; dipilih dari folder
+`assets/` atau diunggah di formulir, lalu tersimpan di folder itu) di belakang narasi dan efek suara. Tidak ada AI
+dan tidak ada kredit yang dipakai.
+
+- **Volume otomatis** (`agents/bunyi.py`, `lajur_musik`): kerasnya musik diukur, lalu ditaruh terhadap kerasnya
+  narasi film itu: ±20 dB di bawah narasi selama narator bicara, ±12 dB di bawah saat ia diam (pembuka, jeda panjang,
+  adegan tanpa kata, penutup). Musik sudah turun sebelum kata pertama dan tidak naik-turun di jeda napas. Narasi
+  sendiri tidak dipelankan.
+- **Penggeser volume** 0–100: 50 = takaran otomatis; 100 = +12 dB, 25 = −12 dB, 0 = tanpa musik.
+- Musik mulai dari awal berkas, masuk halus (0,8 dtk), keluar halus (2 dtk); yang lebih pendek dari film diulang
+  dengan sambungan dilebur.
+- **Mengubah**: panel **🔊 Efek suara & backsound** di halaman film (pilih/unggah/dengarkan musik, geser volume,
+  *Terapkan*) hanya menggabung ulang video, tanpa merender. Channel Harian: `film_musik` + `film_musik_volume`.
+- Naskah dan permintaan ke sutradara tidak berubah; kalau berkas musiknya hilang atau rusak, film tetap jadi tanpa
+  backsound (ada `WARNING` di log).
+
+### Efek suara (ElevenLabs Sound Effects)
+
+Isian **Efek suara** di formulir (bawaan: *Sedang*) memberi film **suasana tempat** (hujan, pasar, jangkrik malam,
+angin) dan **bunyi kejadian** yang tampak di gambar (mesin, ledakan, langkah pasukan, sorak), diputar **di bawah
+narasi**. Narasi tidak dipelankan; tidak ada musik.
+
+- **Cara kerja**: setelah naskah jadi, Claude menentukan bunyi tiap adegan dan waktunya (±1 menit; naskah dan aturan
+  sutradara tidak berubah, rencananya disimpan terpisah di `bunyi.json`). Bunyi yang belum ada dibuat ElevenLabs
+  (`POST /v1/sound-generation`, model `eleven_text_to_sound_v3`) lalu disimpan di **pustaka bunyi**
+  `studio3d/bunyi/NAMA.mp3` + `.json`; film berikutnya memakai bunyi yang sama tanpa biaya. Pencampuran dilakukan
+  `agents/bunyi.py` (numpy + FFmpeg): suasana ±18 dB, bunyi yang berlangsung ±12 dB, dan bunyi sekali ±6 dB di bawah
+  kerasnya narasi; hasilnya stereo 44,1 kHz.
+- **Biaya**: ±10 kredit ElevenLabs per detik bunyi **baru** (suasana 10 detik, bunyi berlangsung 6 detik, bunyi sekali
+  0,5–5 detik). Film contoh 59 detik dengan pustaka kosong: 13 bunyi = 769 kredit; film berikutnya makin murah karena
+  bunyinya dipakai ulang. API key ElevenLabs harus punya izin **Sound Effects**.
+- **Mengubah**: panel **🔊 Efek suara** di halaman film mengganti tingkatnya (*Pelan / Sedang / Keras / Tanpa*) atau
+  memberi efek suara ke film lama, tanpa merender ulang (videonya hanya digabung lagi). Permintaan khusus ditulis di
+  **Tata ulang** (“adegan 3: suara hujannya lebih pelan”, “tambahkan suara ombak di adegan 5”); catatan yang hanya
+  tentang efek suara tidak merender ulang gambarnya.
+- Potongan **video asli** tidak diberi efek suara. Kalau efek suara gagal dibuat (kredit habis, tanpa internet),
+  filmnya tetap jadi dengan narasi saja.
+- Channel Harian: isian yang sama ada di *Pengaturan channel → Video & suara* (bawaan *Sedang*).
 
 ### Mesin dan perintah terminal
 
@@ -384,7 +479,6 @@ Channel Harian memakai mesin Film 3D ini sebagai bawaan (lihat di bawah).
 ## 📅 Channel Harian (YouTube otomatis)
 
 Konsep: **"Peristiwa masa lampau yang terjadi pada tanggal ini"**. Buka menu **📅 Channel Harian** di bagian atas.
-Pembuatan video satuan tetap berjalan seperti biasa.
 
 **Jenis video** (di *Pengaturan channel → Video & suara*):
 - **🧊 Animasi 3D** (bawaan): videonya dibuat mesin Film 3D. Isiannya sama dengan formulir di halaman 🧊 Film 3D
@@ -435,7 +529,7 @@ Jam proses (mis. 06:00, Windows Task Scheduler — aplikasi tidak perlu dibuka)
 **Biaya kira-kira** (30 video × 60 detik per bulan): ilustrasi mode hemat sekitar $6–10, ElevenLabs Starter $6 (paket gratis
 tidak cukup dan tidak boleh untuk channel yang dimonetisasi). Claude memakai langganan Max.
 
-Video satuan juga bisa diupload dari halaman proyeknya (panel **📺 Upload ke YouTube**).
+Video 2D juga bisa diupload dari halaman proyeknya (panel **📺 Upload ke YouTube**).
 
 ## Layout scene
 

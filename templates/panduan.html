@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% block title %}Panduan · Studio Video AI{% endblock %}
+{% block content %}
+<div class="panduan">
+  <section class="panel">
+    <h1>📖 Panduan <span class="muted small">penjelasan tiap isian formulir Film 3D</span></h1>
+    <p class="hint">Halaman ini hanya untuk dibaca. Membuat film tetap dari halaman
+      <a href="{{ url_for('film3d_page') }}">🧊 Film 3D</a>.</p>
+    <nav class="panduan-isi">
+      <a href="#lama">⏱ Lama pembuatan</a>
+      <a href="#promosi">🛍 Video promosi</a>
+      <a href="#video-asli">🎞 Video asli</a>
+      <a href="#aset">🧩 Aset 3D buatan sendiri</a>
+      <a href="#gaya">🎨 Gaya gambar</a>
+      <a href="#efek-suara">🔊 Efek suara</a>
+      <a href="#backsound">🎵 Backsound</a>
+      <a href="#latar">🗺 Jumlah latar minimal</a>
+      <a href="#panjang">🎬 Video panjang</a>
+    </nav>
+  </section>
+
+  <section class="panel" id="lama">
+    <h2>⏱ Lama pembuatan</h2>
+    <p>Lama pembuatan film 40 detik kira-kira 50–75 menit: naskah ±10–15 menit, benda baru ±10–15 menit,
+      pemeriksaan ±10 menit, render ±20–30 menit (kualitas standar). Halaman boleh ditutup selama menunggu, tetapi
+      aplikasinya (atau jendela hitam <code>start.bat</code>) jangan ditutup. Kalau terhenti, buka filmnya lalu klik
+      <b>Lanjutkan</b>: yang sudah jadi tidak dibuat ulang.</p>
+  </section>
+
+  <section class="panel" id="promosi">
+    <h2>🛍 Video promosi</h2>
+    <p>Pilih jenis <b>Promosi produk / jasa</b>, tulis nama produk,
+      keunggulan, harga/penawaran, dan ajakannya, lalu unggah foto produknya dan beri keterangan singkat tiap foto
+      (nama produk, apa yang tampak). Claude melihat fotonya sebelum menulis, hanya memakai klaim dan harga yang kamu
+      tulis, dan menampilkan foto itu di sedikitnya separuh adegan termasuk adegan penutup. Foto produk tidak pernah
+      dibuat ulang jadi benda 3D tiruan. <b>Teks di layar</b> bisa diubah lewat Tata ulang tanpa merender
+      ulang adegannya.</p>
+  </section>
+
+  <section class="panel" id="video-asli">
+    <h2>🎞 Video asli</h2>
+    <p>Unggah rekamanmu sendiri (MP4/MOV, tegak atau mendatar) dan tulis
+      keterangan tiap video: apa yang tampak, dan kalau ada orang bicara, apa yang ia katakan. Claude melihat cuplikan
+      tiap video, lalu menyusun film yang berpindah antara adegan animasi dan potongan videomu (tiap video dipakai
+      sedikitnya sekali, paling banyak dua adegan video berturut-turut). <b>Narator bicara di atasnya</b> = suara
+      videonya dimatikan dan narator menjelaskan apa yang tampak; <b>Pakai suara asli video</b> = narator diam selama
+      potongan itu (untuk testimoni atau orang yang bicara ke kamera). <b>Utuh</b> menampilkan seluruh gambar dan
+      mengisi sisa layar dengan bayangan kabur video itu sendiri; <b>Penuhi layar</b> memotong tepinya. Rekaman HDR
+      (iPhone/Android baru) diubah ke warna layar biasa. Video ditentukan saat film dibuat; lewat Tata ulang kamu bisa
+      memindahkannya, misalnya “adegan 3 pakai video_2 mulai detik 4”.</p>
+  </section>
+
+  <section class="panel" id="aset">
+    <h2>🧩 Aset 3D buatan sendiri</h2>
+    <p>Unggah berkas <b>.blend</b> (Blender 4.5 atau lebih lama)
+      atau model <b>.glb</b> (glTF, dari Blender atau aplikasi 3D lain; program mengubahnya sendiri menjadi aset film
+      tanpa mengubah bentuk dan warnanya) yang berisi
+      SATU aset: semua benda yang dirender di adegan aktif berkas itu ikut, kecuali kamera dan lampu. Pilih perannya:
+      <b>Produk / benda</b> = model 3D produkmu, ditampilkan sebagai benda (bisa diletakkan di meja, diputar pelan,
+      dibidik dari dekat); <b>Tokoh / maskot</b> = berdiri di adegan seperti tokoh. Depan aset = arah sumbu −Y Blender
+      (arah depan bawaan Blender), sumbu tegak = Z.</p>
+    <p>Setelah berkas dipilih, <b>pratinjau 3D</b>-nya muncul di bawah
+      namanya (±10 detik per aset): geser gambarnya untuk melihat asetmu dari semua sisi sebelum dipakai.
+      <b>Ukuran aset di tiap adegan ditentukan sutradara (Claude)</b> supaya serasi dengan benda dan tokoh lain: ukuran
+      asli kalau dipakai sebagai bendanya sendiri (di atas meja, dibidik dari dekat), diperbesar kalau dijadikan
+      pajangan. <b>Tinggi asli</b> boleh dikosongkan; isi hanya kalau ukuran di berkasnya bukan ukuran sebenarnya.</p>
+    <p>Gerakan yang tersimpan di berkas ikut dipakai: aset bertulang (armature)
+      memutar gerakan bernama <code>diam</code>/<code>idle</code> sepanjang adegan, <code>jalan</code>/<code>walk</code>
+      saat ia berpindah tempat, dan gerakan lain (misalnya <code>lambai</code>) saat Claude memintanya sesuai narasi.
+      Tokoh buatan sendiri hanya bisa bergerak dengan gerakan yang ada di berkasnya: ia tidak bisa memegang benda atau
+      menggerakkan mulut seperti tokoh kartun bawaan, dan tanpa gerakan jalan ia tetap di tempatnya. Kode Python di
+      dalam berkas tidak dijalankan. Pemeriksaan tiap aset ±10 detik saat kamu klik Buat film 3D.</p>
+  </section>
+
+  <section class="panel" id="gaya">
+    <h2>🎨 Gaya gambar</h2>
+    <p>Daftarnya sama dengan gaya ilustrasi video 2D. Gaya hanya mengubah cara
+      dunia, benda, dan warnanya digambar: tokohnya tetap kartun yang sama, dan foto produk yang kamu unggah selalu
+      tampil apa adanya di semua gaya, begitu juga aset Blender buatanmu. <b>Biar Claude yang pilih</b> = Claude memilih satu gaya dari isi bahanmu
+      sebelum menulis naskah. <b>Isometrik</b> melihat adegan dari atas-samping, jadi langit dan latar jauh tidak
+      tampak. Adegan luar angkasa (planet, bintang) tetap realistis di semua gaya. Gaya dipilih saat film dibuat dan
+      tidak berubah lewat Tata ulang.</p>
+    <img class="panduan-gambar" src="{{ url_for('static', filename='gaya_contoh.jpg', v=app_version) }}" loading="lazy"
+         alt="Adegan yang sama digambar dengan tiap gaya: realistis, flat, clay, sinematik, anime, cat air, isometrik, komik, kertas potong">
+  </section>
+
+  <section class="panel" id="efek-suara">
+    <h2>🔊 Efek suara</h2>
+    <p>Film bisa diberi <b>suasana tempat</b> (hujan, pasar ramai, jangkrik malam, deru angin, dengung luar angkasa)
+      dan <b>bunyi kejadian</b> yang tampak di gambar (mesin saat kendaraan melaju, ledakan, cipratan air, sorak
+      penonton). Efek suara diputar <b>di bawah narasi</b>: suara narator tidak dipelankan dan selalu paling jelas.
+      Musik diatur terpisah: lihat <a href="#backsound">🎵 Backsound</a>.</p>
+    <p><b>Cara kerjanya:</b> setelah naskah jadi, Claude menentukan bunyi apa terdengar di adegan mana dan kapan
+      (±2 menit). Bunyi yang belum ada dibuat <b>ElevenLabs</b> (Sound Effects) lalu disimpan di <b>pustaka bunyi</b>
+      (folder <code>studio3d/bunyi</code>); film berikutnya memakai bunyi yang sama tanpa biaya lagi. Jadi film-film
+      pertama memakai kredit paling banyak, sesudah itu makin sedikit.</p>
+    <p><b>Biaya:</b> kira-kira <b>10 kredit ElevenLabs per detik bunyi BARU</b> (suasana 10 detik = ±100 kredit,
+      bunyi kejadian 0,5–6 detik = ±5–60 kredit). Film 40 detik yang semua bunyinya baru memakai kira-kira
+      500–1.000 kredit; bunyi dari pustaka gratis. API key ElevenLabs harus punya izin <b>Sound Effects</b>.</p>
+    <p><b>Pilihan:</b> {% for key, label in sounds.items() %}<b>{{ label.split(' — ')[0] }}</b>{% if ' — ' in label %} ({{ label.split(' — ')[1] }}){% endif %}{{ ', ' if not loop.last else '.' }}{% endfor %}
+      Di <b>halaman filmnya</b> (panel 🔊 Efek suara) tingkatnya bisa diganti kapan saja, dan film lama yang belum
+      punya efek suara bisa diberi: tidak ada adegan yang dirender ulang, videonya hanya digabung lagi.</p>
+    <p><b>Mengubah bunyi tertentu:</b> tulis di <b>Tata ulang</b>, misalnya “adegan 3: suara hujannya lebih pelan”,
+      “hilangkan suara mesin di adegan 2”, atau “tambahkan suara ombak di adegan 5”. Kalau catatanmu hanya tentang
+      efek suara, gambarnya tidak dirender ulang. Potongan <b>video asli</b> tidak diberi efek suara.</p>
+    <p>Kalau efek suara gagal dibuat (kredit habis, tidak ada internet), filmnya tetap jadi dengan narasi saja;
+      klik <b>Terapkan</b> di halaman filmnya untuk mencoba lagi.</p>
+  </section>
+
+  <section class="panel" id="backsound">
+    <h2>🎵 Backsound</h2>
+    <p>Backsound adalah <b>musik milikmu sendiri</b> yang diputar di belakang narasi (dan efek suara) sepanjang
+      film. Musiknya tidak dibuat AI dan <b>tidak memakai kredit</b>: kamu memilih berkas yang sudah tersimpan atau
+      mengunggah berkas baru (MP3, WAV, M4A, AAC) di formulir. Berkas yang diunggah tersimpan di folder
+      <code>assets</code> aplikasi, jadi film berikutnya tinggal memilihnya. Pakai musik yang memang boleh kamu
+      pakai (buatan sendiri, berlisensi, atau bebas royalti), supaya videonya tidak kena klaim hak cipta.</p>
+    <p><b>Volumenya menyesuaikan sendiri.</b> Aplikasi mengukur kerasnya musik dan kerasnya suara narator di film
+      itu, lalu menaruh musik jauh di bawah suara narator. Selama narator bicara musik otomatis mengecil; saat
+      narator diam cukup lama (pembuka, jeda panjang, adegan tanpa kata, penutup) musik naik mengisi, lalu turun
+      lagi sebelum kalimat berikutnya. Jeda napas antarkalimat tidak membuat musik naik-turun. Musik yang direkam
+      keras atau pelan mendapat takaran yang sama, jadi tidak perlu disetel per lagu.</p>
+    <p><b>Penggeser volume:</b> angka <b>50</b> = takaran otomatis yang disarankan. Geser ke kiri kalau musiknya
+      ingin lebih pelan, ke kanan kalau ingin lebih keras (100 = paling keras, 0 = tanpa musik). Penyesuaian
+      otomatis terhadap narasi tetap berjalan di angka berapa pun.</p>
+    <p><b>Panjang musik:</b> musik mulai dari awal berkasnya, masuk dengan halus di awal film dan menghilang pelan
+      di akhir film. Musik yang lebih pendek dari filmnya diulang (sambungannya dilebur); yang lebih panjang
+      dipotong di akhir film.</p>
+    <p><b>Mengubah:</b> di <b>halaman filmnya</b>, panel 🔊 Efek suara &amp; backsound: pilih musik lain (bisa
+      didengarkan dulu), unggah musik baru, geser volumenya, atau pilih <i>Tanpa backsound</i>, lalu klik
+      <b>Terapkan</b>. Tidak ada adegan yang dirender ulang: videonya hanya digabung lagi dan versi sebelumnya
+      disimpan sebagai pembanding. Film lama juga bisa diberi backsound dengan cara yang sama. Di 📅 Channel
+      Harian, backsound dan volumenya dipilih di pengaturan video (musiknya diunggah lewat formulir Film 3D).</p>
+  </section>
+
+  <section class="panel" id="latar">
+    <h2>🗺 Jumlah latar minimal</h2>
+    <p>Tanpa diisi, Claude memakai 3–5 latar untuk video pendek dan
+      kira-kira satu latar tiap 3–4 adegan untuk video panjang. Kalau diisi, Claude wajib menyebar adegannya ke
+      sedikitnya sebanyak itu tempat yang tampak jelas berbeda, dan mesin menghitungnya lagi sebelum render. Satu adegan
+      hanya bermain di satu latar, jadi angkanya tidak bisa melebihi jumlah adegan (kira-kira satu adegan tiap 7 detik:
+      40 detik ≈ 6 adegan, 60 detik ≈ 8 adegan).</p>
+  </section>
+
+  <section class="panel" id="panjang">
+    <h2>🎬 Video panjang (2–10 menit)</h2>
+    <p>Claude menulis kerangka cerita dan seluruh narasinya dulu,
+      lalu menata adegannya bab demi bab. Tulis bahan yang lebih lengkap (kira-kira satu halaman untuk 5 menit) karena
+      Claude hanya memakai fakta yang kamu tulis. Perkiraan lama pembuatan dengan kualitas standar di komputer ini:
+      3 menit ±3 jam, 5 menit ±4,5 jam, 10 menit ±8 jam; hampir semuanya waktu render, jadi komputer boleh ditinggal.
+      Suara ElevenLabs terpakai kira-kira 700 karakter per menit video (10 menit ±7.000 karakter).</p>
+  </section>
+</div>
+{% endblock %}

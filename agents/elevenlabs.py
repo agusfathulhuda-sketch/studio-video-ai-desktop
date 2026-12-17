@@ -1,4 +1,4 @@
-"""ElevenLabs Text-to-Speech (REST API, tanpa paket tambahan).
+"""ElevenLabs Text-to-Speech + Sound Effects (REST API, tanpa paket tambahan).
 
 Dipakai endpoint "with-timestamps": selain audio (PCM 24 kHz, sama dengan pipeline), ElevenLabs
 mengembalikan waktu tiap huruf, jadi waktu tiap kata caption diketahui pasti (tanpa Whisper).
@@ -95,6 +95,66 @@ def _switch(e: urllib.error.HTTPError, status: str, msg: str) -> kunci.Ganti | N
     if e.code == 404:
         return kunci.Ganti("lain", text)            # suara buatan sendiri hanya ada di akun pembuatnya
     return None
+
+
+# Efek suara (Sound Effects API): model terbaru dulu; v2 dihentikan ElevenLabs pada 1 Maret 2027.
+SOUND_MODELS = ("eleven_text_to_sound_v3", "eleven_text_to_sound_v2")
+SOUND_MAX = 30.0       # detik terpanjang satu efek suara
+
+
+def sound(text: str, seconds: float, loop: bool = False) -> tuple[bytes, int]:
+    """Efek suara dari keterangan teks (bahasa Inggris) -> (MP3 44,1 kHz stereo, kredit yang terpakai menurut
+    ElevenLabs; 0 = tidak diberitahukan). Kunci yang kreditnya habis/ditolak/tanpa izin dilewati otomatis."""
+    return kunci.jalankan("elevenlabs", lambda k: _sound(k["nilai"], text, seconds, loop))
+
+
+def _sound(key: str, text: str, seconds: float, loop: bool) -> tuple[bytes, int]:
+    body = {"text": " ".join(str(text).split())[:450], "prompt_influence": 0.4,
+            "duration_seconds": round(min(max(float(seconds), 0.5), SOUND_MAX), 1)}
+    if loop:
+        body["loop"] = True
+    models = list(SOUND_MODELS)
+    body["model_id"] = models.pop(0)
+    url = API + "/v1/sound-generation?" + urllib.parse.urlencode({"output_format": "mp3_44100_128"})
+    for attempt in range(7):
+        req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), method="POST", headers={
+            "xi-api-key": key, "Content-Type": "application/json", "Accept": "audio/mpeg"})
+        try:
+            with urllib.request.urlopen(req, timeout=180) as r:
+                data = r.read()
+                try:
+                    cost = int(float(r.headers.get("character-cost") or 0))
+                except ValueError:
+                    cost = 0
+            if len(data) < 400:
+                raise RuntimeError("ElevenLabs tidak mengirim audio efek suara. Coba lagi.")
+            return data, cost
+        except urllib.error.HTTPError as e:
+            status, msg = _error_detail(e)
+            low = f"{status} {msg}".lower()
+            if e.code == 429 or e.code >= 500:
+                if "quota" in low:
+                    raise _switch(e, status, msg) or _friendly(e, status, msg) from e
+                time.sleep(2 * (attempt + 1))
+                continue
+            if "permission" in low:
+                raise kunci.Ganti("lain", "API key ElevenLabs ini belum diberi izin membuat efek suara (Sound Effects). "
+                                          "Aktifkan di elevenlabs.io → Developers → API Keys → edit key.") from e
+            if e.code in (400, 422) and body.get("loop"):   # model ini tidak menerima `loop`: sambungannya dibuat sendiri
+                body.pop("loop")
+                continue
+            if e.code in (400, 404, 422) and models:        # model belum/tidak lagi tersedia untuk akun ini
+                body["model_id"] = models.pop(0)
+                continue
+            if e.code == 404:
+                raise RuntimeError("Layanan efek suara ElevenLabs tidak ditemukan (404).") from e
+            raise _switch(e, status, msg) or _friendly(e, status, msg) from e
+        except urllib.error.URLError as e:
+            if attempt < 2:
+                time.sleep(2)
+                continue
+            raise RuntimeError("Tidak bisa terhubung ke ElevenLabs. Cek koneksi internet.") from e
+    raise RuntimeError("ElevenLabs sedang sibuk (terlalu banyak permintaan). Coba lagi sebentar lagi.")
 
 
 def words_from_alignment(al: dict | None) -> list[dict]:

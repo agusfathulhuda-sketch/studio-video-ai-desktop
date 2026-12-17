@@ -265,6 +265,15 @@ span.radio input { width: auto; flex: none; }
 .f3d-klip-row b, .f3d-klip-row input { grid-column: 1 / -1; }
 .f3d-klip-row b { font-size: 13px; overflow-wrap: anywhere; }
 @media (max-width: 600px) { .f3d-klip-row { grid-template-columns: 1fr; } }
+.f3d-lihat { grid-column: 1 / -1; display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; font-size: 13px; color: var(--muted, #9aa3b2); }
+.f3d-lihat.gagal { color: var(--bad); }
+.f3d-lihat-putar { display: flex; flex-direction: column; gap: 6px; width: 240px; max-width: 100%; flex: none; }
+.f3d-lihat-putar img { width: 100%; aspect-ratio: 1; border-radius: 10px; background: #6b7078; cursor: grab; touch-action: none; user-select: none; -webkit-user-drag: none; }
+.f3d-lihat-putar img:active { cursor: grabbing; }
+.f3d-lihat-putar input[type=range] { width: 100%; margin: 0; padding: 0; }
+.f3d-lihat-teks { display: flex; flex-direction: column; gap: 5px; flex: 1 1 220px; min-width: 0; }
+.f-aset { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 8px; }
+.f-aset img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; flex: none; }
 .f-info dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .f-story { max-height: 160px; overflow: auto; white-space: pre-wrap; }
 .f-history { display: flex; flex-direction: column; gap: 12px; }
@@ -304,3 +313,20 @@ a.keys { text-decoration: none; }
 .pg-komponen { display: flex; flex-direction: column; gap: 6px; }
 .pg-komp { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 @media (max-width: 760px) { .pg-row { grid-template-columns: 1fr; } .pg-act { justify-content: flex-start; } }
+
+/* halaman Panduan */
+.panduan { display: grid; gap: 16px; max-width: 920px; margin: 0 auto; }
+.panduan .panel { scroll-margin-top: 76px; }
+.panduan .panel > p { margin: 8px 0 0; line-height: 1.6; }
+.panduan-isi { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.panduan-isi a { padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; font-size: 14px;
+  color: var(--text); text-decoration: none; }
+.panduan-isi a:hover { border-color: var(--accent, var(--text)); }
+.panduan-gambar { display: block; max-width: 100%; height: auto; margin-top: 12px; border-radius: 8px; }
+.f-bunyi { margin: 2px 0 0; }
+
+/* backsound: pemutar untuk mendengarkan dulu + penggeser volume */
+.musik-dengar { display: block; width: 100%; height: 34px; margin-top: 6px; }
+.musik-dengar[hidden] { display: none; }
+input[type=range].musik-volume { width: 100%; margin: 6px 0 2px; padding: 0; }
+#sound-panel > label, #sound-panel > .musik-dengar { margin-bottom: 10px; }

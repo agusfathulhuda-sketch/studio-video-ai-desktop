@@ -37,7 +37,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from agents import blender_agent as B
-from agents import elevenlabs, klip_asli, script_agent, teks_layar
+from agents import bunyi, elevenlabs, klip_asli, script_agent, teks_layar
 from config import FFMPEG
 from studio3d import catalog
 
@@ -154,21 +154,35 @@ _SCHEMAS: dict = {}
 
 def _schema(base: dict, src: dict | None) -> dict:
     """Skema jawaban Claude untuk film `src` (pilihan film atau naskahnya): skema dasarnya, ditambah isian `video` di
-    tiap adegan kalau film itu punya klip video asli."""
-    if not options(src)["klip"]:
+    tiap adegan kalau film itu punya klip video asli, dan aksi benda "animasi" (+ isian `nama`) kalau film itu punya
+    aset Blender yang membawa gerakan bernama."""
+    o = options(src)
+    klip, anim = bool(o["klip"]), any(a["animasi"] for a in o["aset"])
+    if not klip and not anim:
         return base
-    if id(base) not in _SCHEMAS:
+    ck = (id(base), klip, anim)
+    if ck not in _SCHEMAS:
         new = copy.deepcopy(base)
 
         def walk(node):
             if isinstance(node, dict):
                 p = node.get("properties")
-                if isinstance(p, dict) and "narasi" in p and "bukti_visual" in p and "video" not in p:
+                if klip and isinstance(p, dict) and "narasi" in p and "bukti_visual" in p and "video" not in p:
                     q = {}
                     for key, val in p.items():
                         q[key] = val
                         if key == "bukti_visual":
                             q["video"] = VIDEO_PROP
+                    node["properties"], node["required"] = q, list(q)
+                    p = q
+                if (anim and isinstance(p, dict) and "derajat" in p and "nama" not in p
+                        and isinstance(p.get("jenis"), dict) and p["jenis"].get("enum") == list(catalog.AKSI_BENDA)):
+                    q = {}
+                    for key, val in p.items():
+                        q[key] = val
+                        if key == "jenis":
+                            q["jenis"] = _enum(list(catalog.AKSI_BENDA) + ["animasi"])
+                            q["nama"] = STR
                     node["properties"], node["required"] = q, list(q)
                 for val in list(node.values()):
                     walk(val)
@@ -177,8 +191,8 @@ def _schema(base: dict, src: dict | None) -> dict:
                     walk(val)
 
         walk(new)
-        _SCHEMAS[id(base)] = new
-    return _SCHEMAS[id(base)]
+        _SCHEMAS[ck] = new
+    return _SCHEMAS[ck]
 
 
 def _list(d: dict) -> str:
@@ -233,7 +247,7 @@ RULE5 = '''5. KEEP IT FRESH. The picture must keep changing like a film that tra
 '''
 _SYSTEM: dict = {}
 # ---- pilihan film (bukan tulisan Claude): tersimpan di film.json dan ikut di naskah.json ----
-OPT_KEYS = ("gaya", "teks_layar", "jenis", "gambar", "klip")
+OPT_KEYS = ("gaya", "teks_layar", "jenis", "gambar", "klip", "aset")
 # gaya gambar: "" = bawaan; "auto" = Claude memilih salah satu gaya saat film dibuat (tidak pernah sampai ke mesin
 # render); sisanya dikerjakan mesin render (studio3d/build.py, GAYA_ATUR). Urutan & namanya mengikuti daftar "Gaya
 # ilustrasi" video 2D (config.ART_STYLES) supaya pilihannya sama di semua menu.
@@ -339,6 +353,70 @@ PROMO_TEKS = """
   the price or the main number if the brief gives one, and a "pita" with the call to action in the last scene."""
 IMG_ASK = ("\n\nThe {n} client image(s) listed in your rules are attached below in that order. Look at them before "
            "you write, so that the narration and the staging fit what they really show.")
+ASET_MAKS = 6          # aset Blender (.blend) terbanyak per film
+ASET_SKALA = {"benda": (0.01, 100.0), "tokoh": (0.2, 5.0)}   # batas `skala` aset di adegan
+ASET_TINGGI = {"benda": (0.01, 60.0), "tokoh": (0.3, 4.0)}   # batas tinggi aset di adegan (meter) setelah diskala
+ASET_UKURAN = {"pengguna": "real size stated by the client", "berkas": "size as built in the file",
+               "bawaan": "the file's own size is unusable (wrong unit), so this size is only a guess"}
+ASSETS = """
+
+CLIENT 3D ASSETS: the client supplied these 3D models, made by the client's own artists in Blender. In the first
+request one picture of each model is attached (after the client images, if there are any), in this order; a picture
+shows the model as the film camera sees it with `putar` 0:
+{list}
+Each one is a ready-made built-in object: use its id as `jenis` in the `properti` of a set. Never declare it in
+`benda`, never rebuild or imitate what it is with a declared object or another built-in, and never use it as
+`pegang`. The engine shows the model EXACTLY as the client made it, in every picture style: same shape, materials and
+colours, never mirrored (`warna` is ignored). Place it with ONE explicit point in `di` and `jumlah` 0: [x, y] =
+standing on the ground, or [x, y, z] = its lowest point at height z (on a table or pedestal: state the height of that
+top in the table's `deskripsi` and use the same number as z). `skala` 1 = the size listed above; `putar` in degrees
+(0 = its front toward the camera, as in its picture). Give it an `id`, so that the camera can frame it, characters can
+face it, `gerak_benda` can animate it and a "label" can name it. Put nothing in front of it and keep every character
+and crowd area at least 0.6 m away from its edge. The same model may stand in several sets (each set lists it in its
+own `properti`). Use every listed model in at least one scene.
+- SIZE IS YOUR JOB. The client does not set how big a model appears: you do, with `skala`, in every set, so that it
+  looks right beside the other objects and the people there (a character is 1.45 m tall, a table top is at 0.75 m, a
+  door is 2 m high). `skala` 1 = the size listed above. A "real size stated by the client" is the true size of the
+  thing. A "size as built in the file" is usually the true size as well, but 3D files are sometimes built in the
+  wrong unit: look at the picture and the client note to see what the thing is, and when the listed size is clearly
+  not the size such a thing really has (a face-wash tube 14 m tall, a car 3 cm long), first correct it with `skala`
+  to the true size of such a thing (`skala` may be 0.01-100 for a PRODUCT/OBJECT, 0.2-5 for a CHARACTER). Starting
+  from the true size, give it the size the scene needs: its true size when it is used as the real thing among other
+  things (standing on a table or shelf, beside other products, in a close shot of its own); enlarged when it is a
+  showcase that must be readable in a shot together with people (see below); a CHARACTER model usually between a
+  child and an adult (1.0-1.6 m tall) unless the client note says how big it is. Client models that belong together
+  (two variants of one product, a product and its box) get the SAME `skala` when they stand in the same set, so that
+  their true size difference is kept; and one model keeps one size throughout a set.
+- A model listed as PRODUCT/OBJECT is the client's real product or prop. A scene about it shows THIS model, never an
+  imitation. When the narration is about it, give it a shot of its own (`target` = its id alone, bidikan "medium")
+  and let it turn slowly so that it is seen from all sides (`gerak_benda` "putar", 60-120 degrees over the scene).
+  A product smaller than 0.6 m cannot be seen on the ground beside people. Either keep its real size on a table or
+  pedestal at hand height (z 0.75-1.0) and show it in shots of its own: for a client model alone the camera comes
+  as close as it needs, so even a 10 cm product fills a good part of the picture; or SHOWCASE it as rule 1 says,
+  enlarged with `skala` so that it appears 0.6-1 m big (use this when it must be readable in a shot together with
+  people). Every `gerak_benda` kind works on it.
+- A model listed as CHARACTER is the client's own character or mascot. It stands on the ground like a person but it
+  is NOT one of the `tokoh`: never list it in `tokoh` or `figuran`. It cannot hold things, move its mouth or perform
+  `aksi`; it moves only the way its own animations allow (see the list). People in the scene treat it as somebody:
+  they face it (`hadap` = its id), wave at it, cheer, walk beside it.
+  With a walk animation: `gerak_benda` "gerak" makes it WALK to `ke` (the engine plays the walk, turns it toward
+  where it goes and turns it back when it arrives); move it at walking pace, about 0.9 times its own height per
+  second. WITHOUT a walk animation it must stay where it stands: never use "gerak" or "keliling" on it (it would
+  slide like a statue); a slow "putar" of 20-60 degrees, "muncul" and "hilang" are fine.
+- Animations stored in a model: the one marked "idle" plays by itself during the whole scene, and so do the model's
+  own moving parts.{anim}"""
+ASSET_ANIM = """ The other listed animations are played with `gerak_benda`: `jenis` "animasi", `nama` =
+  the animation's name exactly as listed, from `mulai` to `selesai` (`ke` [] and `derajat` 0). An animation repeats
+  when the time is longer than its length, so give it one or two lengths. Choose the animation whose name fits what
+  the narration says at that moment (a wave when it greets, a jump when it cheers) and never invent a name. In every
+  other `gerak_benda` entry `nama` is ""."""
+ASSET_PROMO = """
+- THIS IS A PROMOTION and a PRODUCT/OBJECT model above is the product itself: it must be on screen in at least half
+  of the scenes, including the first scene that names the product and the LAST scene, where it stands large in the
+  middle and has a shot of its own while the narration gives the call to action. People near it look at it, face it,
+  point at it, cheer or nod; nobody stands in front of it."""
+AST_ASK = ("\n\nThe picture(s) of the {n} client 3D asset(s) listed in your rules are attached {where}, in that order. "
+           "Look at them before you write, so that the narration and the staging fit what the models really are.")
 VIDEOS = """
 
 REAL VIDEO CLIPS: this film CUTS BETWEEN 3D ANIMATION AND REAL FOOTAGE. The client supplied the video clips below
@@ -379,9 +457,34 @@ OWN_MIN, OWN_STD, OWN_MAX = 2.0, 6.0, 30.0   # adegan klip bersuara asli: paling
 def options(src: dict | None) -> dict:
     """Pilihan film dari pengaturan film (film.json) atau dari naskahnya: gaya gambar (kunci GAYA), teks di layar
     (bool), jenis video ("" | "promosi"), gambar pengguna [{id "foto_N", nama, catatan, berkas, lihat, w, h, alpha}],
-    dan klip video asli pengguna [{id "video_N", nama, catatan, berkas, lihat (lembar cuplikan), durasi, w, h, audio,
-    hdr, suara "narator" | "asli", tampilan "utuh" | "penuh"}]."""
+    klip video asli pengguna [{id "video_N", nama, catatan, berkas, lihat (lembar cuplikan), durasi, w, h, audio,
+    hdr, suara "narator" | "asli", tampilan "utuh" | "penuh"}], dan aset Blender pengguna [{id "blend_N", nama,
+    catatan, berkas (.blend), lihat (gambar cuplikan), peran "benda" | "tokoh", tinggi (meter pada skala 1), objek,
+    kotak, fps, animasi [{nama, detik}], diam, jalan, bergerak, ukuran_dari "pengguna" | "berkas" | "bawaan"}] (isi
+    berkasnya dibaca studio3d/periksa_aset.py). Ukuran aset di tiap adegan ditentukan sutradara lewat `skala`."""
     src = src if isinstance(src, dict) else {}
+    assets = []
+    for a in src.get("aset") or []:
+        if not (isinstance(a, dict) and re.fullmatch(r"blend_\d+", str(a.get("id") or "")) and a.get("berkas")):
+            continue
+        try:
+            kotak = [[float(v) for v in a["kotak"][0]], [float(v) for v in a["kotak"][1]]]
+            tinggi, fps = float(a.get("tinggi") or 0), float(a.get("fps") or 24)
+            anim = [{"nama": str(x["nama"])[:60], "detik": round(float(x.get("detik") or 0), 2)}
+                    for x in a.get("animasi") or [] if isinstance(x, dict) and x.get("nama")]
+        except (KeyError, IndexError, TypeError, ValueError):
+            continue
+        if len(kotak[0]) != 3 or len(kotak[1]) != 3 or kotak[1][2] - kotak[0][2] < 1e-6 or not 0.001 <= tinggi <= 500:
+            continue
+        names = {x["nama"] for x in anim}
+        assets.append({"id": a["id"], "nama": str(a.get("nama") or "")[:120], "catatan": str(a.get("catatan") or "")[:500],
+                       "berkas": str(a["berkas"]), "lihat": str(a.get("lihat") or ""),
+                       "peran": "tokoh" if a.get("peran") == "tokoh" else "benda", "tinggi": round(tinggi, 4),
+                       "objek": [str(n) for n in a.get("objek") or []], "kotak": kotak, "fps": fps, "animasi": anim,
+                       "diam": a.get("diam") if a.get("diam") in names else "",
+                       "jalan": a.get("jalan") if a.get("jalan") in names else "",
+                       "bergerak": int(a.get("bergerak") or 0),
+                       "ukuran_dari": a.get("ukuran_dari") if a.get("ukuran_dari") in ASET_UKURAN else "berkas"})
     clips = []
     for k in src.get("klip") or []:
         if not (isinstance(k, dict) and re.fullmatch(r"video_\d+", str(k.get("id") or "")) and k.get("berkas")):
@@ -407,7 +510,7 @@ def options(src: dict | None) -> dict:
     gaya = str(src.get("gaya") or "")
     return {"gaya": gaya if gaya in GAYA else "", "teks_layar": bool(src.get("teks_layar")),
             "jenis": "promosi" if src.get("jenis") == "promosi" else "", "gambar": imgs[:IMAGES_MAX],
-            "klip": clips[:klip_asli.MAKS]}
+            "klip": clips[:klip_asli.MAKS], "aset": assets[:ASET_MAKS]}
 
 
 def _apply_options(script: dict, opts: dict | None) -> dict:
@@ -468,6 +571,49 @@ def _images_text(imgs: list[dict]) -> str:
 def _image_files(opts: dict | None) -> list[str]:
     """Berkas gambar pengguna (versi kecil) untuk diperlihatkan ke Claude saat menulis naskah."""
     return [g["lihat"] for g in options(opts)["gambar"] if Path(g["lihat"]).is_file()]
+
+
+# ------------------------------------------------------------------ aset Blender milik pengguna
+def _assets_text(assets: list[dict]) -> str:
+    lines = []
+    for a in assets:
+        (x0, y0, z0), (x1, y1, z1) = a["kotak"]
+        k = a["tinggi"] / max(z1 - z0, 1e-6)
+        size = (f'{ASET_UKURAN[a["ukuran_dari"]]}: {a["tinggi"]:.3g} m tall, {(x1 - x0) * k:.3g} m wide, '
+                f'{(y1 - y0) * k:.3g} m deep at `skala` 1')
+        other = [x for x in a["animasi"] if x["nama"] not in (a["diam"], a["jalan"])]
+        anim = (f'idle animation: {"yes" if a["diam"] else "no"}; walk animation: {"yes" if a["jalan"] else "NO"}; '
+                f'other animations: ' + (", ".join(f'"{x["nama"]}" ({x["detik"]:g} s)' for x in other) or "none"))
+        if a["bergerak"]:
+            anim += "; has moving parts of its own"
+        lines.append(f'  - {a["id"]}: {"CHARACTER" if a["peran"] == "tokoh" else "PRODUCT/OBJECT"}; {size}; {anim}; '
+                     f'file "{a["nama"]}"; client note: {a["catatan"] or "-"}')
+    return "\n".join(lines)
+
+
+def _assets_rule(o: dict) -> str:
+    """Aturan aset Blender untuk Claude (o = hasil options())."""
+    named = any(x["nama"] not in (a["diam"], a["jalan"]) for a in o["aset"] for x in a["animasi"])
+    rule = ASSETS.format(list=_assets_text(o["aset"]), anim=ASSET_ANIM if named else "")
+    if o["jenis"] == "promosi" and any(a["peran"] == "benda" for a in o["aset"]):
+        rule += ASSET_PROMO
+    return rule
+
+
+def _asset_files(opts: dict | None) -> list[str]:
+    """Gambar cuplikan aset Blender pengguna untuk diperlihatkan ke Claude saat menulis naskah."""
+    return [a["lihat"] for a in options(opts)["aset"] if a["lihat"] and Path(a["lihat"]).is_file()]
+
+
+def _attach(opts: dict | None) -> tuple[str, list[str]]:
+    """Lampiran untuk permintaan naskah pertama: gambar pengguna, cuplikan aset Blender, lalu lembar cuplikan klip
+    -> (kalimat tambahan untuk Claude, daftar berkas gambar berurutan)."""
+    shown, models, clips = _image_files(opts), _asset_files(opts), _clip_files(opts)
+    ask = IMG_ASK.format(n=len(shown)) if shown else ""
+    ask += AST_ASK.format(n=len(models), where="after the client images" if shown else "below") if models else ""
+    ask += VID_ASK.format(n=len(clips), where=("after the pictures of the client's 3D assets" if models else
+                                               "after the client images" if shown else "below")) if clips else ""
+    return ask, shown + models + clips
 
 
 # ------------------------------------------------------------------ klip video asli milik pengguna
@@ -650,6 +796,8 @@ def system_prompt(wide: bool = False, long: bool = False, opts: dict | None = No
     extra = PROMO.format(teks=PROMO_TEKS if o["teks_layar"] else "") if o["jenis"] == "promosi" else ""
     if o["gambar"]:
         extra += IMAGES.format(list=_images_text(o["gambar"]))
+    if o["aset"]:
+        extra += _assets_rule(o)
     if o["klip"]:
         extra += VIDEOS.replace("<<LIST>>", _clips_text(o["klip"], wide)).replace("<<WPS>>", f"{WORDS_PER_SEC:g}")
     if o["gaya"] == "isometrik":   # satu-satunya gaya yang mengubah sudut pandang: sutradara harus tahu
@@ -1045,13 +1193,12 @@ def write_script(brief: str, seconds: int = 40, language: str = "Bahasa Indonesi
     opts = pilihan film (gaya gambar, teks di layar, video promosi, gambar pengguna); ikut tersimpan di naskah."""
     budget = int(seconds * WORDS_PER_SEC)
     need = min_sets(sets)
-    shown, clips = _image_files(opts), _clip_files(opts)
+    more, files = _attach(opts)
     ask = (f"BRIEF:\n{brief}\n\nLanguage of the narration: {language}. Word budget: {budget} words of narration in "
            f"total (about {seconds} seconds). Do not exceed it.") + (SETS_ASK.format(n=need) if need else "")
-    ask += IMG_ASK.format(n=len(shown)) if shown else ""
-    ask += VID_ASK.format(n=len(clips), where="after the client images" if shown else "below") if clips else ""
+    ask += more
     script = script_agent.ask(ask, _schema(SCRIPT_SCHEMA, opts), system_prompt(wide, False, opts),
-                              images=(shown + clips) or None)
+                              images=files or None)
     script["format"] = "mendatar" if wide else "tegak"
     script["benda_v2"] = True   # film baru: benda rancangan lama (bentuk dasar) dirancang ulang supaya rinci
     if need:
@@ -1099,11 +1246,16 @@ def scene_for_blender(script: dict, idx: int, duration: float, words: list[dict]
     specs = {c["id"]: c for c in script["tokoh"]}   # rancangan tokoh ikut di dalam adegan (film tidak bergantung koleksi)
     held = {b["id"] for b in script.get("benda", []) if b.get("genggam")}
     imgs = {g["id"]: g for g in options(script)["gambar"]}   # gambar pengguna (foto produk): benda siap pakai
-    shown = set()
+    models = {a["id"]: a for a in options(script)["aset"]}   # aset Blender pengguna: benda siap pakai, apa adanya
+    shown, used = set(), set()
     moves = {}
     for g in sc.get("gerak_benda") or []:
         s, e = float(g["mulai"]) * duration, float(g["selesai"]) * duration
         act = {"jenis": g["jenis"], "mulai": round(s, 2), "selesai": round(max(e, s + 0.3), 2)}
+        if g["jenis"] == "animasi":   # gerakan bernama milik aset Blender (hanya dipakai kalau asetnya punya)
+            if not g.get("nama"):
+                continue
+            act["nama"] = str(g["nama"])
         if g["jenis"] in ("gerak", "keliling"):
             if len(g.get("ke") or []) < 2:
                 continue
@@ -1130,6 +1282,35 @@ def scene_for_blender(script: dict, idx: int, duration: float, words: list[dict]
             prop_ids.update(filter(None, [item.get("id"), p["jenis"]]))
             props.append(item)
             continue
+        if p["jenis"] in models:   # aset Blender pengguna: satu titik pasti; tidak diwarnai, tidak disebar
+            m = models[p["jenis"]]
+            pts = [d[:3] for d in (p.get("di") or []) if len(d) >= 2][:1]
+            if not pts:
+                continue
+            lo, hi = ASET_SKALA[m["peran"]]
+            t0, t1 = ASET_TINGGI[m["peran"]]      # ukuran akhirnya juga dibatasi (skala x tinggi aset)
+            lo, hi = max(lo, t0 / m["tinggi"]), min(hi, t1 / m["tinggi"])
+            try:
+                size = min(max(float(p.get("skala") or 1.0), lo), max(hi, lo))
+                turn = float(p.get("putar") or 0)
+            except (TypeError, ValueError):
+                size, turn = 1.0, 0.0
+            item = {"jenis": p["jenis"], "skala": size, "di": pts, "putar": turn}
+            if p.get("id"):
+                item["id"] = p["id"]
+                names = {x["nama"] for x in m["animasi"]}
+                acts = [x for x in moves.get(p["id"], [])
+                        if not (x["jenis"] == "animasi" and x.get("nama") not in names)
+                        # aset tokoh tanpa gerakan jalan tidak dipindahkan: ia akan meluncur seperti patung
+                        and not (x["jenis"] in ("gerak", "keliling") and m["peran"] == "tokoh" and not m["jalan"])]
+                if acts:
+                    item["aksi"] = acts
+            used.add(p["jenis"])
+            prop_ids.update(filter(None, [item.get("id"), p["jenis"]]))
+            props.append(item)
+            continue
+        if re.fullmatch(r"blend_\d+", str(p["jenis"])):   # aset yang tidak ada di film ini
+            continue
         item = {"jenis": p["jenis"], "skala": p.get("skala") or 1.0}
         if p.get("id"):
             item["id"] = p["id"]
@@ -1142,7 +1323,9 @@ def scene_for_blender(script: dict, idx: int, duration: float, words: list[dict]
             if p["jenis"] not in ("batu", "pohon", "pohon_mati", "semak", "bukit", "gunung", "pinus", "kelapa", "ilalang"):
                 item["putar"] = p.get("putar") or 0
             if item.get("id") in moves:
-                item["aksi"] = moves[item["id"]]
+                acts = [x for x in moves[item["id"]] if x["jenis"] != "animasi"]
+                if acts:
+                    item["aksi"] = acts
             prop_ids.update(filter(None, [item.get("id"), p["jenis"]]))
         else:
             continue
@@ -1171,7 +1354,7 @@ def scene_for_blender(script: dict, idx: int, duration: float, words: list[dict]
             acts.append(act)
         actor = {"id": a["id"], "karakter": a["id"], "_spec": specs[a["id"]], "posisi": a["posisi"][:2],
                  "hadap": _facing(a["hadap"]), "ekspresi": a.get("ekspresi") or "netral", "aksi": acts}
-        if a.get("pegang") and a["pegang"] not in imgs:
+        if a.get("pegang") and a["pegang"] not in imgs and a["pegang"] not in models:
             actor["pegang"] = a["pegang"]
         actors.append(actor)
     space = loc["tanah"] == "angkasa"
@@ -1184,7 +1367,7 @@ def scene_for_blender(script: dict, idx: int, duration: float, words: list[dict]
             continue
         item = {"dasar": g["dasar"], "_spec": specs[g["dasar"]], "jumlah": int(min(40, g["jumlah"])), "area": g["area"],
                 "aksi": g.get("aksi") or "diam", "hadap": _facing(g.get("hadap") or "kamera")}
-        if g.get("pegang") and g["pegang"] not in imgs:
+        if g.get("pegang") and g["pegang"] not in imgs and g["pegang"] not in models:
             item["pegang"] = g["pegang"]
         crowd.append(item)
     shots = []
@@ -1220,7 +1403,7 @@ def scene_for_blender(script: dict, idx: int, duration: float, words: list[dict]
              "resolusi": [1920, 1080] if _wide(script) else [1080, 1920], "kualitas": quality, "benih": 11,
              "lokasi": {"tanah": loc["tanah"], "waktu": waktu, "kabut": loc["kabut"], "cuaca": cuaca}, "efek": efek,
              "benda_info": {b["id"]: {"deskripsi": b["deskripsi"], "genggam": b.get("genggam", False)}
-                            for b in script.get("benda", []) if b.get("id") not in imgs},
+                            for b in script.get("benda", []) if b.get("id") not in imgs and b.get("id") not in models},
              "properti": props, "tokoh": actors, "figuran": crowd, "kamera": shots}
     # pilihan film: hanya ditulis kalau dipakai, supaya adegan film lama tetap sama persis (tidak dirender ulang)
     if script.get("gaya") in GAYA_RENDER:
@@ -1228,6 +1411,9 @@ def scene_for_blender(script: dict, idx: int, duration: float, words: list[dict]
     if shown:
         scene["gambar"] = {k: {"berkas": imgs[k]["berkas"], "w": imgs[k]["w"], "h": imgs[k]["h"],
                                "alpha": imgs[k]["alpha"]} for k in sorted(shown)}
+    if used:   # aset Blender yang tampil di adegan ini (lihat studio3d/aset.py)
+        scene["aset"] = {k: {key: models[k][key] for key in ("berkas", "objek", "kotak", "tinggi", "fps", "animasi",
+                                                             "diam", "jalan", "peran")} for k in sorted(used)}
     if script.get("teks_layar"):
         scene["jangkar"] = True   # mesin mencatat titik tempel teks (kepala tokoh, puncak benda) -> jangkar.json
     return scene
@@ -1865,9 +2051,8 @@ def write_outline(brief: str, seconds: int, language: str = "Bahasa Indonesia", 
     ask = OUTLINE.format(brief=brief, language=language, minutes=minutes, seconds=seconds, budget=budget,
                          low=int(budget * 0.88), n=n_chapters(seconds), lo=5, hi=CHAPTER_MAX, total=round(budget / 13))
     ask += SETS_ASK.format(n=need) if need else ""
-    shown, clips = _image_files(opts), _clip_files(opts)
-    ask += IMG_ASK.format(n=len(shown)) if shown else ""
-    ask += VID_ASK.format(n=len(clips), where="after the client images" if shown else "below") if clips else ""
+    more, files = _attach(opts)
+    ask += more
 
     def lack(x):   # berapa latar yang masih kurang dari permintaan pengguna
         have, want = sets_short(x)
@@ -1887,7 +2072,7 @@ def write_outline(brief: str, seconds: int, language: str = "Bahasa Indonesia", 
         try:
             script = tidy_videos(_apply_options(_outline_script(script_agent.ask(
                 ask + note, _schema(OUTLINE_SCHEMA, opts), system_prompt(wide, True, opts),
-                images=(shown + clips) or None, timeout=1500), wide), opts))
+                images=files or None, timeout=1500), wide), opts))
         except Exception:
             if best is None:
                 raise
@@ -2316,8 +2501,14 @@ def _save_cast(script: dict) -> None:
 
 def make(brief: str, out_dir: Path, seconds: int = 40, voice: str = "", model: str = "", quality: str = "standar",
          language: str = "Bahasa Indonesia", log=print, progress=None, fmt: str = "tegak", sets: int = 0,
-         opts: dict | None = None) -> Path:
-    """progress(tahap, pecahan 0..1, pesan) opsional; tahap: naskah, storyboard, koreksi, periksa, suara, render, gabung.
+         opts: dict | None = None, sfx: str = "", music: dict | None = None) -> Path:
+    """progress(tahap, pecahan 0..1, pesan) opsional; tahap: naskah, storyboard, koreksi, periksa, suara, bunyi,
+    render, gabung.
+
+    sfx = efek suara ("" = tanpa; "pelan" | "sedang" | "keras" = dicampur di bawah narasi, lihat agents/bunyi.py).
+    Tanpa efek suara film dibuat persis seperti sebelumnya.
+    music = backsound: {"berkas": berkas musik pengguna, "volume": 0..100} atau None (tanpa backsound); dipasang di
+    belakang narasi dan efek suara, kerasnya menyesuaikan narasi (agents/bunyi.py). Naskah tidak ikut berubah.
 
     fmt = bentuk layar film BARU: "tegak" (9:16) atau "mendatar" (16:9); film yang naskahnya sudah ada memakai bentuk
     yang tersimpan di naskahnya. sets = jumlah latar minimal permintaan pengguna untuk film BARU (0 = terserah Claude).
@@ -2394,6 +2585,7 @@ def make(brief: str, out_dir: Path, seconds: int = 40, voice: str = "", model: s
         + ("; teks di layar" if script.get("teks_layar") else "")
         + ("; video promosi" if script.get("jenis") == "promosi" else "")
         + (f"; {len(options(script)['gambar'])} gambar pengguna" if options(script)["gambar"] else "")
+        + (f"; {len(options(script)['aset'])} aset Blender pengguna" if options(script)["aset"] else "")
         + (f"; {sum(1 for sc in scenes if _is_video(sc))} adegan video asli dari {len(options(script)['klip'])} klip"
            if options(script)["klip"] else "")
         + (f"; {len(_chapters(script))} bab" if _is_long(script) else ""))
@@ -2402,6 +2594,11 @@ def make(brief: str, out_dir: Path, seconds: int = 40, voice: str = "", model: s
     if unused:
         log(f"   WARNING klip {', '.join(unused)} tidak dipakai di adegan mana pun. Minta lewat catatan Tata ulang, "
             "misalnya: \"pakai video_2 di adegan 4\".")
+    idle = [a["id"] for a in options(script)["aset"] if not any(a["id"] in _used_props(script, i)
+                                                                for i, sc in enumerate(scenes) if not _is_video(sc))]
+    if idle:
+        log(f"   WARNING aset {', '.join(idle)} tidak dipakai di adegan mana pun. Minta lewat catatan Tata ulang, "
+            "misalnya: \"tampilkan blend_1 di adegan 2\".")
     have, need = sets_short(script)
     log(f"   latar: {have} tempat berbeda" + (f" (kamu meminta minimal {min_sets(script.get('latar_min'))})" if need else "")
         + (" — WARNING belum terpenuhi; minta tambahannya lewat catatan Tata ulang" if have < need else ""))
@@ -2457,6 +2654,28 @@ def make(brief: str, out_dir: Path, seconds: int = 40, voice: str = "", model: s
         w.setframerate(RATE)
         w.writeframes(bytes(pcm_all))
     captions_ass(all_words, out_dir / "teks.ass", _wide(script))
+
+    # 3b. efek suara: dirancang dari naskah jadi, dicampur di bawah narasi. Gagal = video memakai narasinya saja.
+    mixed = None
+    if sfx:
+        try:
+            mixed = bunyi.kerjakan(script, out_dir, [t["dur"] for t in timing], sfx, log,
+                                   lambda f, m="": prog("bunyi", f, m))
+        except Exception as e:   # noqa: BLE001 - efek suara hanya pelengkap: film tidak boleh gagal karenanya
+            why = str(e).strip().splitlines()[0][:300] if str(e).strip() else e.__class__.__name__
+            log(f"   WARNING efek suara dilewati: {why}")
+
+    # 3c. backsound: musik milik pengguna di belakang narasi (dan efek suara). Gagal = video tanpa backsound.
+    if music and music.get("berkas"):
+        try:
+            prog("bunyi", 0.95, "Memasang backsound ...")
+            mixed = bunyi.backsound(out_dir, sum(t["dur"] for t in timing), music["berkas"], music.get("volume"),
+                                    (out_dir / "efek.wav") if mixed else None, log) or mixed
+        except Exception as e:   # noqa: BLE001 - backsound hanya pelengkap: film tidak boleh gagal karenanya
+            why = str(e).strip().splitlines()[0][:300] if str(e).strip() else e.__class__.__name__
+            log(f"   WARNING backsound dilewati: {why}")
+    else:
+        (out_dir / "suara_musik.wav").unlink(missing_ok=True)
 
     # 4. render tiap adegan
     log("4/5 Blender merender adegan ...")
@@ -2515,7 +2734,8 @@ def make(brief: str, out_dir: Path, seconds: int = 40, voice: str = "", model: s
     else:
         (out_dir / "layar.ass").unlink(missing_ok=True)
     subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", "daftar.txt",
-                    "-i", "suara.wav", "-vf", ("ass=layar.ass," if layar else "") + "ass=teks.ass",
+                    "-i", mixed.name if mixed else "suara.wav",
+                    "-vf", ("ass=layar.ass," if layar else "") + "ass=teks.ass",
                     "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18",
                     "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", final.name],
                    check=True, cwd=str(out_dir), creationflags=B.NO_WINDOW)

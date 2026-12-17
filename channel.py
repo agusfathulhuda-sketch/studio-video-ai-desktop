@@ -76,6 +76,8 @@ DEFAULTS = {
         "engine": "film3d", "film_detik": 60, "film_format": "tegak", "film_kualitas": "standar",
         "film_latar_min": 0,   # jumlah latar minimal tiap film 3D (0 = Claude yang menentukan)
         "film_gaya": "", "film_teks_layar": False,   # gaya gambar (kunci films.GAYA) + teks di layar
+        "film_efek_suara": "sedang",                 # efek suara di bawah narasi (kunci films.EFEK_SUARA; "" = tanpa)
+        "film_musik": "", "film_musik_volume": 50,   # backsound: nama berkas di folder musik ("" = tanpa) + volume
     },
 }
 
@@ -288,7 +290,10 @@ def run_day(date: dt.date, force: bool = False, only_key: str | None = None, log
                                        v.get("el_voice") or "", v.get("el_model") or "",
                                        v.get("language") or "Bahasa Indonesia", v.get("film_format") or "tegak",
                                        v.get("film_latar_min"), gaya=v.get("film_gaya") or "",
-                                       teks_layar=bool(v.get("film_teks_layar")))
+                                       teks_layar=bool(v.get("film_teks_layar")),
+                                       efek_suara=v.get("film_efek_suara") or "",
+                                       musik=v.get("film_musik") or "",
+                                       musik_volume=v.get("film_musik_volume", 50))
                 else:
                     settings = {**v, "topic": ev["headline"], "content": content, "narration_mode": "rewrite",
                                 "brief_notes": brief_notes(s, ev, date),

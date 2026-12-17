@@ -50,17 +50,34 @@ pindah ke kunci di bawahnya dan mencatatnya di *Perpindahan kunci terakhir*. Uru
 
 | Menu | Untuk apa | Cara singkat |
 |---|---|---|
-| **Video satuan** | Video vertikal dari naskah atau materi produk | Isi topik/materi → **⚡ Langsung jadi video**, atau **✍️ Susun naskah dulu** kalau naskahnya mau diedit |
-| **🧊 Film 3D** | Film animasi 3D dari sebuah topik, sampai 10 menit; bisa disisipi video asli (rekaman produk, testimoni) | Isi topik dan pilihan film, unggah foto/video kalau ada → **🎬 Buat film 3D** |
+| **🧊 Film 3D** | Film animasi 3D dari sebuah topik, sampai 10 menit; bisa disisipi video asli (rekaman produk, testimoni) dan aset Blender buatan sendiri (produk 3D, maskot) | Isi topik dan pilihan film, unggah foto/video/aset 3D (`.blend` atau `.glb`) kalau ada → **🎬 Buat film 3D** |
+| **📖 Panduan** | Penjelasan tiap isian formulir Film 3D (video promosi, video asli, aset 3D, gaya gambar, efek suara, backsound, video panjang) | Dibaca saja; terbuka di jendela baru dari formulir |
 
 Yang perlu diketahui:
 
 - Film 3D butuh waktu lama (puluhan menit sampai beberapa jam, tergantung panjang film dan komputernya). Garis
   kemajuan kadang diam lama saat benda-benda sedang dirancang; itu normal.
 - Hasil tersimpan di komputer ini. Tombol **⬇️ Download MP4** ada di halaman tiap video/film.
-- Kalau hasilnya kurang pas, pakai **🔁 Tata ulang** (Film 3D) atau **🔁 Revisi naskah** (Video satuan) dan tulis
-  apa yang mau diubah.
+- Kalau hasilnya kurang pas, pakai **🔁 Tata ulang** dan tulis apa yang mau diubah.
+- **Efek suara** (suasana tempat dan bunyi kejadian di bawah narasi) dibuat ElevenLabs. Bunyi yang pernah dibuat
+  disimpan di pustaka dan dipakai lagi tanpa biaya; bunyi baru memakai ±10 kredit per detik. Tingkatnya (*Pelan /
+  Sedang / Keras / Tanpa*) bisa diganti di halaman film, panel **🔊 Efek suara**, tanpa merender ulang. Untuk bunyi
+  tertentu, tulis di Tata ulang, misalnya “adegan 3: suara hujannya lebih pelan”.
+- **Backsound** = musik milikmu sendiri di belakang narasi (pilih yang tersimpan atau unggah MP3/WAV/M4A/AAC di
+  formulir Film 3D; tanpa kredit). Volumenya menyesuaikan sendiri: mengecil selama narator bicara, naik saat jeda.
+  Angka 50 di penggeser volume = takaran yang disarankan. Musik dan volumenya bisa diganti di halaman film, panel
+  **🔊 Efek suara & backsound**, tanpa merender ulang. Pakai musik yang boleh kamu pakai (bebas royalti/berlisensi).
 - Kalau proses terputus (listrik mati, komputer tidur), buka lagi aplikasinya dan klik **▶ Lanjutkan**.
+- **Model `.glb`** (misalnya model produk dari tim desain) bisa langsung diunggah di isian aset 3D, tanpa membuka
+  Blender; teksturnya harus tertanam di dalam berkasnya.
+- **Aset Blender (`.blend`)**: satu berkas berisi satu aset, depannya menghadap sumbu −Y, ukurannya dalam meter.
+  Sebelum menyimpan di Blender, klik **File → External Data → Pack Resources** supaya teksturnya ikut. Pilih perannya
+  (produk/benda atau tokoh/maskot) saat mengunggah. Asetnya tampil apa adanya; tokoh buatan sendiri hanya bergerak
+  dengan gerakan yang ada di berkasnya (`diam`, `jalan`, dan gerakan bernama lain).
+- **Pratinjau aset 3D**: setelah berkasnya dipilih, tunggu ±10 detik sampai gambar modelnya muncul di bawah nama
+  berkas, lalu geser gambarnya untuk memutar modelnya. Kalau yang muncul tulisan merah, berkas itu tidak bisa dipakai
+  (alasannya tertulis): ganti berkasnya dulu. Ukuran aset di tiap adegan diatur otomatis supaya serasi dengan benda
+  lain; isian **Tinggi asli** boleh dikosongkan.
 
 ## Menutup aplikasi
 

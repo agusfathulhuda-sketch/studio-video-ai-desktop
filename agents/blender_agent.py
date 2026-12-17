@@ -387,15 +387,16 @@ def props() -> list[dict]:
 
 
 def prop_known(kind: str) -> bool:
-    """Benda bawaan, gambar milik pengguna (foto_1, foto_2, ...: tidak pernah dirancang Claude), atau benda koleksi."""
-    return (kind in catalog.PROPERTI or bool(re.fullmatch(r"foto_\d+", kind or ""))
+    """Benda bawaan, gambar milik pengguna (foto_1, foto_2, ...) atau aset Blender milik pengguna (blend_1, ...):
+    keduanya tidak pernah dirancang Claude; atau benda koleksi."""
+    return (kind in catalog.PROPERTI or bool(re.fullmatch(r"(?:foto|blend)_\d+", kind or ""))
             or (PROP_DIR / f"{kind}.json").exists())
 
 
 def prop_current(kind: str) -> bool:
     """Benda ini sudah rinci (bawaan mesin, gambar pengguna, atau rancangan generasi 2 berupa kode pemahat)?
     Rancangan generasi 1 (susunan bentuk dasar) dianggap usang: film baru merancangnya ulang."""
-    if kind in catalog.PROPERTI or re.fullmatch(r"foto_\d+", kind or ""):
+    if kind in catalog.PROPERTI or re.fullmatch(r"(?:foto|blend)_\d+", kind or ""):
         return True
     try:
         return bool(json.loads((PROP_DIR / f"{kind}.json").read_text(encoding="utf-8")).get("kode"))

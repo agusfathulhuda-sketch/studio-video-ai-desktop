@@ -12,18 +12,23 @@
   <header class="topbar">
     <nav class="nav">
       <a href="{{ url_for('index') }}" class="logo">🎬 Studio Video AI</a>
-      <a href="{{ url_for('index') }}" class="nav-link">Video satuan</a>
-      {% if youtube %}<a href="{{ url_for('channel_page') }}" class="nav-link">📅 Channel Harian</a>{% endif %}
+      {% if single %}<a href="{{ url_for('index') }}" class="nav-link">Video satuan</a>{% endif %}
       <a href="{{ url_for('film3d_page') }}" class="nav-link">🧊 Film 3D</a>
+      {% if youtube %}<a href="{{ url_for('channel_page') }}" class="nav-link">📅 Channel Harian</a>{% endif %}
+      {# alamat ditulis langsung: server yang belum dijalankan ulang belum mengenal rute ini #}
+      <a href="/panduan" class="nav-link">📖 Panduan</a>
       <a href="{{ url_for('settings_page') }}" class="nav-link">⚙️ Pengaturan API</a>
     </nav>
     <a class="keys" href="{{ url_for('settings_page') }}" title="Buka Pengaturan API">
       <span class="chip {{ 'ok' if keys.claude.ok else 'bad' }}" title="Agent naskah · model: {{ claude_model }}">
         {{ keys.claude.label }}</span>
-      <span class="chip {{ 'ok' if keys.elevenlabs else 'bad' }}" title="Suara (ElevenLabs)">
+      <span class="chip {{ 'ok' if keys.elevenlabs else 'bad' }}" title="Suara dan efek suara (ElevenLabs)">
         ElevenLabs {{ '✓' ~ keys.lebih.elevenlabs if keys.elevenlabs else '✗ key belum diisi' }}</span>
+      {# OpenAI hanya dipakai video 2D (halaman Video satuan / Channel Harian jenis 2D): tanpa keduanya tidak ditampilkan #}
+      {% if single or youtube %}
       <span class="chip {{ 'ok' if keys.openai else 'bad' }}" title="Ilustrasi: {{ image_model }} · Suara cadangan: {{ tts_model }}">
         OpenAI {{ '✓' ~ keys.lebih.openai if keys.openai else '✗ key belum diisi' }}</span>
+      {% endif %}
     </a>
   </header>
   <main>{% block content %}{% endblock %}</main>

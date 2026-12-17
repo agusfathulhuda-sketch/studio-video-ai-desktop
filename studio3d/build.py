@@ -58,6 +58,9 @@ DATAR = (SPEC.get("gaya") or os.environ.get("STUDIO3D_GAYA") or "") == "datar"
 # gambar milik pengguna (foto produk, logo, tangkapan layar): id -> {"berkas", "w", "h", "alpha"}; dipakai sebagai
 # `jenis` benda dan tampil APA ADANYA di papan yang selalu menghadap kamera (lihat p_gambar)
 GAMBAR = SPEC.get("gambar") or {}
+# aset Blender milik pengguna (.blend buatan sendiri: produk, tokoh/maskot, benda): id -> {"berkas", "objek", "kotak",
+# "tinggi", "fps", "animasi", "diam", "jalan", "peran"}; dipakai sebagai `jenis` benda dan tampil APA ADANYA (lihat p_aset)
+ASET = SPEC.get("aset") or {}
 # gerak tokoh: bawaan = gerak halus (pijakan kaki terkunci, peredam pegas); "lama" = cara sebelumnya (pembanding)
 GERAK_LAMA = (SPEC.get("gerak") or os.environ.get("STUDIO3D_GERAK") or "") == "lama"
 # gaya gambar tambahan: setelan tiap gaya. Gaya "" (realistis, bawaan) dan "datar" TIDAK ada di sini: jalurnya tidak
@@ -1637,6 +1640,8 @@ def extent(ob):
                         p = M @ Vector((float(cx), float(cy), float(cz)))
                         x0, x1, y0, y1, top = min(x0, p.x), max(x1, p.x), min(y0, p.y), max(y1, p.y), max(top, p.z)
         for ch in kids.get(o.name, []):
+            if "_isi_aset" in ch.keys():   # isi aset pengguna: ukurannya diwakili kotak ukurnya (lihat p_aset)
+                continue
             stack.append((ch, M @ ch.matrix_basis))
     if x0 > x1:
         return -0.05, 0.05, -0.05, 0.05, top
@@ -1665,6 +1670,8 @@ def bounds(ob):
                         p = M @ Vector((float(cx), float(cy), float(cz)))
                         r, top = max(r, math.hypot(p.x, p.y)), max(top, p.z)
         for ch in kids.get(o.name, []):
+            if "_isi_aset" in ch.keys():
+                continue
             stack.append((ch, M @ ch.matrix_basis))
     return r, top
 
@@ -1936,6 +1943,35 @@ def p_gambar(nm, rng, sc, col, it):
     return root
 
 
+def _berkas_aset(kind):
+    """Berkas .blend sebuah aset; kalau berkasnya hilang, adegan dihentikan dengan pesan yang jelas."""
+    p = Path(str(ASET[kind].get("berkas") or ""))
+    if not p.is_file():
+        raise RuntimeError(f"berkas aset '{kind}' tidak ditemukan ({p.name}). Aset itu tersimpan di folder film "
+                           "(aset/); kalau terhapus, buat film baru dan unggah lagi asetnya.")
+    return p
+
+
+def p_aset(nm, rng, sc, col, it):
+    """Aset Blender milik pengguna (berkas .blend buatan sendiri: produk, tokoh/maskot, benda). Asetnya TIDAK PERNAH
+    diubah: bentuk, bahan, dan warnanya seperti di berkasnya (`warna` diabaikan, tidak ikut gaya gambar), tidak pernah
+    dicerminkan; hanya diperbesar/diperkecil seragam, diletakkan, dan diputar di sumbu tegaknya. skala 1 = tinggi
+    `tinggi` meter (dari berkasnya atau isian pengguna). Gerakan bawaan asetnya (kalau ada) terus diputar: "diam"
+    sebagai dasar, "jalan" selama asetnya berpindah (`gerak`), dan gerakan bernama lewat aksi `animasi`."""
+    import aset as AS
+    kind = it.get("jenis")
+    a = ASET[kind]
+    _berkas_aset(kind)
+    root, baru, actions = AS.muat(a, nm, COLL, float(a.get("tinggi") or 1.0) * sc, asli=bool(GY and GY.get("pasca")))
+    nframes, fps = ANIM
+    spots = it.get("di") or []
+    awal = spots if spots and isinstance(spots[0], (int, float)) else (spots[0] if spots else None)
+    for note in AS.gerakkan(baru, a, actions, it.get("aksi") or [], fps, max(int(nframes), 1), awal=awal,
+                            tinggi=float(a.get("tinggi") or 1.0) * sc):
+        warn(f"aset '{kind}': {note}")
+    return root
+
+
 def face_camera():
     """Papan gambar pengguna selalu menghadap kamera (berputar di sumbu tegaknya saja): gambarnya tidak pernah
     terlihat dari belakang (tercermin) atau dari sudut yang terlalu miring."""
@@ -1956,6 +1992,8 @@ def prop_builder(kind):
     """Benda bawaan (fungsi p_*), gambar milik pengguna, atau benda rakitan dari koleksi props/."""
     if kind in GAMBAR:
         return p_gambar
+    if kind in ASET:
+        return p_aset
     if kind in PROPS:
         return _tipis(PROPS[kind]) if (GY and GY.get("garis") and kind in TIPIS) else PROPS[kind]
     if kind not in _PROP_CACHE:
@@ -2042,14 +2080,25 @@ class Thing:
         self.facing = facing
         self.s = h / 1.45  # supaya bisa diperlakukan seperti tokoh oleh kamera
 
+    langkah = False   # True = aset tokoh milik pengguna: badannya menghadap arah jalannya selama `gerak`
+
     def state(self, t):
         p, rz, tilt, sc, rock = self.base.copy(), 0.0, 0.0, 1.0, 0.0
+        belok = None
         for a in self.acts:
             s, e = float(a.get("mulai", 0)), float(a.get("selesai", a.get("mulai", 0) + 1))
             u = 0.0 if t <= s else 1.0 if t >= e else (t - s) / max(e - s, 1e-3)
             kind = a.get("jenis")
             if kind == "gerak" and a.get("ke"):
                 ke = list(a["ke"]) + [p.z] * (3 - len(a["ke"]))
+                if self.langkah and (Vector(ke[:2]) - p.xy).length > 0.15:
+                    # berbelok ke arah jalan di awal langkah, kembali ke arah semula setelah tiba (depan aset = -Y)
+                    dasar = belok[0] if (belok and s - belok[1] < 0.5) else 0.0
+                    th = math.atan2(ke[0] - p.x, -(ke[1] - p.y)) - self.facing
+                    th = dasar + (th - dasar + math.pi) % (2 * math.pi) - math.pi
+                    masuk = min(1.0, max(0.0, (t - s) / max(min(0.45, (e - s) * 0.3), 1e-3)))
+                    rz += th * (smooth(masuk) - smooth(min(1.0, max(0.0, (t - e) / 0.45))))
+                    belok = (th, e)
                 p = p.lerp(Vector(ke[:3]), smooth(u) if a.get("halus", True) else u)
             elif kind == "putar":
                 rz += math.radians(float(a.get("derajat", 360))) * u
@@ -2069,6 +2118,7 @@ class Thing:
                 sc *= 1 - smooth(u)
         return p, rz, tilt, sc, rock
 
+    dekat = None   # jarak kamera terdekat untuk benda ini (None = 1 m seperti biasa); diisi untuk aset kecil pengguna
     off = None   # tengah benda terhadap titik asalnya (diisi place_fixed): benda tak simetris tetap dibingkai di tengah
     wc = None    # garis tengah lingkaran yang memuat benda (lebar bingkai saat benda berputar)
 
@@ -2329,6 +2379,10 @@ def place_fixed(items, seed, actor_paths):
                         MOVE.append((cur - ext_, dst + ext_, rr, name))
                     cur = dst
             th = Thing(ob, (p.x, p.y, z), r, h, acts, facing)
+            if kind in ASET and ASET[kind].get("peran") == "tokoh":
+                th.langkah = True
+            if kind in ASET and max(h, 2 * r) < 0.6:   # produk kecil: kamera boleh mendekat sampai bendanya terbaca
+                th.dekat = max(0.25, 1.6 * max(h, 2 * r))
             th.name, th.fp, th.fr, th.flat = name, [c - p for c in pts], rr, flat
             th.kind = kind
             try:   # tengah & lebar sebenarnya (benda yang titik asalnya tidak di tengah: buah bertangkai, perahu berlayar)
@@ -4115,6 +4169,9 @@ def _frame(targets, times, kind, ang, lens, pitch=0.0):
     """
     B = BIDIKAN.get(kind, BIDIKAN["full"])
     with_actor = any(isinstance(x, Actor) for x in targets)
+    dmin = 1.0   # jarak kamera terdekat; aset kecil milik pengguna (produk) boleh dibidik lebih dekat (lihat Thing.dekat)
+    if targets and not with_actor and all(getattr(x, "dekat", None) for x in targets):
+        dmin = min(x.dekat for x in targets)
 
     def ext(x):
         if isinstance(x, Thing):
@@ -4160,7 +4217,7 @@ def _frame(targets, times, kind, ang, lens, pitch=0.0):
         tp = right * tp.dot(right) + fwd * ((min(deps) + max(deps)) / 2)
         depth = max(0.0, max((tp - p).dot(fwd) for p in ps))
         need = (max(deps) - min(deps)) * math.sin(pitch) + (z_hi - z_lo) * math.cos(pitch)
-        d = max(need * lens / SENSOR_H, width * lens / SENSOR_W + depth * math.cos(pitch), 1.0)
+        d = max(need * lens / SENSOR_H, width * lens / SENSOR_W + depth * math.cos(pitch), dmin)
         hv = d * SENSOR_H / lens
         slack = hv - need
         if slack / 2 > 0.3 * hv:
@@ -4169,7 +4226,7 @@ def _frame(targets, times, kind, ang, lens, pitch=0.0):
             tp = tp + fwd * ((slack / 2 - 0.3 * hv) / math.sin(pitch))
         return tp, (zmin + ztop) / 2, d
     depth = max(0.0, max((tp - p).dot(fwd) for p in ps))   # target yang lebih dekat ke kamera tampak lebih lebar
-    d = max((z_hi - z_lo) * lens / SENSOR_H, width * lens / SENSOR_W + depth, 1.0)
+    d = max((z_hi - z_lo) * lens / SENSOR_H, width * lens / SENSOR_W + depth, dmin)
     lz = (z_hi + z_lo) / 2
     hv = d * SENSOR_H / lens   # tinggi bidang gambar di jarak target
     if not with_actor and B["bawah"] is not None and hv > (z_hi - z_lo) * 1.03 and SENSOR_W < SENSOR_H:
@@ -4526,7 +4583,7 @@ def build_camera(track):
         cd.clip_start, cd.clip_end = 0.5, 2000
         cd.dof.use_dof = False
     # gaya sinematik: latar lebih kabur (lensa terbuka lebar); tidak dipakai kalau ada gambar milik pengguna
-    fokus = float(GY.get("fokus") or 0.0) if (GY and not PAPAN) else 0.0
+    fokus = float(GY.get("fokus") or 0.0) if (GY and not PAPAN and not ASET) else 0.0
     prev_q = None
     for f, (pos, look, lens, blur) in enumerate(track, start=1):
         q = (look - pos).to_track_quat("-Z", "Y")
@@ -4540,6 +4597,8 @@ def build_camera(track):
         cd.dof.aperture_fstop = 64.0 if blur <= 0 else max(1.2, 8.0 - 6.6 * min(blur, 1.0))
         if fokus:
             cd.dof.aperture_fstop = 4.0 if blur <= 0 else max(1.0, cd.dof.aperture_fstop * fokus)
+        if ASET and cd.dof.focus_distance < 0.9:   # bidikan sangat dekat ke aset kecil pengguna: seluruh bendanya tajam
+            cd.dof.aperture_fstop = max(cd.dof.aperture_fstop, 16.0)
         if iso:
             cd.ortho_scale = ISO_SKALA[f - 1]
             cd.keyframe_insert("ortho_scale", frame=f)
@@ -6324,7 +6383,8 @@ def iso_track(track):
         az = min(kandidat, key=lambda z: (halangan(z), selisih(z, az0)))
         d = arah(az)
         for cam, look, lens, _blur in seg:
-            ISO_SKALA.append(max((cam - look).length, 1.0) * max(SENSOR_W, SENSOR_H) / lens * lebar)
+            # aset kecil milik pengguna boleh dibidik lebih dekat dari 1 m (lihat Thing.dekat)
+            ISO_SKALA.append(max((cam - look).length, 0.25 if ASET else 1.0) * max(SENSOR_W, SENSOR_H) / lens * lebar)
             out.append((look + d * 150.0, look, lens, 0.0))
     return out
 

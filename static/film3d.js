@@ -1,6 +1,6 @@
 // Halaman film 3D: status pekerjaan, video hasil, daftar adegan + catatan, tombol Tata ulang, riwayat.
 // Harus sama dengan APP_VERSION di app.py.
-const APP_VERSION = '2.17';
+const APP_VERSION = '2.23';
 const root = document.querySelector('.film');
 const fid = root.dataset.fid;
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -81,6 +81,10 @@ function renderStatus() {
   $('#resume').disabled = blocked;
   $('#restage').disabled = blocked || !complete;
   $('#rerender').disabled = blocked || !film.scenes.length;
+  if ($('#sound-apply')) {
+    $('#sound-apply').disabled = blocked || !complete;
+    $('#sound-apply').title = complete ? '' : 'Bisa dipakai setelah videonya jadi';
+  }
   $('#restage').title = complete ? '' : 'Bisa dipakai setelah render pertama selesai';
   if (!film.blender) showError('Blender belum ada di folder "blender" proyek ini, jadi film belum bisa dirender.');
   else if (other && !st.running) showError(`Film lain (${other}) masih diproses. Tombol di halaman ini aktif lagi setelah film itu selesai.`);
@@ -175,6 +179,12 @@ function renderScenes() {
       + (s.figuran ? ` · ${s.figuran} figuran` : ''), klip].filter(Boolean).join(' · ');
     $('.f-narration', el).textContent = s.narasi || (s.klip && s.klip.asli ? '(narator diam: suara asli video)' : '');
     $('.f-narration', el).title = s.bukti ? `Yang seharusnya terlihat: ${s.bukti}` : '';
+    const bunyi = $('.f-bunyi', el);       // efek suara adegan ini (halaman dari server versi lama belum punya)
+    if (bunyi) {
+      const names = film.efek_suara ? (s.bunyi || []) : [];
+      bunyi.hidden = !names.length;
+      bunyi.textContent = names.length ? `🔊 ${names.map((n) => n.replace(/_/g, ' ')).join(' · ')}` : '';
+    }
     const img = $('.f-poster img', el);
     if (s.poster && img.dataset.src !== s.poster) { img.src = s.poster; img.dataset.src = s.poster; }
     img.hidden = !s.poster;
@@ -338,6 +348,7 @@ function renderHistory() {
     if ((h.benda || []).length) facts.push(`Benda dirancang ulang: ${h.benda.join(', ')}`);
     if ((h.narasi || []).length) facts.push(`Suara dibuat ulang untuk adegan: ${h.narasi.join(', ')}`);
     if ((h.teks || []).length) facts.push(`Teks di layar diubah di adegan: ${h.teks.join(', ')} (tanpa render ulang)`);
+    if ((h.bunyi || []).length) facts.push(`Efek suara diubah di adegan: ${h.bunyi.join(', ')} (tanpa render ulang)`);
     if (facts.length) {
       const p = document.createElement('p');
       p.className = 'hint small';
@@ -432,6 +443,70 @@ $('#restage').addEventListener('click', async () => {
 $('#rerender').addEventListener('click', async () => {
   if (!confirm('Render ulang SEMUA adegan dengan naskah dan suara yang sama? Ini memakan waktu seperti render pertama.')) return;
   if (await run('render_ulang', {kualitas: $('#quality').value})) window.scrollTo({top: 0, behavior: 'smooth'});
+});
+
+// backsound: angka di samping penggeser volume, dengarkan dulu musik yang dipilih, unggah musik baru
+const musicPick = $('#music-name');
+function musicLabel() {
+  const v = +$('#music-volume').value;
+  $('#music-volume-num').textContent = v === 50 ? '50 (otomatis, disarankan)' : v === 0 ? '0 (tanpa musik)'
+    : `${v} (${v < 50 ? 'lebih pelan' : 'lebih keras'})`;
+}
+function musicPreview() {
+  const audio = $('#music-preview');
+  audio.pause();
+  audio.hidden = !musicPick.value;
+  if (musicPick.value) audio.src = `/musik/${encodeURIComponent(musicPick.value)}`;
+  else audio.removeAttribute('src');
+}
+if (musicPick) {
+  $('#music-volume').addEventListener('input', musicLabel);
+  musicPick.addEventListener('change', musicPreview);
+  musicLabel();
+  musicPreview();
+  $('#music-upload').addEventListener('change', async (ev) => {
+    const input = ev.target, file = input.files[0], note = $('#music-upload-note');
+    if (!file) return;
+    const before = note.dataset.asal || (note.dataset.asal = note.textContent);
+    note.textContent = `⏳ Mengunggah dan memeriksa ${file.name} …`;
+    input.disabled = true;
+    try {
+      const fd = new FormData();
+      fd.append('musik', file);
+      const r = await fetch('/api/musik', {method: 'POST', body: fd, headers: {'X-Studio': '1'}});
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok || body.ok === false) throw new Error(body.error || `HTTP ${r.status}`);
+      if (![...musicPick.options].some((o) => o.value === body.nama)) musicPick.add(new Option(body.nama, body.nama));
+      musicPick.value = body.nama;
+      musicPreview();
+      $('#music-missing')?.remove();
+      note.textContent = `✓ ${body.nama} tersimpan dan terpilih. Klik Terapkan untuk memasangnya di film ini.`;
+    } catch (e) {
+      note.textContent = `⚠️ ${e.message || 'Unggahan gagal.'} ${before}`;
+    } finally {
+      input.disabled = false;
+      input.value = '';
+    }
+  });
+}
+
+$('#sound-apply')?.addEventListener('click', async () => {
+  const level = $('#sound-level').value;
+  const body = {tingkat: level};
+  let ask = level
+    ? 'Terapkan efek suara ini? Videonya digabung ulang (tanpa merender adegan). Bunyi yang belum ada di pustaka dibuat ElevenLabs dan memakai sedikit kredit.'
+    : 'Hilangkan efek suara dari film ini? Videonya digabung ulang dengan narasi saja.';
+  if (musicPick) {
+    body.musik_volume = +$('#music-volume').value;
+    body.musik = body.musik_volume > 0 ? musicPick.value : '';
+    const sfx = level ? `efek suara "${level}"` : 'tanpa efek suara';
+    const music = body.musik ? `backsound "${body.musik}" (volume ${body.musik_volume})` : 'tanpa backsound';
+    ask = `Terapkan ${sfx} dan ${music}? Videonya digabung ulang (tanpa merender adegan).`
+      + (level ? ' Bunyi efek yang belum ada di pustaka dibuat ElevenLabs dan memakai sedikit kredit.' : '')
+      + (body.musik ? ' Backsound tidak memakai kredit.' : '');
+  }
+  if (!confirm(ask)) return;
+  if (await run('bunyi', body)) window.scrollTo({top: 0, behavior: 'smooth'});
 });
 
 $('#notes').addEventListener('input', saveDraft);

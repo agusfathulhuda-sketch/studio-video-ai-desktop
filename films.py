@@ -10,8 +10,12 @@ terminal ikut tampil di halaman. Berkas tambahan yang dipakai halaman:
   youtube.json   status upload film ini ke YouTube (dari panel "Upload ke YouTube" di halaman film)
   gambar.json    gambar milik pengguna (foto produk, logo) yang ditampilkan di film: aset/foto_N.png
   video.json     klip video ASLI milik pengguna yang disisipkan di antara adegan animasi: aset/video_N.<ext>
+  blend.json     aset Blender milik pengguna (.blend buatan sendiri: produk, tokoh/maskot) yang dipakai di adegan:
+                 aset/blend_N.blend + gambar cuplikannya aset/blend_N_lihat.jpg
+  bunyi.json     rencana efek suara tiap adegan (agents/bunyi.py); efek.wav + suara_efek.wav = hasil campurannya
 Hanya SATU film yang diproses dalam satu waktu (Blender memakai seluruh prosesor).
 """
+import hashlib
 import os
 import re
 import shutil
@@ -22,12 +26,13 @@ import traceback
 from pathlib import Path
 
 from agents import blender_agent as B
-from agents import director3d, klip_asli, youtube_agent
-from config import FFMPEG
+from agents import aset_blender, bunyi, director3d, klip_asli, youtube_agent
+from config import ASSETS_DIR, FFMPEG
 from projects_store import process_alive, read_json, write_json
 
 FID_RE = re.compile(r"^[a-z0-9_]{1,40}$")
 POSTER_RE = re.compile(r"^adegan_\d{2,3}/poster\.jpg$")
+BLEND_LOOK_RE = re.compile(r"^aset/blend_\d{1,2}_lihat\.jpg$")   # gambar cuplikan aset Blender pengguna
 QUALITIES = {
     "cepat": "Cepat — untuk mencoba (bayangan lebih kasar)",
     "standar": "Standar — seimbang (disarankan)",
@@ -38,10 +43,17 @@ FORMATS = {
     "tegak": "Tegak 9:16 — Shorts / Reels / TikTok",
     "mendatar": "Mendatar 16:9 — video YouTube biasa",
 }
-MODES = {"buat": "Membuat film", "lanjut": "Melanjutkan", "tata_ulang": "Tata ulang", "render_ulang": "Render ulang"}
+MODES = {"buat": "Membuat film", "lanjut": "Melanjutkan", "tata_ulang": "Tata ulang", "render_ulang": "Render ulang",
+         "bunyi": "Efek suara & backsound"}
 DEFAULTS = {"nama": "", "cerita": "", "detik": 40, "kualitas": "standar", "suara": "", "model": "",
             "bahasa": "Bahasa Indonesia", "format": "tegak", "latar_min": 0, "gaya": "", "teks_layar": False,
-            "jenis": ""}
+            "jenis": "", "efek_suara": "", "musik": "", "musik_volume": bunyi.MUSIK_VOLUME}
+EFEK_SUARA = bunyi.TINGKAT   # efek suara di bawah narasi: "" = tanpa (film lama), "pelan" | "sedang" | "keras"
+# backsound: berkas musik milik pengguna di folder assets/ (folder yang sama dengan musik latar video 2D);
+# film menyimpan NAMA berkasnya ("" = tanpa backsound) + volume 0..100 (50 = takaran otomatis)
+MUSIK_DIR = ASSETS_DIR
+MUSIK_EKSTENSI = bunyi.MUSIK_EKSTENSI
+MUSIK_MAKS_MB = 100
 GAYA = director3d.GAYA       # gaya gambar: "" = realistis (bawaan), "auto" = Claude memilih, "datar", "clay", ...
 JENIS = director3d.JENIS     # jenis video: "" = cerita/penjelasan | "promosi"
 IMAGES_MAX = director3d.IMAGES_MAX
@@ -51,6 +63,9 @@ VIDEO_EXT = klip_asli.EXT    # klip video asli milik pengguna (rekaman produk, t
 VIDEO_MAX = klip_asli.MAKS
 VIDEO_SUARA = klip_asli.SUARA          # "narator" = narator bicara di atasnya | "asli" = suara videonya sendiri
 VIDEO_TAMPILAN = klip_asli.TAMPILAN    # "utuh" = seluruh gambar tampil | "penuh" = memenuhi layar (tepi terpotong)
+BLEND_EXT = aset_blender.EXT     # aset Blender milik pengguna (.blend buatan sendiri) yang dipakai di adegan
+BLEND_MAX = director3d.ASET_MAKS
+BLEND_PERAN = aset_blender.PERAN       # "benda" = produk / benda | "tokoh" = tokoh / maskot
 SETS_MAX = director3d.SETS_MAX   # jumlah latar minimal terbesar yang bisa diisi di formulir
 NOTES_MAX = 12000
 
@@ -64,6 +79,8 @@ STAGES = {
     "ada": {"suara": (0, 2), "render": (2, 97), "gabung": (97, 100)},
     "tata_ulang": {"storyboard": (0, 12), "koreksi": (12, 36), "benda": (36, 44), "periksa": (44, 50),
                    "suara": (50, 52), "render": (52, 98), "gabung": (98, 100)},
+    # hanya efek suara yang dikerjakan (tingkatnya diubah / film lama diberi efek suara): tidak ada yang dirender
+    "bunyi": {"suara": (0, 4), "bunyi": (4, 70), "render": (70, 72), "gabung": (72, 100)},
 }
 
 # Server yang masih memegang kode LAMA di memori tidak boleh mengerjakan film: isian naskah yang belum dikenalnya
@@ -253,20 +270,160 @@ def videos(fid: str) -> list[dict]:
     return [v for v in rows if isinstance(v, dict) and Path(str(v.get("berkas") or "")).is_file()]
 
 
+def _bukan_aset(ext: str) -> str:
+    return ("yang bisa dipakai hanya berkas Blender (.blend) atau model .glb"
+            + (" — model .gltf terdiri dari beberapa berkas: ekspor ulang sebagai .glb (satu berkas)" if ext == ".gltf" else ""))
+
+
+PUTAR_ARAH = 12                       # pratinjau aset di formulir: dirender dari sekian arah mengelilinginya
+_PRATINJAU = threading.Lock()         # satu pratinjau sekaligus (tiap pratinjau menjalankan Blender)
+
+
+def preview_asset(name: str, path: Path) -> dict:
+    """Pratinjau satu aset 3D di formulir, SEBELUM film dibuat. Berkasnya diperiksa persis seperti saat film dibuat
+    (model .glb diubah dulu ke .blend), lalu dirender dari PUTAR_ARAH arah supaya bisa dilihat dari semua sisi.
+    Tidak ada yang disimpan: semua berkas sementaranya dihapus pemanggil (folder `path`).
+
+    -> {"ok": True, "nama", "ukuran_cm": [lebar, dalam, tinggi], "ukuran_wajar": bool, "segitiga", "animasi": [nama],
+        "diam", "jalan", "tulang", "bergerak", "peringatan": [...], "putar": [data URL gambar JPEG, ...]}
+       atau {"ok": False, "pesan": alasan yang bisa dibaca pengguna}."""
+    import base64
+    name = Path(name or "").name
+    ext = Path(name).suffix.lower()
+    if ext not in BLEND_EXT:
+        return {"ok": False, "pesan": _bukan_aset(ext)}
+    path = Path(path)
+    look, spin = Path(str(path) + "_lihat.jpg"), Path(str(path) + "_putar")
+    try:
+        with _PRATINJAU:
+            if ext in aset_blender.GLB:
+                asal, path = path, Path(str(path) + ".blend")
+                aset_blender.ubah_glb(asal, path)
+            info = aset_blender.periksa(path, look, spin, PUTAR_ARAH)
+    except ValueError as e:
+        return {"ok": False, "pesan": str(e)}
+    shots = sorted(spin.glob("putar_*.jpg")) if spin.is_dir() else []
+    if len(shots) != PUTAR_ARAH:      # gambar putarnya tidak lengkap: cukup satu gambar cuplikan
+        shots = [look] if look.is_file() else []
+    views = []
+    for p in shots:
+        try:
+            views.append("data:image/jpeg;base64," + base64.b64encode(p.read_bytes()).decode("ascii"))
+        except OSError:
+            continue
+    lo, hi = aset_blender.WAJAR["benda"]
+    return {"ok": True, "nama": name[:120], "ukuran_cm": [round(float(v) * 100, 1) for v in info["ukuran"]],
+            "ukuran_wajar": lo <= float(info["ukuran"][2]) <= hi, "segitiga": int(info.get("segitiga") or 0),
+            "animasi": [str(x.get("nama")) for x in info.get("animasi") or [] if isinstance(x, dict)],
+            "diam": info.get("diam") or "", "jalan": info.get("jalan") or "", "tulang": bool(info.get("tulang")),
+            "bergerak": int(info.get("bergerak") or 0), "peringatan": [str(x) for x in info.get("catatan") or []],
+            "putar": views}
+
+
+def read_assets(uploads: list[tuple]) -> tuple[list[dict], list[str]]:
+    """Periksa aset 3D unggahan pengguna (.blend, atau model .glb yang diubah dulu ke .blend) SEBELUM film dibuat
+    (Blender membukanya di latar belakang; beberapa detik per berkas).
+
+    uploads = [(nama berkas, path berkas sementara, keterangan, peran, tinggi di film dalam cm atau "")].
+    Mengembalikan (aset siap simpan, daftar kesalahan). Berkasnya tidak diubah sama sekali."""
+    out, errors = [], []
+    for name, path, note, peran, tinggi in uploads:
+        name = Path(name or "").name
+        if not name:
+            continue
+        if len(out) >= BLEND_MAX:
+            errors.append(f"{name}: paling banyak {BLEND_MAX} aset Blender per film")
+            continue
+        ext = Path(name).suffix.lower()
+        if ext not in BLEND_EXT:
+            errors.append(f"{name}: {_bukan_aset(ext)}")
+            continue
+        peran = peran if peran in BLEND_PERAN else "benda"
+        look = Path(str(path) + "_lihat.jpg")
+        asal = ""
+        try:
+            if ext in aset_blender.GLB:     # model .glb: diubah dulu ke .blend (apa adanya); aslinya ikut disimpan
+                asal, path = str(path), Path(str(path) + ".blend")
+                aset_blender.ubah_glb(asal, path)
+            info = aset_blender.periksa(path, look)
+        except ValueError as e:
+            errors.append(f"{name}: {e}")
+            continue
+        meter, ket = aset_blender.tinggi_film(info, peran, tinggi)
+        out.append({"nama": name[:120], "catatan": " ".join((note or "").split())[:500], "path": str(path),
+                    "ukuran_dari": aset_blender.sumber_tinggi(info, peran, tinggi),
+                    "look": str(look) if look.is_file() else "", "peran": peran, "tinggi": meter, "info": info,
+                    **({"asal": asal} if asal else {}),
+                    "peringatan": [str(x) for x in info.get("catatan") or []] + ([ket] if ket else [])})
+    return out, errors
+
+
+def save_assets(fid: str, assets: list[dict]) -> list[dict]:
+    """Pindahkan aset hasil read_assets ke folder film (aset/blend_N.blend, berkas ASLI + gambar cuplikannya) dan
+    catat di blend.json. Mengembalikan daftar asetnya (bentuk yang dipakai sutradara)."""
+    d = film_dir(fid)
+    rows = []
+    if assets:
+        (d / "aset").mkdir(exist_ok=True)
+    for n, a in enumerate(assets, start=1):
+        full = d / "aset" / f"blend_{n}.blend"
+        shutil.move(a["path"], full)
+        if a.get("asal"):                   # model .glb asli pengguna disimpan di samping hasil ubahannya
+            shutil.move(a["asal"], d / "aset" / f"blend_{n}.glb")
+        look = d / "aset" / f"blend_{n}_lihat.jpg"
+        if a["look"]:
+            shutil.move(a["look"], look)
+        info = a["info"]
+        rows.append({"id": f"blend_{n}", "nama": a["nama"], "catatan": a["catatan"], "berkas": str(full),
+                     "lihat": str(look) if a["look"] else "", "peran": a["peran"], "tinggi": a["tinggi"],
+                     "ukuran_dari": a.get("ukuran_dari") or "berkas",
+                     "objek": info["objek"], "kotak": info["kotak"], "ukuran": info["ukuran"], "fps": info["fps"],
+                     "animasi": info.get("animasi") or [], "diam": info.get("diam") or "",
+                     "jalan": info.get("jalan") or "", "tulang": bool(info.get("tulang")),
+                     "bergerak": int(info.get("bergerak") or 0), "segitiga": int(info.get("segitiga") or 0),
+                     "peringatan": a["peringatan"], **({"sumber": f"blend_{n}.glb"} if a.get("asal") else {})})
+    if rows:
+        write_json(d / "blend.json", rows)
+    return rows
+
+
+def assets(fid: str) -> list[dict]:
+    """Aset Blender yang disimpan bersama film (hanya yang berkasnya masih ada). Folder film yang dipindahkan tetap
+    terbaca: berkasnya dicari lagi di folder aset film itu."""
+    d = film_dir(fid)
+    out = []
+    for a in read_json(d / "blend.json", []) or []:
+        if not isinstance(a, dict):
+            continue
+        a = dict(a)
+        for key in ("berkas", "lihat"):
+            p = Path(str(a.get(key) or ""))
+            if a.get(key) and not p.is_file() and (d / "aset" / p.name).is_file():
+                a[key] = str(d / "aset" / p.name)
+        if Path(str(a.get("berkas") or "")).is_file():
+            out.append(a)
+    return out
+
+
 def film_options(fid: str) -> dict:
-    """Pilihan film untuk sutradara: gaya gambar, teks di layar, jenis video, gambar & klip video pengguna."""
+    """Pilihan film untuk sutradara: gaya gambar, teks di layar, jenis video, gambar, klip video & aset Blender
+    pengguna."""
     info = settings(fid)
     return director3d.options({"gaya": info.get("gaya"), "teks_layar": info.get("teks_layar"),
-                               "jenis": info.get("jenis"), "gambar": images(fid), "klip": videos(fid)})
+                               "jenis": info.get("jenis"), "gambar": images(fid), "klip": videos(fid),
+                               "aset": assets(fid)})
 
 
 def create(nama: str, cerita: str, detik: int, kualitas: str, suara: str, model: str, bahasa: str,
-           bentuk: str = "tegak", latar_min=0, gaya: str = "", teks_layar: bool = False, jenis: str = "") -> str:
+           bentuk: str = "tegak", latar_min=0, gaya: str = "", teks_layar: bool = False, jenis: str = "",
+           efek_suara: str = "", musik: str = "", musik_volume=bunyi.MUSIK_VOLUME) -> str:
     """Buat folder film baru + film.json. Mengembalikan id film. bentuk = "tegak" (9:16) | "mendatar" (16:9).
+    efek_suara = "" tanpa efek suara | "pelan" | "sedang" | "keras" (kunci EFEK_SUARA).
+    musik = nama berkas backsound di folder musik (music_files(); "" = tanpa), musik_volume = 0..100.
     latar_min = jumlah latar (lokasi) minimal yang diminta pengguna; 0 / kosong = Claude yang menentukan.
     gaya = gaya gambar (kunci GAYA: "" realistis, "auto" = Claude memilih, "datar", "anime", ...); teks_layar = balon kata/label/kartu angka di atas gambar;
     jenis = "" cerita/penjelasan | "promosi". Gambar pengguna disimpan sesudahnya dengan save_images(), klip video
-    asli dengan save_videos()."""
+    asli dengan save_videos(), aset Blender dengan save_assets()."""
     first = (cerita.strip().splitlines() or [""])[0]
     base = _slug(nama) or _slug(first) or "film"
     fid, k = base, 2
@@ -279,8 +436,101 @@ def create(nama: str, cerita: str, detik: int, kualitas: str, suara: str, model:
                                  "format": bentuk if bentuk in FORMATS else "tegak",
                                  "latar_min": director3d.min_sets(latar_min),
                                  "gaya": gaya if gaya in GAYA else "", "teks_layar": bool(teks_layar),
-                                 "jenis": jenis if jenis in JENIS else "", "dibuat": time.time()})
+                                 "jenis": jenis if jenis in JENIS else "",
+                                 "efek_suara": efek_suara if efek_suara in bunyi.TINGKAT_DB else "",
+                                 "musik": musik if musik in music_files() else "",
+                                 "musik_volume": bunyi.volume_musik(musik_volume),
+                                 "dibuat": time.time()})
     return fid
+
+
+def music_files() -> list[str]:
+    """Berkas musik yang bisa dipakai sebagai backsound (nama berkas di folder musik, urut abjad)."""
+    try:
+        return sorted((p.name for p in MUSIK_DIR.iterdir()
+                       if p.is_file() and p.suffix.lower() in MUSIK_EKSTENSI and not p.name.startswith(".")),
+                      key=str.lower)
+    except OSError:
+        return []
+
+
+def music_name(name) -> str:
+    """Nama backsound yang tersimpan -> nama itu kalau masih berupa nama berkas musik yang wajar, selain itu "".
+    (Berkasnya sendiri boleh sudah tidak ada: itu dilaporkan saat filmnya digabung.)"""
+    name = str(name or "")
+    ok = name and Path(name).name == name and Path(name).suffix.lower() in MUSIK_EKSTENSI and not name.startswith(".")
+    return name if ok else ""
+
+
+def check_music(src: Path, original: str) -> str:
+    """Periksa satu berkas musik unggahan (sudah ada di `src`) tanpa menyimpannya. Mengembalikan namanya yang
+    sudah dirapikan (tanpa ekstensi); ValueError (pesan untuk pengguna) kalau bukan musik yang bisa dipakai."""
+    label = Path(str(original or "").replace("\\", "/")).name or "musik"
+    ext = Path(label).suffix.lower()
+    if ext not in MUSIK_EKSTENSI:
+        raise ValueError(f"Backsound \"{label[:60]}\": jenis berkas ini tidak didukung. Pakai "
+                         + ", ".join(e.lstrip(".").upper() for e in MUSIK_EKSTENSI) + ".")
+    size = src.stat().st_size
+    if size > MUSIK_MAKS_MB * 1024 * 1024:
+        raise ValueError(f"Backsound \"{label[:60]}\": berkasnya {size / 1048576:.0f} MB, paling besar "
+                         f"{MUSIK_MAKS_MB} MB.")
+    try:
+        bunyi.periksa_musik(src)
+    except ValueError as e:
+        raise ValueError(f"Backsound \"{label[:60]}\": {e}.") from e
+    stem = re.sub(r"\s+", " ", re.sub(r"[^\w \-]+", " ", Path(label).stem)).strip(" -_")[:60].strip(" -_") or "musik"
+    if re.fullmatch(r"(?i)(con|prn|aux|nul|com\d|lpt\d)", stem):
+        stem = "musik " + stem
+    return stem
+
+
+def save_music(src: Path, original: str) -> str:
+    """Simpan satu berkas musik unggahan (sudah ada di `src`) ke folder musik. Mengembalikan nama berkasnya di sana.
+    ValueError (pesan untuk pengguna) kalau bukan berkas musik yang bisa dipakai. Berkas yang isinya sama dengan
+    yang sudah ada tidak disimpan dua kali; nama yang sama dengan isi lain mendapat akhiran angka."""
+    stem = check_music(src, original)
+    ext = Path(str(original or "")).suffix.lower()
+    size = src.stat().st_size
+
+    def digest(p: Path) -> str:
+        h = hashlib.sha1()
+        with open(p, "rb") as fh:
+            for part in iter(lambda: fh.read(1 << 20), b""):
+                h.update(part)
+        return h.hexdigest()
+
+    MUSIK_DIR.mkdir(exist_ok=True)
+    mine, name, k = None, stem + ext, 2
+    while (MUSIK_DIR / name).exists():
+        old = MUSIK_DIR / name
+        if old.is_file() and old.stat().st_size == size:
+            mine = mine or digest(src)
+            if digest(old) == mine:
+                return name
+        name, k = f"{stem}-{k}{ext}", k + 1
+    tmp = MUSIK_DIR / (name + ".tmp_unggah")
+    shutil.copyfile(src, tmp)
+    os.replace(tmp, MUSIK_DIR / name)
+    return name
+
+
+def set_music(fid: str, name, volume) -> None:
+    """Ubah backsound film ("" = tanpa) dan volumenya. Berlaku saat videonya digabung lagi (mode "bunyi")."""
+    write_json(film_dir(fid) / "film.json", {**(read_json(film_dir(fid) / "film.json", {}) or {}),
+                                             "musik": name if name in music_files() else "",
+                                             "musik_volume": bunyi.volume_musik(volume)})
+
+
+def music_of(info: dict) -> dict | None:
+    """Backsound film dari pengaturannya: {"berkas", "volume"} untuk sutradara, None = tanpa backsound."""
+    name, volume = music_name(info.get("musik")), bunyi.volume_musik(info.get("musik_volume"))
+    return {"berkas": MUSIK_DIR / name, "volume": volume} if name and volume > 0 else None
+
+
+def set_sound(fid: str, level: str) -> None:
+    """Ubah tingkat efek suara film ("" = tanpa). Berlaku saat videonya digabung lagi (mode "bunyi")."""
+    write_json(film_dir(fid) / "film.json", {**(read_json(film_dir(fid) / "film.json", {}) or {}),
+                                             "efek_suara": level if level in bunyi.TINGKAT_DB else ""})
 
 
 def _script(d: Path) -> dict | None:
@@ -301,11 +551,13 @@ def versions(d: Path, script: dict | None) -> list[str]:
 
 
 def servable(fid: str, name: str) -> bool:
-    """Berkas yang boleh diberikan ke halaman: video jadi, versi lama, dan gambar kecil tiap adegan."""
+    """Berkas yang boleh diberikan ke halaman: video jadi, versi lama, gambar kecil tiap adegan, dan gambar cuplikan
+    aset Blender pengguna."""
     d = film_dir(fid)
     script = _script(d)
     final = director3d.final_path(d, script).name if script else ""
-    return bool(POSTER_RE.match(name)) or name == final or name in versions(d, script)
+    return (bool(POSTER_RE.match(name)) or bool(BLEND_LOOK_RE.match(name)) or name == final
+            or name in versions(d, script))
 
 
 def list_films() -> list[dict]:
@@ -522,6 +774,34 @@ def _keep_version(d: Path) -> str:
 
 
 # ------------------------------------------------------------------ tampilan untuk halaman
+def _assets_view(fid: str, script: dict | None) -> list[dict]:
+    """Aset Blender film ini untuk halaman film: nama, peran, ukuran di film, gerakan, dan di adegan mana tampil."""
+    rows = assets(fid)
+    if not rows:
+        return []
+    where: dict[str, list[int]] = {}
+    if script:
+        sets = {x.get("id"): {p.get("jenis") for p in x.get("properti") or []} for x in script.get("lokasi") or []}
+        first = next(iter(sets.values()), set())
+        for i, sc in enumerate(script.get("adegan") or []):
+            v = sc.get("video") if isinstance(sc.get("video"), dict) else {}
+            if v.get("id"):
+                continue
+            for kind in sets.get(sc.get("lokasi"), first):
+                where.setdefault(kind, []).append(i + 1)
+    out = []
+    for a in rows:
+        look = Path(str(a.get("lihat") or ""))
+        out.append({"id": a["id"], "nama": a.get("nama") or "", "catatan": a.get("catatan") or "",
+                    "peran": "tokoh / maskot" if a.get("peran") == "tokoh" else "produk / benda",
+                    "tinggi_cm": round(float(a.get("tinggi") or 0) * 100, 1), "kira": a.get("ukuran_dari") == "bawaan",
+                    "animasi": [str(x.get("nama")) for x in a.get("animasi") or [] if isinstance(x, dict)],
+                    "peringatan": [str(x) for x in a.get("peringatan") or []],
+                    "lihat": f"/film3d/{fid}/file/aset/{look.name}?v={int(look.stat().st_mtime)}" if look.is_file() else None,
+                    "adegan": where.get(a["id"], []), "ada_naskah": bool(script)})
+    return out
+
+
 def view(fid: str) -> dict:
     d = film_dir(fid)
     script = _script(d)
@@ -535,6 +815,7 @@ def view(fid: str) -> dict:
     klip = {k["id"]: k for k in director3d.options(script)["klip"]} if script else {}
     if script:
         times = director3d.scene_times(d, len(script["adegan"]))
+        sounds = bunyi.nama_adegan(d, len(script["adegan"]))
         for i, a in enumerate(script["adegan"]):
             v = a.get("video") if isinstance(a.get("video"), dict) else {}
             k = klip.get(v.get("id"))
@@ -552,6 +833,7 @@ def view(fid: str) -> dict:
                           if poster else None,
                 "figuran": sum(int(g.get("ditempatkan", 0)) for g in fig),
                 "catatan_mesin": [str(m) for m in (rep.get("serius") or []) + (rep.get("peringatan") or [])][:6],
+                "bunyi": sounds[i],   # nama efek suara adegan ini ([] = belum dirancang / tanpa efek suara)
                 # adegan yang memutar klip video asli pengguna (None = adegan animasi)
                 "klip": {"id": k["id"], "nama": k["nama"], "dari": v.get("dari") or 0, "sampai": v.get("sampai") or 0,
                          "asli": k["suara"] == "asli"} if k else None,
@@ -577,10 +859,15 @@ def view(fid: str) -> dict:
         "gaya_label": GAYA.get((script if script else info).get("gaya") or "", GAYA[""]).split(" — ")[0],
         "teks_layar": bool((script if script else info).get("teks_layar")),
         "jenis_label": JENIS.get((script if script else info).get("jenis") or "", JENIS[""]),
+        "efek_suara": info["efek_suara"] if info.get("efek_suara") in bunyi.TINGKAT_DB else "",
+        "musik": music_name(info.get("musik")),
+        "musik_volume": bunyi.volume_musik(info.get("musik_volume")),
+        "musik_ada": bool(music_name(info.get("musik"))) and (MUSIK_DIR / music_name(info.get("musik"))).is_file(),
         "gambar": [{"id": g["id"], "nama": g.get("nama") or "", "catatan": g.get("catatan") or ""} for g in images(fid)],
         "klip": [{"id": k["id"], "nama": k.get("nama") or "", "catatan": k.get("catatan") or "",
                   "durasi": float(k.get("durasi") or 0), "asli": k.get("suara") == "asli",
                   "adegan": [s["n"] for s in scenes if s["klip"] and s["klip"]["id"] == k["id"]]} for k in videos(fid)],
+        "aset": _assets_view(fid, script),
         "durasi_label": duration_label(info["detik"]),
         "scenes": scenes,
         "durasi": total,
@@ -625,7 +912,8 @@ def _run(fid: str, mode: str, params: dict) -> None:
     except (TypeError, ValueError):
         detik = 40
     new_table = "baru_panjang" if detik >= director3d.LONG_FROM else "baru"
-    table = STAGES["tata_ulang" if mode == "tata_ulang" else ("ada" if _script(d) else new_table)]
+    table = STAGES[mode if mode in ("tata_ulang", "bunyi") else ("ada" if _script(d) else new_table)]
+    sfx = info["efek_suara"] if info.get("efek_suara") in bunyi.TINGKAT_DB else ""
     _set(fid, state="running", mode=mode, progress=0, started=time.time(), message=f"Mulai: {MODES.get(mode, mode)}")
     top = [0]   # batang progres tidak pernah mundur (di video panjang beberapa tahap berjalan berselang-seling)
 
@@ -650,10 +938,26 @@ def _run(fid: str, mode: str, params: dict) -> None:
             allow = bool(params.get("izinkan_narasi"))
             entry = _history_put(d, {"waktu": time.time(), "catatan": notes, "izinkan_narasi": allow,
                                      "status": "berjalan"})
-            res = director3d.restage(d, log, notes=notes, allow_narration=allow, only_changed=True, progress=prog)
-            entry.update(ringkasan=res["ringkasan"], berubah=res["berubah"], benda=res["benda"], narasi=res["narasi"])
+            # film berefek suara: permintaan tentang bunyi dikerjakan perancang bunyi (tanpa merender apa pun);
+            # kalau SEMUA catatannya tentang bunyi, gambarnya tidak ditata ulang sama sekali
+            sound, old = None, _script(d)
+            if sfx and notes and old and bunyi.ada(d):
+                prog("storyboard", 0.0, "Claude memeriksa permintaan tentang efek suara ...")
+                try:
+                    sound = bunyi.ubah(old, d, notes, director3d.scene_times(d, len(old["adegan"])), log)
+                except Exception as e:   # noqa: BLE001 - permintaan lain tetap dikerjakan
+                    log(f"   WARNING permintaan tentang efek suara dilewati: {str(e).strip().splitlines()[0][:200]}")
+            if sound and not sound["lain"]:
+                log("Catatanmu hanya tentang efek suara: gambar tidak ditata ulang.")
+                res = {"ringkasan": [], "berubah": [], "benda": [], "narasi": [], "teks": []}
+            else:
+                res = director3d.restage(d, log, notes=notes + (bunyi.CATATAN_SUTRADARA if sound else ""),
+                                         allow_narration=allow, only_changed=True, progress=prog)
+            entry.update(ringkasan=(sound["ringkasan"] if sound else []) + res["ringkasan"], berubah=res["berubah"],
+                         benda=res["benda"], narasi=res["narasi"])
             entry["teks"] = res.get("teks") or []
-            if not res["berubah"] and not res.get("teks"):
+            entry["bunyi"] = sound["berubah"] if sound else []
+            if not res["berubah"] and not res.get("teks") and not entry["bunyi"]:
                 entry["status"] = "tanpa_perubahan"
                 _set(fid, state="done", progress=100,
                      message="Selesai: tidak ada adegan yang berubah (lihat ringkasan Claude di riwayat).")
@@ -667,10 +971,13 @@ def _run(fid: str, mode: str, params: dict) -> None:
             _keep_version(d)
             for x in d.glob("adegan_*"):
                 (x / "selesai").unlink(missing_ok=True)
+        elif mode == "bunyi":   # efek suara / backsound diubah: video lama disimpan sebagai pembanding, lalu digabung ulang
+            _keep_version(d)
         director3d.make(info["cerita"], d, detik, voice=info["suara"], model=info["model"],
                         quality=info["kualitas"], language=info["bahasa"], log=log, progress=prog,
                         fmt=info["format"] if info["format"] in FORMATS else "tegak",
-                        sets=director3d.min_sets(info.get("latar_min")), opts=film_options(fid))
+                        sets=director3d.min_sets(info.get("latar_min")), opts=film_options(fid), sfx=sfx,
+                        music=music_of(info))
         posters(d)
         if entry:
             entry["status"] = "selesai"

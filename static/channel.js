@@ -1,5 +1,5 @@
 // Halaman Channel Harian. Harus sama dengan APP_VERSION di app.py.
-const APP_VERSION = '2.17';
+const APP_VERSION = '2.23';
 const $ = (s) => document.querySelector(s);
 
 let state = null;     // jawaban terakhir /api/channel/state
@@ -436,7 +436,8 @@ $('#yt-check')?.addEventListener('click', () => act(async () => {
 // formulir halaman Film 3D; sumber suara, kecepatan bicara, dan musik latar hanya dipakai jenis 2D.
 const ONLY_2D = ['duration', 'style', 'visual_mode', 'art_style', 'image_quality', 'art_notes',
   'voice_provider', 'speed', 'bgm', 'bgm_volume'];
-const ONLY_3D = ['film_gaya', 'film_teks_layar', 'film_format', 'film_detik', 'film_latar_min', 'film_kualitas'];
+const ONLY_3D = ['film_gaya', 'film_teks_layar', 'film_format', 'film_detik', 'film_latar_min', 'film_kualitas',
+  'film_efek_suara', 'film_musik', 'film_musik_volume'];
 function applyEngine() {
   const form = $('#ch-form');
   const engine = form?.elements.namedItem('engine');

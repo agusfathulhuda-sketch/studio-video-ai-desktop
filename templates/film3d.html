@@ -19,7 +19,7 @@
     {% if errors %}
     <div class="notice">Film belum dibuat karena berkas ini bermasalah:
       <ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
-      Pilih ulang gambar dan videonya (isian lain masih ada di bawah), lalu klik Buat film 3D lagi.</div>
+      Pilih ulang gambar, video, dan asetnya (isian lain masih ada di bawah), lalu klik Buat film 3D lagi.</div>
     {% endif %}
     <form method="post" action="{{ url_for('film3d_create') }}" class="grid" enctype="multipart/form-data">
       <label class="full">Cerita / topik / bahan *
@@ -67,6 +67,19 @@
         <div id="f3d-klip"></div>
       </div>
       {% endif %}
+      {% if blends_max %}
+      <div class="full">
+        <label>Aset 3D buatan sendiri: berkas .blend atau .glb (opsional, paling banyak {{ blends_max }})
+          <input type="file" name="aset" id="f3d-aset" multiple accept=".blend,.glb">
+          <span class="hint small">Berkas <b>.blend</b> (Blender) atau model <b>.glb</b> buatanmu atau tim animasimu:
+            produk 3D, tokoh/maskot, atau benda lain. Asetnya tampil di adegan apa adanya: bentuk, bahan, dan warnanya
+            tidak diubah dan tidak dicerminkan. Untuk berkas .blend: sebelum mengunggah, di Blender klik
+            <b>File → External Data → Pack Resources</b> lalu simpan, supaya gambar teksturnya ikut di dalam berkas
+            (model .glb sudah memuat teksturnya).</span>
+        </label>
+        <div id="f3d-blend"></div>
+      </div>
+      {% endif %}
       <label>Bentuk video
         <select name="format">
           {% for key, label in formats.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
@@ -106,49 +119,50 @@
           {% for key, label in el_models.items() %}<option value="{{ key }}" {{ 'selected' if default_el_model == key }}>{{ label }}</option>{% endfor %}
         </select>
       </label>
+      {% if sounds %}{# halaman baru di server yang belum dijalankan ulang belum mengenal isian ini #}
+      <label>Efek suara
+        <select name="efek_suara">
+          {% for key, label in sounds.items() %}<option value="{{ key }}" {{ 'selected' if form.get('efek_suara', 'sedang') == key }}>{{ label }}</option>{% endfor %}
+        </select>
+        <span class="hint small">Suasana tempat dan bunyi kejadian (hujan, mesin, ledakan, sorak) di bawah narasi,
+          dibuat ElevenLabs. Bisa diubah lagi di halaman filmnya tanpa merender ulang.</span>
+      </label>
+      {% endif %}
+      {% if musics is defined %}{# sama: server yang belum dijalankan ulang belum mengenal backsound #}
+      <label>Backsound (musik di belakang)
+        <select name="musik" id="f3d-musik">
+          <option value="">Tanpa backsound</option>
+          {% for m in musics %}<option value="{{ m }}" {{ 'selected' if form.get('musik') == m }}>{{ m }}</option>{% endfor %}
+        </select>
+        <audio id="f3d-musik-dengar" class="musik-dengar" controls preload="none" hidden></audio>
+        <span class="hint small">Musik milikmu sendiri, diputar di belakang narasi sepanjang film.{% if not musics %}
+          Belum ada musik tersimpan: unggah di isian sebelah.{% endif %}</span>
+      </label>
+      <label>Unggah musik baru
+        <input type="file" name="musik_baru" id="f3d-musik-baru" accept="{{ music_ext|join(',') }},audio/*">
+        <span class="hint small">{{ music_ext|map('replace', '.', '')|map('upper')|join(', ') }}, paling besar
+          {{ music_max }} MB. Kalau diisi, musik ini yang dipakai, dan tersimpan untuk film berikutnya.</span>
+      </label>
+      <label class="full">Volume backsound: <output id="f3d-musik-angka"></output>
+        <input type="range" name="musik_volume" id="f3d-musik-volume" class="musik-volume" min="0" max="100" step="5"
+               value="{{ form.get('musik_volume', 50) }}">
+        <span class="hint small">Volumenya <b>menyesuaikan sendiri</b>: musik otomatis mengecil selama narator
+          bicara dan naik lagi saat jeda. Angka 50 = takaran yang disarankan; geser ke kiri kalau ingin lebih pelan,
+          ke kanan kalau ingin lebih keras. Bisa diubah lagi di halaman filmnya tanpa merender ulang.</span>
+      </label>
+      {% endif %}
       <div class="actions full">
         <button class="btn primary">🎬 Buat film 3D</button>
       </div>
     </form>
-    <p class="hint small">Lama pembuatan film 40 detik kira-kira 50–75 menit: naskah ±10–15 menit, benda baru ±10–15 menit,
-      pemeriksaan ±10 menit, render ±20–30 menit (kualitas standar). Halaman boleh ditutup selama menunggu, tetapi jendela hitam
-      <code>start.bat</code> jangan ditutup. Kalau terhenti, buka filmnya lalu klik <b>Lanjutkan</b>: yang sudah jadi
-      tidak dibuat ulang.</p>
-    <p class="hint small"><b>Video promosi:</b> pilih jenis <b>Promosi produk / jasa</b>, tulis nama produk,
-      keunggulan, harga/penawaran, dan ajakannya, lalu unggah foto produknya dan beri keterangan singkat tiap foto
-      (nama produk, apa yang tampak). Claude melihat fotonya sebelum menulis, hanya memakai klaim dan harga yang kamu
-      tulis, dan menampilkan foto itu di sedikitnya separuh adegan termasuk adegan penutup. Foto produk tidak pernah
-      dibuat ulang jadi benda 3D tiruan. <b>Teks di layar</b> bisa diubah lewat Tata ulang tanpa merender
-      ulang adegannya.</p>
-    <p class="hint small"><b>Video asli:</b> unggah rekamanmu sendiri (MP4/MOV, tegak atau mendatar) dan tulis
-      keterangan tiap video: apa yang tampak, dan kalau ada orang bicara, apa yang ia katakan. Claude melihat cuplikan
-      tiap video, lalu menyusun film yang berpindah antara adegan animasi dan potongan videomu (tiap video dipakai
-      sedikitnya sekali, paling banyak dua adegan video berturut-turut). <b>Narator bicara di atasnya</b> = suara
-      videonya dimatikan dan narator menjelaskan apa yang tampak; <b>Pakai suara asli video</b> = narator diam selama
-      potongan itu (untuk testimoni atau orang yang bicara ke kamera). <b>Utuh</b> menampilkan seluruh gambar dan
-      mengisi sisa layar dengan bayangan kabur video itu sendiri; <b>Penuhi layar</b> memotong tepinya. Rekaman HDR
-      (iPhone/Android baru) diubah ke warna layar biasa. Video ditentukan saat film dibuat; lewat Tata ulang kamu bisa
-      memindahkannya, misalnya “adegan 3 pakai video_2 mulai detik 4”.</p>
-    <p class="hint small"><b>Gaya gambar:</b> daftarnya sama dengan gaya ilustrasi video 2D. Gaya hanya mengubah cara
-      dunia, benda, dan warnanya digambar: tokohnya tetap kartun yang sama, dan foto produk yang kamu unggah selalu
-      tampil apa adanya di semua gaya. <b>Biar Claude yang pilih</b> = Claude memilih satu gaya dari isi bahanmu
-      sebelum menulis naskah. <b>Isometrik</b> melihat adegan dari atas-samping, jadi langit dan latar jauh tidak
-      tampak. Adegan luar angkasa (planet, bintang) tetap realistis di semua gaya. Gaya dipilih saat film dibuat dan
-      tidak berubah lewat Tata ulang.</p>
+    <p class="hint small">Penjelasan tiap isian (video promosi, video asli, aset 3D buatan sendiri, gaya gambar, efek
+      suara, backsound, jumlah latar, video panjang) dan perkiraan lama pembuatannya ada di halaman
+      <a href="/panduan" target="_blank" rel="noopener">📖 Panduan</a> (terbuka di jendela baru,
+      isian di sini tidak hilang).</p>
     <details class="contoh-gaya"><summary>🖼 Lihat contoh tiap gaya gambar</summary>
       <img src="{{ url_for('static', filename='gaya_contoh.jpg', v=app_version) }}" loading="lazy"
            alt="Adegan yang sama digambar dengan tiap gaya: realistis, flat, clay, sinematik, anime, cat air, isometrik, komik, kertas potong">
     </details>
-    <p class="hint small"><b>Jumlah latar minimal:</b> tanpa diisi, Claude memakai 3–5 latar untuk video pendek dan
-      kira-kira satu latar tiap 3–4 adegan untuk video panjang. Kalau diisi, Claude wajib menyebar adegannya ke
-      sedikitnya sebanyak itu tempat yang tampak jelas berbeda, dan mesin menghitungnya lagi sebelum render. Satu adegan
-      hanya bermain di satu latar, jadi angkanya tidak bisa melebihi jumlah adegan (kira-kira satu adegan tiap 7 detik:
-      40 detik ≈ 6 adegan, 60 detik ≈ 8 adegan).</p>
-    <p class="hint small"><b>Video panjang (2–10 menit):</b> Claude menulis kerangka cerita dan seluruh narasinya dulu,
-      lalu menata adegannya bab demi bab. Tulis bahan yang lebih lengkap (kira-kira satu halaman untuk 5 menit) karena
-      Claude hanya memakai fakta yang kamu tulis. Perkiraan lama pembuatan dengan kualitas standar di komputer ini:
-      3 menit ±3 jam, 5 menit ±4,5 jam, 10 menit ±8 jam; hampir semuanya waktu render, jadi komputer boleh ditinggal.
-      Suara ElevenLabs terpakai kira-kira 700 karakter per menit video (10 menit ±7.000 karakter).</p>
   </section>
 
   <section class="panel">
@@ -219,9 +233,125 @@
       vbox.appendChild(row);
     });
   });
-  if (vpick && vpick.form) vpick.form.addEventListener('submit', function () {
-    var btn = vpick.form.querySelector('button.primary');   // unggahan video besar butuh waktu: beri tanda sedang bekerja
-    if (btn && (vpick.files.length || (pick && pick.files.length))) {
+  var apick = document.getElementById('f3d-aset'), abox = document.getElementById('f3d-blend');
+  var roles = {{ (blend_roles or {}).items()|list|tojson }};
+  var putaran = 0, antre = Promise.resolve();   // pratinjau dibuat satu per satu; pilihan berkas lama diabaikan
+  function angka(v) { return Number(v).toLocaleString('id-ID', {maximumFractionDigits: 1}); }
+  function baris(box, teks, kelas) {
+    var p = document.createElement('span');
+    p.textContent = teks;
+    if (kelas) p.className = kelas;
+    box.appendChild(p);
+    return p;
+  }
+  function tampil3d(box, d) {
+    box.textContent = '';
+    if (!d || !d.ok) {
+      box.classList.add('gagal');
+      baris(box, '⚠️ Berkas ini tidak bisa dipakai: ' + String((d && d.pesan) || 'tidak terbaca').replace(/[.\s]+$/, '') +
+                 '. Ganti berkasnya sebelum membuat film.');
+      return;
+    }
+    var teks = document.createElement('div');
+    teks.className = 'f3d-lihat-teks';
+    if (d.putar && d.putar.length) {
+      var kiri = document.createElement('div'), img = document.createElement('img'), geser = document.createElement('input');
+      var n = d.putar.length, kini = 0, tekan = null;
+      var lihat = function (i) { kini = ((i % n) + n) % n; img.src = d.putar[kini]; geser.value = kini; };
+      kiri.className = 'f3d-lihat-putar';
+      img.alt = 'Pratinjau ' + d.nama;
+      img.draggable = false;
+      geser.type = 'range';
+      geser.min = 0;
+      geser.max = n - 1;
+      geser.step = 1;
+      geser.disabled = n < 2;
+      geser.title = 'Putar asetnya';
+      geser.addEventListener('input', function () { lihat(+geser.value); });
+      img.addEventListener('pointerdown', function (e) {
+        tekan = {x: e.clientX, dari: kini};
+        if (img.setPointerCapture) img.setPointerCapture(e.pointerId);
+        e.preventDefault();
+      });
+      img.addEventListener('pointermove', function (e) { if (tekan && n > 1) lihat(tekan.dari + Math.round((e.clientX - tekan.x) / 16)); });
+      ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (k) { img.addEventListener(k, function () { tekan = null; }); });
+      lihat(0);
+      kiri.appendChild(img);
+      kiri.appendChild(geser);
+      box.appendChild(kiri);
+      baris(teks, n > 1 ? '↔ Geser gambarnya (atau penggesernya) untuk memutar aset. Gambar pertama = seperti dilihat kamera film.'
+                        : 'Seperti inilah aset ini dilihat kamera film.');
+    }
+    var u = d.ukuran_cm || [0, 0, 0];
+    baris(teks, 'Ukuran di berkas: lebar ' + angka(u[0]) + ' × dalam ' + angka(u[1]) + ' × tinggi ' + angka(u[2]) + ' cm · ' +
+                Number(d.segitiga || 0).toLocaleString('id-ID') + ' segitiga');
+    baris(teks, d.ukuran_wajar ? 'Ukuran di adegan diatur sutradara supaya serasi dengan benda dan tokoh lain.'
+                               : '⚠️ Ukuran di berkasnya tampaknya bukan ukuran asli. Sutradara akan menyesuaikannya; isi “Tinggi asli” kalau mau memastikan.');
+    if (d.animasi && d.animasi.length) {
+      baris(teks, 'Gerakan di berkas: ' + d.animasi.join(', ') + (d.jalan ? '' : ' (tanpa gerakan jalan: sebagai tokoh ia tetap di tempat)'));
+    } else if (d.tulang) {
+      baris(teks, 'Bertulang (armature) tetapi tanpa gerakan tersimpan: ia akan diam.');
+    } else if (d.bergerak) {
+      baris(teks, 'Punya bagian yang bergerak sendiri (diputar berulang di adegan).');
+    }
+    (d.peringatan || []).forEach(function (p) { baris(teks, '⚠️ ' + p); });
+    box.appendChild(teks);
+  }
+  function lihat3d(file, box, giliran) {
+    return antre = antre.then(function () {
+      if (giliran !== putaran) return null;
+      box.textContent = '⏳ Menyiapkan pratinjau 3D… (±10 detik)';
+      var fd = new FormData();
+      fd.append('aset', file, file.name);
+      return fetch('/api/aset3d/pratinjau', {method: 'POST', body: fd, headers: {'X-Studio': '1'}})
+        .then(function (r) { return r.json(); })
+        .then(function (d) { if (giliran === putaran) tampil3d(box, d); })
+        .catch(function () {
+          if (giliran === putaran) box.textContent = 'Pratinjau belum bisa dibuat sekarang. Asetnya tetap diperiksa saat kamu klik Buat film 3D.';
+        });
+    });
+  }
+  if (apick && abox) apick.addEventListener('change', function () {
+    abox.textContent = '';
+    putaran += 1;
+    if (apick.files.length > {{ blends_max or 6 }}) {
+      alert('Paling banyak {{ blends_max or 6 }} aset 3D per film. Pilih ulang asetnya.');
+      apick.value = '';
+      return;
+    }
+    Array.prototype.slice.call(apick.files).forEach(function (file) {
+      var row = document.createElement('div'), name = document.createElement('b'), note = document.createElement('input');
+      var tall = document.createElement('input');
+      row.className = 'f3d-klip-row';
+      name.textContent = '🧊 ' + file.name + ' (' + (file.size / 1048576).toFixed(1) + ' MB)';
+      note.name = 'catatan_aset';
+      note.maxLength = 400;
+      note.placeholder = 'Keterangan: ini apa (nama produk / nama tokoh) dan dipakai untuk apa di video';
+      tall.name = 'tinggi_aset';
+      tall.type = 'number';
+      tall.min = '1';
+      tall.max = '10000';
+      tall.step = 'any';
+      tall.placeholder = 'Tinggi asli (cm) — opsional';
+      tall.style.gridColumn = 'auto';
+      row.appendChild(name);
+      row.appendChild(note);
+      row.appendChild(choice('peran_aset', roles));
+      row.appendChild(tall);
+      var lihat = document.createElement('div');
+      lihat.className = 'f3d-lihat';
+      lihat.textContent = '⏳ Menunggu giliran pratinjau…';
+      row.appendChild(lihat);
+      abox.appendChild(row);
+      lihat3d(file, lihat, putaran);
+    });
+  });
+  var form3d = (vpick && vpick.form) || (apick && apick.form) || (pick && pick.form);
+  if (form3d) form3d.addEventListener('submit', function () {
+    var btn = form3d.querySelector('button.primary');   // unggahan besar & pemeriksaan butuh waktu: beri tanda sedang bekerja
+    var lagu = document.getElementById('f3d-musik-baru');
+    if (btn && ((vpick && vpick.files.length) || (apick && apick.files.length) || (pick && pick.files.length)
+                || (lagu && lagu.files.length))) {
       btn.disabled = true;
       btn.textContent = '⏳ Mengunggah & memeriksa berkas… jangan tutup halaman ini';
     }
@@ -229,6 +359,29 @@
   if (kind && text) kind.addEventListener('change', function () {
     if (kind.value === 'promosi') text.checked = true;   // promosi biasanya butuh nama produk, harga, ajakan di layar
   });
+  // backsound: angka volume di samping penggeser + dengarkan dulu musik yang dipilih / yang baru diunggah
+  var mpick = document.getElementById('f3d-musik'), mbaru = document.getElementById('f3d-musik-baru');
+  var mvol = document.getElementById('f3d-musik-volume'), mangka = document.getElementById('f3d-musik-angka');
+  var mdengar = document.getElementById('f3d-musik-dengar'), blob = null;
+  function angka() {
+    var v = +mvol.value;
+    mangka.textContent = v === 50 ? '50 (otomatis, disarankan)' : v === 0 ? '0 (tanpa musik)' : v + (v < 50 ? ' (lebih pelan)' : ' (lebih keras)');
+  }
+  function dengar() {
+    if (blob) { URL.revokeObjectURL(blob); blob = null; }
+    var file = mbaru && mbaru.files[0];
+    if (file) blob = URL.createObjectURL(file);
+    var src = blob || (mpick && mpick.value ? '/musik/' + encodeURIComponent(mpick.value) : '');
+    mdengar.pause();
+    mdengar.hidden = !src;
+    if (src) mdengar.src = src; else mdengar.removeAttribute('src');
+  }
+  if (mvol && mangka) { mvol.addEventListener('input', angka); angka(); }
+  if (mdengar) {
+    if (mpick) mpick.addEventListener('change', dengar);
+    if (mbaru) mbaru.addEventListener('change', dengar);
+    dengar();
+  }
 })();
 </script>
 {% endblock %}
