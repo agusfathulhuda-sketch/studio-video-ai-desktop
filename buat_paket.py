@@ -33,7 +33,7 @@ EXE = f"{NAMA}.exe"
 BAT = f"{NAMA} (cadangan).bat"
 
 KODE_BERKAS = ["app.py", "channel.py", "config.py", "daily.py", "desktop.py", "film3d.py", "films.py", "jobs.py",
-               "kunci.py", "projects_store.py", "siapkan_manusia.py", "uji3d.py", "requirements.txt", "README.md",
+               "kunci.py", "projects_store.py", "pustaka.py", "siapkan_manusia.py", "uji3d.py", "requirements.txt", "README.md",
                "PANDUAN_TIM.md", ".env.example"]
 KODE_FOLDER = ["agents", "templates", "static", "alat"]
 # pengaturan NON-rahasia dari .env yang ikut ke paket (kunci/token tidak pernah)

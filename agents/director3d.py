@@ -247,7 +247,7 @@ RULE5 = '''5. KEEP IT FRESH. The picture must keep changing like a film that tra
 '''
 _SYSTEM: dict = {}
 # ---- pilihan film (bukan tulisan Claude): tersimpan di film.json dan ikut di naskah.json ----
-OPT_KEYS = ("gaya", "teks_layar", "jenis", "gambar", "klip", "aset")
+OPT_KEYS = ("gaya", "teks_layar", "jenis", "gambar", "klip", "aset", "pustaka", "gerak_tokoh")
 # gaya gambar: "" = bawaan; "auto" = Claude memilih salah satu gaya saat film dibuat (tidak pernah sampai ke mesin
 # render); sisanya dikerjakan mesin render (studio3d/build.py, GAYA_ATUR). Urutan & namanya mengikuti daftar "Gaya
 # ilustrasi" video 2D (config.ART_STYLES) supaya pilihannya sama di semua menu.
@@ -298,6 +298,35 @@ skyline, a sunset) to show where a scene is: use the ground, nearby objects and 
 images you get for review already show this view."""
 JENIS = {"": "Cerita / penjelasan", "promosi": "Promosi produk / jasa"}
 IMAGES_MAX = 8
+# aset pustaka (dibuat di halaman 🧱 Aset) yang dipilih pengguna untuk film ini: tokoh membawa rancangannya, benda
+# dipakai lewat id-nya
+PUSTAKA_MAKS = 16
+# gerak tokoh film: "" = seperti biasa; selain itu semua tokoh utama digerakkan lebih lembut (isian `gerak` tokoh
+# luwes di studio3d/build.py). Tokoh dari halaman Aset memakai pengaturan geraknya sendiri.
+GERAK_TOKOH = {"": "Biasa", "halus": "Halus — gerak lebih mengalir", "sangat_halus": "Sangat halus — lembut dan tenang"}
+GERAK_SPEC = {"halus": {"halus": 0.65, "tempo": 1.0, "ayun": 1.0, "langkah": 1.0},
+              "sangat_halus": {"halus": 1.0, "tempo": 0.88, "ayun": 0.9, "langkah": 1.0}}
+SENDI_KATA = {"kaki": "its legs step when it travels", "roda": "its wheels roll when it travels",
+              "kepala": "its head looks around", "ekor": "its tail swishes", "telinga": "its ears flick",
+              "putar": "a part spins all the time", "ayun": "a part swings all the time",
+              "naik_turun": "a part moves up and down", "goyang": "parts sway in the wind",
+              "riak": "its liquid surface ripples", "betis": ""}
+PUSTAKA = """
+
+LIBRARY ASSETS: the client made these assets beforehand and wants them IN this video. They are finished: you cannot
+change how they look, you only direct them.{tokoh}{benda}
+Show every listed asset clearly in at least one scene whose narration fits it."""
+PUSTAKA_TOKOH = """
+Characters (use them as the cast wherever they fit; when the brief allows, the main character is one of them):
+{list}
+Put each one you use in `tokoh` with EXACTLY that id and name. The engine replaces every other field of that entry
+with the client's design, so fill those fields with any valid values, and never design another character that copies
+it. In the scenes they act, walk, talk and hold things like every other character."""
+PUSTAKA_BENDA = """
+Objects (ready-made: use the id as `jenis` in the `properti` of a set, and give the item an `id` so the camera can
+frame it and characters can face it; do NOT declare them in `benda` and never use them as `pegang`):
+{list}
+An object that moves animates by itself; legs and wheels only move while you move the object with `gerak_benda`."""
 TEKS_OFF = "this video has NO on-screen text: always []."
 TEKS_ON = """ON-SCREEN TEXT drawn over the picture (explainer style). Give most scenes 1-2 items ([] for a scene
   that speaks for itself). Each item has `jenis`, `teks`, `sub` ("" if none), `ikut` ("" if none), `mulai`, `selesai`:
@@ -508,9 +537,61 @@ def options(src: dict | None) -> dict:
                          "berkas": str(g["berkas"]), "lihat": str(g.get("lihat") or g["berkas"]),
                          "w": int(g.get("w") or 0), "h": int(g.get("h") or 0), "alpha": bool(g.get("alpha"))})
     gaya = str(src.get("gaya") or "")
+    lib = []
+    for a in src.get("pustaka") or []:
+        if not (isinstance(a, dict) and a.get("jenis") in ("tokoh", "benda")
+                and re.fullmatch(r"[a-z0-9_]{1,30}", str(a.get("id") or ""))):
+            continue
+        item = {"jenis": a["jenis"], "id": a["id"], "nama": str(a.get("nama") or a["id"])[:80],
+                "deskripsi": str(a.get("deskripsi") or "")[:400]}
+        if a["jenis"] == "tokoh":
+            if not isinstance(a.get("spec"), dict):
+                continue
+            item["spec"] = a["spec"]
+        else:
+            try:
+                item["lebar"], item["tinggi"] = round(float(a.get("lebar") or 0.5), 3), round(float(a.get("tinggi") or 0.5), 3)
+            except (TypeError, ValueError):
+                item["lebar"] = item["tinggi"] = 0.5
+            item["sendi"] = [str(j) for j in a.get("sendi") or [] if str(j) in SENDI_KATA]
+        lib.append(item)
+    gerak = str(src.get("gerak_tokoh") or "")
     return {"gaya": gaya if gaya in GAYA else "", "teks_layar": bool(src.get("teks_layar")),
             "jenis": "promosi" if src.get("jenis") == "promosi" else "", "gambar": imgs[:IMAGES_MAX],
-            "klip": clips[:klip_asli.MAKS], "aset": assets[:ASET_MAKS]}
+            "klip": clips[:klip_asli.MAKS], "aset": assets[:ASET_MAKS], "pustaka": lib[:PUSTAKA_MAKS],
+            "gerak_tokoh": gerak if gerak in GERAK_SPEC else ""}
+
+
+def _pustaka_rule(lib: list[dict]) -> str:
+    """Aturan sutradara tentang aset pustaka pilihan pengguna (tokoh dan benda dari halaman Aset)."""
+    tokoh = [f'  - id "{a["id"]}", name "{a["nama"]}": {a["deskripsi"] or a["nama"]}' for a in lib if a["jenis"] == "tokoh"]
+    benda = []
+    for a in lib:
+        if a["jenis"] != "benda":
+            continue
+        gerak = "; ".join(k for k in dict.fromkeys(SENDI_KATA[j] for j in a["sendi"]) if k)
+        benda.append(f'  - "{a["id"]}" ({a["nama"]}): {a["deskripsi"] or a["nama"]} About {a["lebar"]:g} m wide and '
+                     f'{a["tinggi"]:g} m tall. ' + (f"It moves: {gerak}." if gerak else "It is static."))
+    return PUSTAKA.format(tokoh=PUSTAKA_TOKOH.format(list="\n".join(tokoh)) if tokoh else "",
+                          benda=PUSTAKA_BENDA.format(list="\n".join(benda)) if benda else "")
+
+
+def cast_specs(script: dict) -> dict:
+    """Rancangan tiap tokoh film: dari naskahnya; tokoh pustaka pilihan pengguna memakai rancangan dari halaman Aset;
+    film bergerak halus memberi tokoh lain pengaturan gerak halus. Film tanpa keduanya: persis isi naskahnya."""
+    specs = {c["id"]: c for c in script["tokoh"]}
+    o = options(script)
+    lib = {a["id"]: a["spec"] for a in o["pustaka"] if a["jenis"] == "tokoh"}
+    halus = GERAK_SPEC.get(o["gerak_tokoh"])
+    if not lib and not halus:
+        return specs
+    out = {}
+    for cid, c in specs.items():
+        c = dict(lib[cid], id=cid) if cid in lib else c
+        if halus and not isinstance(c.get("gerak"), dict):
+            c = dict(c, gerak=dict(halus))
+        out[cid] = c
+    return out
 
 
 def _apply_options(script: dict, opts: dict | None) -> dict:
@@ -802,6 +883,8 @@ def system_prompt(wide: bool = False, long: bool = False, opts: dict | None = No
         extra += VIDEOS.replace("<<LIST>>", _clips_text(o["klip"], wide)).replace("<<WPS>>", f"{WORDS_PER_SEC:g}")
     if o["gaya"] == "isometrik":   # satu-satunya gaya yang mengubah sudut pandang: sutradara harus tahu
         extra += ISO_RULE
+    if o["pustaka"]:
+        extra += _pustaka_rule(o["pustaka"])
     key = (bool(wide), bool(long), teks_rule, extra)
     if key in _SYSTEM:
         return _SYSTEM[key]
@@ -1243,7 +1326,7 @@ def scene_for_blender(script: dict, idx: int, duration: float, words: list[dict]
                               "tampilan": klip["tampilan"]}}
     loc = next((x for x in script["lokasi"] if x["id"] == sc["lokasi"]), script["lokasi"][0])
     cast = {c["id"] for c in script["tokoh"]}
-    specs = {c["id"]: c for c in script["tokoh"]}   # rancangan tokoh ikut di dalam adegan (film tidak bergantung koleksi)
+    specs = cast_specs(script)   # rancangan tokoh ikut di dalam adegan (film tidak bergantung koleksi)
     held = {b["id"] for b in script.get("benda", []) if b.get("genggam")}
     imgs = {g["id"]: g for g in options(script)["gambar"]}   # gambar pengguna (foto produk): benda siap pakai
     models = {a["id"]: a for a in options(script)["aset"]}   # aset Blender pengguna: benda siap pakai, apa adanya
@@ -2586,6 +2669,9 @@ def make(brief: str, out_dir: Path, seconds: int = 40, voice: str = "", model: s
         + ("; video promosi" if script.get("jenis") == "promosi" else "")
         + (f"; {len(options(script)['gambar'])} gambar pengguna" if options(script)["gambar"] else "")
         + (f"; {len(options(script)['aset'])} aset Blender pengguna" if options(script)["aset"] else "")
+        + (f"; {len(options(script)['pustaka'])} aset pustaka" if options(script)["pustaka"] else "")
+        + (f"; gerak tokoh {GERAK_TOKOH[script['gerak_tokoh']].split(' — ')[0].lower()}"
+           if script.get("gerak_tokoh") in GERAK_SPEC else "")
         + (f"; {sum(1 for sc in scenes if _is_video(sc))} adegan video asli dari {len(options(script)['klip'])} klip"
            if options(script)["klip"] else "")
         + (f"; {len(_chapters(script))} bab" if _is_long(script) else ""))

@@ -1,6 +1,6 @@
 // Halaman film 3D: status pekerjaan, video hasil, daftar adegan + catatan, tombol Tata ulang, riwayat.
 // Harus sama dengan APP_VERSION di app.py.
-const APP_VERSION = '2.23';
+const APP_VERSION = '2.24';
 const root = document.querySelector('.film');
 const fid = root.dataset.fid;
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -89,7 +89,51 @@ function renderStatus() {
   if (!film.blender) showError('Blender belum ada di folder "blender" proyek ini, jadi film belum bisa dirender.');
   else if (other && !st.running) showError(`Film lain (${other}) masih diproses. Tombol di halaman ini aktif lagi setelah film itu selesai.`);
   else if ($('#film-error').dataset.auto !== '0') showError('');
+  renderAuto(complete);
 }
+
+// ------------------------------------------------------------------ lanjut otomatis (izin film ini)
+function renderAuto(complete) {
+  const box = $('#auto-izin');
+  if (!box || !film.antrean) return;
+  if (document.activeElement !== box) box.checked = !!film.otomatis;
+  let note = '';
+  if (complete) note = '(film ini sudah selesai)';
+  else if (!film.antrean.aktif) note = '(mode Lanjut otomatis sedang mati: nyalakan di halaman Semua film)';
+  else if (!film.otomatis) note = '';
+  else if (film.antrean.gagal) note = '(dilewati antrean karena tadi gagal: klik Lanjutkan setelah masalahnya beres)';
+  else if (!film.status.running) note = '(menunggu giliran)';
+  $('#auto-note').textContent = note;
+}
+$('#auto-izin')?.addEventListener('change', async (ev) => {
+  const box = ev.target;
+  try {
+    const r = await fetch(`/api/film3d/${fid}/otomatis`, {
+      method: 'POST', headers: {'Content-Type': 'application/json', 'X-Studio': '1'},
+      body: JSON.stringify({izin: box.checked}),
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok || body.ok === false) throw new Error(body.error || `HTTP ${r.status}`);
+    box.blur();
+    await load();
+  } catch (e) {
+    box.checked = !box.checked;
+    $('#film-error').dataset.auto = '0';
+    showError(e.message);
+  }
+});
+$('#prompt-salin')?.addEventListener('click', async (ev) => {
+  try {
+    await navigator.clipboard.writeText($('#prompt-awal').textContent);
+    ev.target.textContent = '✓ Tersalin';
+  } catch (e) {
+    const sel = getSelection();
+    sel.removeAllRanges();
+    const range = document.createRange();
+    range.selectNodeContents($('#prompt-awal'));
+    sel.addRange(range);   // tidak bisa menyalin sendiri: teksnya dipilihkan, tinggal Ctrl+C
+  }
+});
 
 // ------------------------------------------------------------------ video
 function renderMedia() {
@@ -538,6 +582,7 @@ load().catch((e) => {
 });
 // kalau film lain sedang diproses, cek sesekali apakah sudah selesai supaya tombol aktif lagi
 setInterval(async () => {
-  if (timer || !film || !(film.sibuk && film.sibuk !== fid)) return;
+  const tunggu = film && film.antrean && film.antrean.aktif && film.otomatis && !(film.video && film.video.lengkap);
+  if (timer || !film || !((film.sibuk && film.sibuk !== fid) || tunggu)) return;
   try { film = await api(); render(); if (film.status.running) startPolling(); } catch (e) { /* abaikan */ }
 }, 15000);

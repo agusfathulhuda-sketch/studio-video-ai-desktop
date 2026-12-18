@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}Aset · Studio Video AI{% endblock %}
+{% block content %}
+<div class="layout">
+  <section class="panel">
+    <h1>🧱 Aset baru</h1>
+    <p class="hint">Tulis aset yang kamu mau: tokoh, benda, hewan, kendaraan, maskot, apa saja. Claude merancangnya,
+      Blender membuatnya, lalu kamu bisa mengubah bentuk dan gerakannya. Aset yang sudah jadi bisa dipilih di formulir
+      🧊 Film 3D untuk film-film berikutnya.</p>
+    {% if not blender %}
+    <div class="notice">Blender belum ada. Unduh Blender portable (zip) dan ekstrak ke folder <code>blender</code> di
+      proyek ini (lihat README), lalu muat ulang halaman ini.</div>
+    {% endif %}
+    {% if busy %}
+    <div class="notice">Aset <b>{{ busy.split(':')[1] }}</b> masih dikerjakan. Aset baru tetap bisa disimpan sekarang,
+      tapi baru bisa dimulai setelah aset itu selesai (klik <b>Coba lagi</b> di halamannya).</div>
+    {% endif %}
+    {% if errors %}
+    <div class="notice">{% for e in errors %}{{ e }}{{ ' ' if not loop.last }}{% endfor %}</div>
+    {% endif %}
+    <form method="post" action="/aset" class="grid" id="aset-form">
+      <div class="full">
+        <span class="group-label">Jenis aset</span>
+        <div class="aset-jenis">
+          <label class="radio"><input type="radio" name="jenis" value="tokoh" {{ 'checked' if form.get('jenis', 'tokoh') == 'tokoh' }}>
+            <span><b>🧍 Tokoh</b> <span class="muted small">orang, maskot, hewan berdiri, robot: bisa berjalan, bicara, dan beraksi di film</span></span></label>
+          <label class="radio"><input type="radio" name="jenis" value="benda" {{ 'checked' if form.get('jenis') == 'benda' }}>
+            <span><b>📦 Benda</b> <span class="muted small">barang, kendaraan, hewan berkaki empat, tanaman, bangunan, alat</span></span></label>
+        </div>
+      </div>
+      <div class="full" id="aset-gerak" hidden>
+        <span class="group-label">Benda ini</span>
+        <div class="aset-jenis">
+          {% for key, label in motions.items()|reverse %}
+          <label class="radio"><input type="radio" name="gerak" value="{{ key }}" {{ 'checked' if form.get('gerak', 'bergerak') == key }}>
+            <span><b>{{ label }}</b> <span class="muted small">{{ 'bagian yang bergerak di dunia nyata ikut bergerak: roda, kaki, ekor, baling-baling, daun' if key == 'bergerak' else 'tidak ada bagian yang bergerak sendiri' }}</span></span></label>
+          {% endfor %}
+        </div>
+      </div>
+      <label class="full" id="aset-gerakan" hidden>Gerakan yang kamu mau (opsional)
+        <input name="gerakan" maxlength="1000" placeholder="contoh: baling-balingnya berputar pelan, benderanya berkibar, ekornya mengibas" value="{{ form.get('gerakan', '') }}">
+      </label>
+      <label class="full">Prompt *
+        <textarea name="prompt" rows="7" maxlength="4000" required placeholder="Tokoh, contoh: Rubah pedagang keliling berkepala rubah oranye, telinga lancip, ekor tebal, rompi hijau, topi jerami, badan pendek gemuk, mata besar ramah.&#10;&#10;Benda, contoh: Gerobak bakso kayu berwarna biru dengan dua roda sepeda, panci aluminium besar, kaca etalase, dan payung merah di atasnya.">{{ form.get('prompt', '') }}</textarea>
+      </label>
+      <label>Nama aset (opsional)
+        <input name="nama" maxlength="60" placeholder="kosongkan = diambil dari prompt" value="{{ form.get('nama', '') }}">
+      </label>
+      <div class="actions full">
+        <button class="btn primary">🧱 Buat aset</button>
+      </div>
+    </form>
+    <p class="hint small">Satu aset dibuat ±4–12 menit (Claude merancang, Blender merender, Claude memeriksa hasilnya).
+      Tidak memakai kredit ElevenLabs. Penjelasan lengkap ada di halaman <a href="/panduan#pustaka-aset">📖 Panduan</a>.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Aset saya</h2>
+    {% if not assets %}<p class="hint">Belum ada aset.</p>{% endif %}
+    <div class="aset-daftar">
+      {% for a in assets %}
+      <a class="aset-kartu" href="/aset/{{ a.jenis }}/{{ a.id }}">
+        {% if a.gambar %}<img src="{{ a.gambar }}" alt="" loading="lazy">{% else %}<span class="aset-kosong">{{ '🧍' if a.jenis == 'tokoh' else '📦' }}</span>{% endif %}
+        <strong>{{ a.nama }}</strong>
+        <span class="muted small">{{ 'tokoh' if a.jenis == 'tokoh' else ('benda diam' if a.gerak == 'diam' else 'benda bergerak') }}</span>
+        {% if a.running %}<span class="chip run">dikerjakan…</span>
+        {% elif not a.jadi %}<span class="chip {{ 'bad' if a.gagal }}">{{ 'gagal' if a.gagal else 'belum jadi' }}</span>{% endif %}
+      </a>
+      {% endfor %}
+    </div>
+    {% if others %}
+    <details class="aset-lain">
+      <summary>Tokoh &amp; benda lain di pustaka ({{ others|length }}): buatan film-film sebelumnya</summary>
+      <p class="hint small">Ini dirancang Claude saat membuat film. Klik <b>Ambil</b> supaya bisa diubah di halaman ini
+        dan dipilih di formulir film. Isinya tidak berubah saat diambil.</p>
+      <input type="search" id="lain-cari" placeholder="cari nama…" class="aset-cari">
+      <ul class="projects" id="lain-daftar">
+        {% for o in others %}
+        <li data-cari="{{ (o.nama ~ ' ' ~ o.id ~ ' ' ~ o.deskripsi)|lower }}">
+          <span class="aset-lain-teks"><strong>{{ '🧍' if o.jenis == 'tokoh' else '📦' }} {{ o.nama }}</strong>
+            <span class="muted small">{{ o.deskripsi }}</span></span>
+          <button type="button" class="btn small" data-ambil="{{ o.jenis }}:{{ o.id }}">Ambil</button>
+        </li>
+        {% endfor %}
+      </ul>
+    </details>
+    {% endif %}
+  </section>
+</div>
+<script>
+(function () {
+  var form = document.getElementById('aset-form');
+  var gerak = document.getElementById('aset-gerak'), gerakan = document.getElementById('aset-gerakan');
+  function atur() {
+    var benda = form.elements.jenis.value === 'benda';
+    gerak.hidden = !benda;
+    gerakan.hidden = !benda || form.elements.gerak.value !== 'bergerak';
+  }
+  form.addEventListener('change', atur);
+  atur();
+  var cari = document.getElementById('lain-cari');
+  if (cari) cari.addEventListener('input', function () {
+    var q = cari.value.trim().toLowerCase();
+    Array.prototype.forEach.call(document.querySelectorAll('#lain-daftar li'), function (li) {
+      li.hidden = !!q && li.dataset.cari.indexOf(q) < 0;
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('button[data-ambil]'), function (btn) {
+    btn.addEventListener('click', function () {
+      var p = btn.dataset.ambil.split(':');
+      btn.disabled = true;
+      fetch('/api/aset/ambil', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Studio': '1'},
+                                body: JSON.stringify({jenis: p[0], id: p[1]})})
+        .then(function (r) { return r.json().then(function (d) { if (!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status)); return d; }); })
+        .then(function (d) { location.href = d.url; })
+        .catch(function (e) { btn.disabled = false; alert(e.message); });
+    });
+  });
+})();
+</script>
+{% endblock %}

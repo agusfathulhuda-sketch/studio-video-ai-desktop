@@ -404,6 +404,16 @@ def prop_current(kind: str) -> bool:
         return False
 
 
+def prop_locked(kind: str) -> bool:
+    """Benda ini aset buatan halaman Aset (berkasnya bercatatan `studio`)? Aset itu hanya diubah di halaman Aset:
+    film (termasuk Tata ulang) tidak pernah merancangnya ulang."""
+    try:
+        m = json.loads((PROP_DIR / f"{kind}.json").read_text(encoding="utf-8")).get("studio")
+    except (OSError, ValueError):
+        return False
+    return isinstance(m, dict) and m.get("asal") == "aset"
+
+
 def prop_size(spec: dict) -> tuple[float, float]:
     """(lebar terbesar, tinggi) kira-kira, untuk mengatur kamera pameran."""
     if spec.get("kode"):   # generasi 2: ukuran dinyatakan perancangnya (dan dikoreksi dari hasil ukur mesin)
@@ -850,7 +860,12 @@ def design_many(items: list[dict], context: str = "", log=print, workers: int = 
     """
     from concurrent.futures import ThreadPoolExecutor
     if force:
-        todo = [it for it in items if it.get("id") and _slug(it["id"]) not in catalog.PROPERTI]
+        kunci = [it["id"] for it in items if it.get("id") and prop_locked(_slug(it["id"]))]
+        if kunci and log:
+            log(f"INFO benda {', '.join(kunci)} adalah aset dari halaman Aset: tidak dirancang ulang oleh film "
+                "(ubah di halaman 🧱 Aset)")
+        todo = [it for it in items if it.get("id") and _slug(it["id"]) not in catalog.PROPERTI
+                and _slug(it["id"]) not in {_slug(k) for k in kunci}]
     elif upgrade:   # film baru: rancangan generasi 1 (bentuk dasar) ikut dirancang ulang supaya rinci
         todo = [it for it in items if it.get("id") and not prop_current(_slug(it["id"]))]
     else:

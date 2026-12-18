@@ -26,6 +26,7 @@ import config
 import films
 import jobs
 import kunci
+import pustaka
 from agents import assets as assets_store
 from agents import blender_agent, elevenlabs, image_agent, renderer, script_agent, youtube_agent
 from agents.script_agent import claude_status, clean_script
@@ -36,7 +37,7 @@ from projects_store import list_projects, new_project, project_dir, read_json, w
 
 # Naikkan setiap kali UI/JS berubah (samakan dengan APP_VERSION di static/project.js),
 # supaya halaman bisa mendeteksi kalau yang menjawab masih server versi lama.
-APP_VERSION = "2.23"
+APP_VERSION = "2.24"
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 ** 3  # total upload per request (klip video asli untuk Film 3D bisa besar)
@@ -241,6 +242,8 @@ def busy_jobs() -> list[str]:
     out = []
     if films.busy():
         out.append("Film 3D")
+    if pustaka.busy():
+        out.append("pembuatan aset")
     if jobs.running_any():
         out.append("video 2D")
     ch = channel.running()
@@ -629,7 +632,7 @@ def channel_page():
                            placeholders=channel.PLACEHOLDERS, engines=channel.ENGINES,
                            film_seconds=[(d, films.duration_label(d)) for d in films.SECONDS],
                            film_formats=films.FORMATS, film_qualities=films.QUALITIES, sets_max=films.SETS_MAX,
-                           film_styles=films.GAYA)
+                           film_styles=films.GAYA, film_library=pustaka.pilihan(), film_motions=films.GERAK_TOKOH)
 
 
 def _entry_view(e: dict) -> dict:
@@ -713,6 +716,10 @@ def api_channel_settings():
         s["video"]["film_gaya"] = f.get("film_gaya")
     if "film_gaya" in f:   # formulir yang memuat isian ini: kotak centang kosong tidak ikut terkirim
         s["video"]["film_teks_layar"] = "film_teks_layar" in f
+    if "film_gerak_tokoh" in f:   # formulir versi 2.24+: gerak tokoh + aset pustaka (kotak centang, seperti di atas)
+        s["video"]["film_gerak_tokoh"] = f.get("film_gerak_tokoh") if f.get("film_gerak_tokoh") in films.GERAK_TOKOH else ""
+        ada = {a["kunci"] for a in pustaka.pilihan()}
+        s["video"]["film_pustaka"] = [k for k in f.getlist("film_pustaka") if k in ada]
     if f.get("film_efek_suara") in films.EFEK_SUARA:   # efek suara film 3D ("" = tanpa)
         s["video"]["film_efek_suara"] = f.get("film_efek_suara")
     if "film_musik" in f:   # backsound film 3D: nama berkas di folder musik ("" = tanpa) + volume 0..100
@@ -938,6 +945,8 @@ def _film3d_form(errors=None, form=None):
                            videos_max=films.VIDEO_MAX, video_sounds=films.VIDEO_SUARA, video_fits=films.VIDEO_TAMPILAN,
                            blends_max=films.BLEND_MAX, blend_roles=films.BLEND_PERAN, sounds=films.EFEK_SUARA,
                            musics=films.music_files(), music_ext=films.MUSIK_EKSTENSI, music_max=films.MUSIK_MAKS_MB,
+                           library=pustaka.pilihan(), motions=films.GERAK_TOKOH, queue=films.queue_view(),
+                           picked=set(form.getlist("pustaka")) if hasattr(form, "getlist") else set(),
                            errors=errors or [], form=form or {})
 
 
@@ -1006,16 +1015,160 @@ def film3d_create():
                            suara if VOICE_ID.match(suara) else "", model, bahasa, bentuk, f.get("latar_min"),
                            gaya=f.get("gaya") or "", teks_layar=f.get("teks_layar") == "1", jenis=f.get("jenis") or "",
                            efek_suara=f.get("efek_suara") or "", musik=musik,
-                           musik_volume=f.get("musik_volume", films.bunyi.MUSIK_VOLUME))
+                           musik_volume=f.get("musik_volume", films.bunyi.MUSIK_VOLUME),
+                           aset_pustaka=f.getlist("pustaka"), gerak_tokoh=f.get("gerak_tokoh") or "",
+                           otomatis=f.get("otomatis") == "1")
         films.save_images(fid, pictures)
         films.save_videos(fid, clips)
         films.save_assets(fid, models)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     err = films.start(fid, "buat")
-    if err:
+    if err and f.get("otomatis") == "1" and films.queue_on() and films.busy():
+        films.note(fid, "Masuk antrean: film ini dimulai sendiri setelah film yang sedang diproses selesai (mode Lanjut "
+                        "otomatis aktif).")
+    elif err:
         films.note(fid, f"Belum dimulai: {err} Klik Lanjutkan setelah itu.")
     return redirect(url_for("film3d_film", fid=fid))
+
+
+@app.get("/api/antrean")
+def api_queue():
+    """Keadaan mode Lanjut otomatis: aktif atau tidak, film yang menunggu, film yang sedang diproses."""
+    return jsonify(films.queue_view())
+
+
+@app.post("/api/antrean")
+def api_queue_set():
+    """Nyalakan / matikan mode Lanjut otomatis ("aktif"), atau mulai film berikutnya sekarang ("mulai")."""
+    _own_page()
+    body = request.get_json(silent=True) or {}
+    if "aktif" in body:
+        films.set_queue(bool(body["aktif"]))
+    started = films.kick() if (body.get("mulai") or body.get("aktif")) else None
+    return jsonify({"ok": True, "mulai": started, **films.queue_view()})
+
+
+@app.post("/api/film3d/<fid>/otomatis")
+def api_film3d_auto(fid):
+    """Izinkan / larang film ini diteruskan sendiri oleh mode Lanjut otomatis."""
+    _own_page()
+    _fdir(fid)
+    on = bool((request.get_json(silent=True) or {}).get("izin"))
+    films.set_auto(fid, on)
+    started = films.kick() if on else None
+    return jsonify({"ok": True, "otomatis": on, "mulai": started})
+
+
+# ----------------------------------------------------------------------------- Aset (pustaka tokoh & benda)
+def _aset(jenis: str, aid: str) -> dict:
+    try:
+        view = pustaka.lihat(jenis, aid)
+    except ValueError:
+        abort(404)
+    if view is None:
+        abort(404)
+    return view
+
+
+def _aset_form(errors=None, form=None):
+    return render_template("aset.html", assets=pustaka.daftar(), others=pustaka.lainnya(), kinds=pustaka.JENIS,
+                           motions=pustaka.GERAK, blender=bool(blender_agent.find_blender()), busy=pustaka.busy(),
+                           errors=errors or [], form=form or {})
+
+
+@app.get("/aset")
+def aset_page():
+    return _aset_form()
+
+
+@app.post("/aset")
+def aset_create():
+    f = request.form
+    jenis = f.get("jenis") or ""
+    try:
+        aid = pustaka.buat(jenis, f.get("prompt", ""), f.get("nama", ""), f.get("gerak") or "bergerak",
+                           f.get("gerakan", ""))
+    except ValueError as e:
+        return _aset_form([str(e)], f), 400
+    err = pustaka.mulai(jenis, aid, "buat")
+    if err:
+        pustaka.catat(jenis, aid, f"Belum dimulai: {err}")
+    return redirect(f"/aset/{jenis}/{aid}")
+
+
+@app.get("/aset/<jenis>/<aid>")
+def aset_satu(jenis, aid):
+    from studio3d import catalog
+    return render_template("aset_satu.html", a=_aset(jenis, aid), kat=catalog, motions=pustaka.GERAK)
+
+
+@app.get("/api/aset/<jenis>/<aid>")
+def api_aset(jenis, aid):
+    return jsonify(_aset(jenis, aid))
+
+
+@app.post("/api/aset/ambil")
+def api_aset_take():
+    """Jadikan tokoh/benda pustaka buatan film sebagai aset halaman Aset (supaya bisa diubah dan dipilih di film)."""
+    _own_page()
+    body = request.get_json(silent=True) or {}
+    try:
+        pustaka.ambil(str(body.get("jenis") or ""), str(body.get("id") or ""))
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    return jsonify({"ok": True, "url": f"/aset/{body['jenis']}/{body['id']}"})
+
+
+@app.post("/api/aset/<jenis>/<aid>/<aksi>")
+def api_aset_do(jenis, aid, aksi):
+    _own_page()
+    _aset(jenis, aid)
+    body = request.get_json(silent=True) or {}
+    err = None
+    try:
+        if aksi == "buat":            # coba lagi membuat aset yang tadi gagal / belum dimulai
+            err = pustaka.mulai(jenis, aid, "buat")
+        elif aksi == "ubah":          # Claude mengubah rancangannya menurut catatan
+            catatan = str(body.get("catatan") or "").strip()
+            if not catatan:
+                return jsonify({"ok": False, "error": "Tulis dulu apa yang ingin diubah."}), 400
+            err = pustaka.mulai(jenis, aid, "ubah", catatan=catatan, gerak=body.get("gerak"),
+                                gerakan=body.get("gerakan"))
+        elif aksi == "pratinjau":     # render ulang klip pratinjau (tanpa Claude)
+            err = pustaka.mulai(jenis, aid, "pratinjau", coba=str(body.get("coba") or ""))
+        elif aksi == "atur":          # pengaturan langsung: gerak benda, bentuk & gerak tokoh
+            pustaka.atur(jenis, aid, body)
+            if body.get("pratinjau"):
+                err = pustaka.mulai(jenis, aid, "pratinjau", coba=str(body.get("coba") or ""))
+        elif aksi == "kembali":
+            try:
+                n = int(body.get("versi"))
+            except (TypeError, ValueError):
+                return jsonify({"ok": False, "error": "Versi tidak dikenal."}), 400
+            pustaka.kembali(jenis, aid, n)
+            err = pustaka.mulai(jenis, aid, "pratinjau")
+        elif aksi == "hapus":
+            pustaka.hapus(jenis, aid)
+            return jsonify({"ok": True, "hapus": True})
+        else:
+            abort(404)
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    if err:
+        return jsonify({"ok": False, "error": err, "aset": pustaka.lihat(jenis, aid)}), 409
+    return jsonify({"ok": True, "aset": pustaka.lihat(jenis, aid)})
+
+
+@app.get("/aset/<jenis>/<aid>/file/<name>")
+def aset_file(jenis, aid, name):
+    try:
+        ok = pustaka.servable(jenis, aid, name)
+    except ValueError:
+        abort(404)
+    if not ok:
+        abort(404)
+    return send_from_directory(pustaka.kerja(jenis, aid), name, max_age=0)
 
 
 @app.post("/api/aset3d/pratinjau")

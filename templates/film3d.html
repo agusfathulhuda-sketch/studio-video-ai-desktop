@@ -80,6 +80,22 @@
         <div id="f3d-blend"></div>
       </div>
       {% endif %}
+      {% if library is defined %}{# server yang belum dijalankan ulang belum mengenal halaman Aset #}
+      <div class="full">
+        <span class="group-label">Aset dari pustaka (opsional)</span>
+        {% if library %}
+        <div class="pustaka-pilih">
+          {% for a in library %}
+          <label class="pustaka-item"><input type="checkbox" name="pustaka" value="{{ a.kunci }}" {{ 'checked' if a.kunci in picked }}>
+            {% if a.gambar %}<img src="{{ a.gambar }}" alt="" loading="lazy">{% else %}<span class="pustaka-kosong">{{ '🧍' if a.jenis == 'tokoh' else '📦' }}</span>{% endif %}
+            <span><b>{{ a.nama }}</b><span class="muted small">{{ 'tokoh' if a.jenis == 'tokoh' else ('benda diam' if a.gerak == 'diam' else 'benda bergerak') }}</span></span></label>
+          {% endfor %}
+        </div>
+        {% endif %}
+        <span class="hint small">Tokoh dan benda buatanmu di halaman <a href="/aset" target="_blank" rel="noopener">🧱 Aset</a>.
+          Yang dicentang dipakai di film ini{% if not library %} (belum ada aset: buat dulu di halaman itu){% endif %}.</span>
+      </div>
+      {% endif %}
       <label>Bentuk video
         <select name="format">
           {% for key, label in formats.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
@@ -119,6 +135,14 @@
           {% for key, label in el_models.items() %}<option value="{{ key }}" {{ 'selected' if default_el_model == key }}>{{ label }}</option>{% endfor %}
         </select>
       </label>
+      {% if motions is defined %}
+      <label>Gerak tokoh
+        <select name="gerak_tokoh">
+          {% for key, label in motions.items() %}<option value="{{ key }}" {{ 'selected' if form.get('gerak_tokoh', '') == key }}>{{ label }}</option>{% endfor %}
+        </select>
+        <span class="hint small">Halus = gerak orang lebih mengalir dan tidak patah-patah (render sedikit lebih lama).</span>
+      </label>
+      {% endif %}
       {% if sounds %}{# halaman baru di server yang belum dijalankan ulang belum mengenal isian ini #}
       <label>Efek suara
         <select name="efek_suara">
@@ -151,6 +175,12 @@
           ke kanan kalau ingin lebih keras. Bisa diubah lagi di halaman filmnya tanpa merender ulang.</span>
       </label>
       {% endif %}
+      {% if queue is defined %}
+      <label class="full">Lanjut otomatis
+        <span class="radio"><input type="checkbox" name="otomatis" value="1" {{ 'checked' if form.get('otomatis', '1') == '1' }}>
+          Izinkan film ini diteruskan sendiri oleh mode Lanjut otomatis (kalau terhenti atau menunggu giliran)</span>
+      </label>
+      {% endif %}
       <div class="actions full">
         <button class="btn primary">🎬 Buat film 3D</button>
       </div>
@@ -167,6 +197,15 @@
 
   <section class="panel">
     <h2>Film</h2>
+    {% if queue is defined %}
+    <div class="antrean" id="antrean">
+      <label class="radio"><input type="checkbox" id="antrean-aktif" {{ 'checked' if queue.aktif }}>
+        <span><b>🔁 Lanjut otomatis</b> <span class="muted small">begitu satu film selesai, film berikutnya yang
+          belum selesai dan dicentang <i>otomatis</i> langsung diteruskan</span></span></label>
+      <div id="antrean-isi" class="hint small"></div>
+      <button type="button" class="btn small" id="antrean-mulai" hidden>▶ Mulai antrean sekarang</button>
+    </div>
+    {% endif %}
     {% if not films %}<p class="hint">Belum ada film.</p>{% endif %}
     <ul class="projects">
       {% for f in films %}
@@ -175,6 +214,9 @@
           <strong>{{ f.judul }}</strong>
           <span class="muted">{{ f.id }}</span>
         </a>
+        {% if queue is defined and (f.otomatis or not f.has_video) %}
+        <label class="auto-izin" title="Izinkan film ini diteruskan sendiri oleh mode Lanjut otomatis"><input type="checkbox" data-auto="{{ f.id }}" {{ 'checked' if f.otomatis }}> otomatis</label>
+        {% endif %}
         {% if f.running %}<span class="chip run">berjalan…</span>
         {% elif f.has_video %}<span class="chip ok">video ✓</span>
         {% else %}<span class="chip">belum jadi</span>{% endif %}
@@ -183,6 +225,72 @@
     </ul>
   </section>
 </div>
+{% if queue is defined %}
+<script>
+(function () {   // mode Lanjut otomatis: saklar, daftar yang menunggu, izin tiap film
+  var aktif = document.getElementById('antrean-aktif'), isi = document.getElementById('antrean-isi');
+  var mulai = document.getElementById('antrean-mulai');
+  if (!aktif) return;
+  function kirim(url, body) {
+    return fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Studio': '1'},
+                       body: JSON.stringify(body || {})}).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) {
+        if (!r.ok || d.ok === false) throw new Error(d.error || ('HTTP ' + r.status));
+        return d;
+      });
+    });
+  }
+  function nama(list) { return list.map(function (f) { return f.judul; }).join(', '); }
+  function tampil(q) {
+    aktif.checked = !!q.aktif;
+    var semua = q.menunggu || [];
+    var siap = semua.filter(function (f) { return !f.gagal && !f.running; });
+    var gagal = semua.filter(function (f) { return f.gagal; });
+    var teks = [];
+    if (q.pesan) teks.push('⚠️ ' + q.pesan);
+    if (!q.aktif) {
+      teks.push(semua.length ? 'Mati. ' + semua.length + ' film belum selesai dan diizinkan.' : 'Mati.');
+    } else {
+      teks.push(q.sibuk ? 'Aktif. Sedang diproses: ' + q.sibuk + '.' : 'Aktif.');
+      teks.push(siap.length ? 'Menunggu giliran (' + siap.length + '): ' + nama(siap) + '.' : 'Tidak ada film yang menunggu.');
+      if (gagal.length) teks.push('Dilewati karena gagal (' + gagal.length + '): ' + nama(gagal) +
+                                  '. Buka filmnya dan klik Lanjutkan setelah masalahnya beres.');
+    }
+    isi.textContent = teks.join(' ');
+    mulai.hidden = !(q.aktif && !q.sibuk && siap.length);
+  }
+  function segar() {
+    fetch('/api/antrean').then(function (r) { return r.json(); }).then(tampil).catch(function () {});
+  }
+  aktif.addEventListener('change', function () {
+    if (aktif.checked && !confirm('Nyalakan Lanjut otomatis?\n\nFilm yang belum selesai dan dicentang "otomatis" akan ' +
+        'dikerjakan satu per satu tanpa menunggu kamu klik Lanjutkan (memakai Claude dan kredit ElevenLabs seperti biasa).')) {
+      aktif.checked = false;
+      return;
+    }
+    kirim('/api/antrean', {aktif: aktif.checked}).then(function (d) {
+      tampil(d);
+      if (d.mulai) location.reload();
+    }).catch(function (e) { aktif.checked = !aktif.checked; alert(e.message); });
+  });
+  mulai.addEventListener('click', function () {
+    kirim('/api/antrean', {mulai: true}).then(function (d) {
+      tampil(d);
+      if (d.mulai) location.reload();
+    }).catch(function (e) { alert(e.message); });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('input[data-auto]'), function (c) {
+    c.addEventListener('change', function () {
+      kirim('/api/film3d/' + c.dataset.auto + '/otomatis', {izin: c.checked}).then(function (d) {
+        if (d.mulai) location.reload(); else segar();
+      }).catch(function (e) { c.checked = !c.checked; alert(e.message); });
+    });
+  });
+  tampil({{ queue|tojson }});
+  setInterval(segar, 15000);
+})();
+</script>
+{% endif %}
 <script>
 (function () {
   var pick = document.getElementById('f3d-gambar'), box = document.getElementById('f3d-catatan');

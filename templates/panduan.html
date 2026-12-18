@@ -3,7 +3,7 @@
 {% block content %}
 <div class="panduan">
   <section class="panel">
-    <h1>📖 Panduan <span class="muted small">penjelasan tiap isian formulir Film 3D</span></h1>
+    <h1>📖 Panduan <span class="muted small">penjelasan tiap isian formulir Film 3D dan halaman Aset</span></h1>
     <p class="hint">Halaman ini hanya untuk dibaca. Membuat film tetap dari halaman
       <a href="{{ url_for('film3d_page') }}">🧊 Film 3D</a>.</p>
     <nav class="panduan-isi">
@@ -16,6 +16,9 @@
       <a href="#backsound">🎵 Backsound</a>
       <a href="#latar">🗺 Jumlah latar minimal</a>
       <a href="#panjang">🎬 Video panjang</a>
+      <a href="#pustaka-aset">🧱 Halaman Aset</a>
+      <a href="#gerak-tokoh">🕺 Gerak tokoh</a>
+      <a href="#lanjut-otomatis">🔁 Lanjut otomatis</a>
     </nav>
   </section>
 
@@ -148,6 +151,63 @@
       Claude hanya memakai fakta yang kamu tulis. Perkiraan lama pembuatan dengan kualitas standar di komputer ini:
       3 menit ±3 jam, 5 menit ±4,5 jam, 10 menit ±8 jam; hampir semuanya waktu render, jadi komputer boleh ditinggal.
       Suara ElevenLabs terpakai kira-kira 700 karakter per menit video (10 menit ±7.000 karakter).</p>
+  </section>
+
+  <section class="panel" id="pustaka-aset">
+    <h2>🧱 Halaman Aset</h2>
+    <p>Di halaman <a href="/aset">🧱 Aset</a> kamu membuat tokoh dan benda <b>sebelum</b> membuat film, lalu memakainya
+      lagi di film mana pun. Caranya sama dengan film: tulis <b>prompt</b>, Claude merancangnya, Blender membuatnya,
+      Claude melihat hasilnya dan memperbaikinya. Satu aset ±4–12 menit, tanpa kredit ElevenLabs.</p>
+    <p><b>Tokoh</b> tidak lagi harus berkepala lonjong yang sama: bentuk kepala (bulat, kotak, segitiga, panjang, lebar,
+      pir, telur), ukuran kepala, panjang leher, lebar bahu dan pinggul, panjang dan tebal lengan serta kaki, model mata,
+      hidung, dan telinga bisa berbeda tiap tokoh. Untuk yang tidak ada di pilihan (kepala hewan atau robot, helm,
+      tanduk, sayap, ekor, jubah, baju zirah) Claude memahat bagiannya sendiri dan menempelkannya ke badan tokoh, jadi
+      ikut bergerak saat tokoh berjalan dan beraksi. Tulis saja di prompt, misalnya “rubah pedagang berkepala rubah,
+      ekor tebal, rompi hijau”.</p>
+    <p><b>Benda</b> punya dua pilihan. <b>Benda bergerak</b>: bagian yang bergerak di dunia nyata ikut bergerak (roda
+      berputar, kaki melangkah, ekor mengibas, baling-baling berputar, daun dan kain bergoyang, permukaan air beriak);
+      kamu boleh menulis gerakan yang kamu mau. <b>Benda diam</b>: tidak ada bagian yang bergerak sendiri.</p>
+    <p><b>Mengubah aset</b> ada dua cara. <b>Ubah dengan Claude</b>: tulis apa yang ingin diubah (bentuk, warna, bagian
+      baru, gerakan baru); yang tidak kamu sebut tetap. <b>Pengaturan langsung</b> (tanpa Claude, ±1–3 menit untuk
+      pratinjau baru): untuk benda, ganti diam/bergerak, kecepatan semua gerakan, dan nyala/mati, besar gerak, serta
+      kecepatan tiap bagian yang bergerak; untuk tokoh, bentuk kepala dan badan, mata, hidung, telinga, warna, dan
+      geraknya. Rancangan sebelum tiap perubahan tersimpan sebagai <b>versi</b> dan bisa dikembalikan. Prompt awal tiap
+      aset tetap tersimpan di halamannya.</p>
+    <p><b>Memakai di film</b>: di formulir 🧊 Film 3D (dan pengaturan video Channel Harian) centang asetnya di isian
+      <b>Aset dari pustaka</b>. Tokoh yang dicentang menjadi pemeran film; benda yang dicentang ditaruh di latar yang
+      cocok. Film menyimpan salinan rancangan tokohnya, jadi film yang sudah jadi tidak berubah kalau asetnya kamu ubah
+      belakangan. Benda dari halaman Aset tidak pernah dirancang ulang oleh film atau Tata ulang: mengubahnya hanya dari
+      halaman Aset. Tokoh dan benda yang dirancang Claude untuk film lama juga bisa dipakai: buka daftar
+      <i>Tokoh &amp; benda lain di pustaka</i> di halaman Aset lalu klik <b>Ambil</b>.</p>
+  </section>
+
+  <section class="panel" id="gerak-tokoh">
+    <h2>🕺 Gerak tokoh</h2>
+    <p>Isian <b>Gerak tokoh</b> di formulir Film 3D mengatur seberapa halus orang bergerak di film itu.
+      <b>Biasa</b> = seperti film-film sebelumnya. <b>Halus</b> dan <b>Sangat halus</b> membuat isyarat tangan, kepala,
+      dan badan masuk dan keluar lebih landai, sendi menyusul lebih lembut, kepala dan leher bergerak terpisah, dan
+      gerakannya dihitung lebih rapat tiap gambar, sehingga tidak patah-patah. Rendernya sedikit lebih lama. Kerumunan
+      (figuran) tetap seperti biasa.</p>
+    <p>Tokoh dari halaman Aset membawa pengaturan geraknya sendiri (kehalusan, tempo, ayunan lengan, panjang langkah)
+      yang bisa kamu geser di halaman asetnya; pengaturan itu yang dipakai, apa pun pilihan filmnya.</p>
+  </section>
+
+  <section class="panel" id="lanjut-otomatis">
+    <h2>🔁 Lanjut otomatis</h2>
+    <p>Saklar <b>Lanjut otomatis</b> ada di atas daftar film di halaman 🧊 Film 3D. Selama menyala, begitu satu film
+      selesai (atau gagal), aplikasi mencari film lain yang <b>belum selesai</b> dan <b>diizinkan</b>, lalu langsung
+      meneruskannya, sama seperti kamu klik <b>Lanjutkan</b>. Urutannya dari film yang paling lama dibuat. Hanya satu
+      film yang dikerjakan dalam satu waktu.</p>
+    <p><b>Izin</b> diberikan per film: kotak <i>Lanjut otomatis</i> di formulir film baru (tercentang sejak awal),
+      kotak <i>otomatis</i> di daftar film, atau kotak <i>Izinkan lanjut otomatis</i> di halaman filmnya. Film lama
+      tidak diizinkan sampai kamu mencentangnya. Film baru yang dibuat saat film lain masih diproses masuk antrean dan
+      dimulai sendiri setelah gilirannya tiba.</p>
+    <p>Film yang <b>gagal</b> dilewati dan tidak dicoba terus-menerus: buka filmnya, baca pesannya, lalu klik
+      <b>Lanjutkan</b> setelah masalahnya beres. Setelah aplikasi ditutup dan dibuka lagi, antrean tidak mulai sendiri:
+      klik <b>Mulai antrean sekarang</b>. Mode ini memakai Claude dan kredit ElevenLabs seperti membuat film biasa.</p>
+    <p><b>Prompt awal</b> tiap film (yang kamu tulis di kotak Cerita) tersimpan di folder filmnya dan tidak pernah
+      diubah, juga setelah Tata ulang atau dilanjutkan otomatis. Lihat di halaman filmnya, panel
+      <b>📝 Prompt awal</b>.</p>
   </section>
 </div>
 {% endblock %}

@@ -78,6 +78,8 @@ DEFAULTS = {
         "film_gaya": "", "film_teks_layar": False,   # gaya gambar (kunci films.GAYA) + teks di layar
         "film_efek_suara": "sedang",                 # efek suara di bawah narasi (kunci films.EFEK_SUARA; "" = tanpa)
         "film_musik": "", "film_musik_volume": 50,   # backsound: nama berkas di folder musik ("" = tanpa) + volume
+        "film_pustaka": [],        # aset dari halaman Aset yang dipakai tiap film (["tokoh:<id>", "benda:<id>", ...])
+        "film_gerak_tokoh": "",    # gerak tokoh (kunci films.GERAK_TOKOH; "" = biasa)
     },
 }
 
@@ -293,7 +295,9 @@ def run_day(date: dt.date, force: bool = False, only_key: str | None = None, log
                                        teks_layar=bool(v.get("film_teks_layar")),
                                        efek_suara=v.get("film_efek_suara") or "",
                                        musik=v.get("film_musik") or "",
-                                       musik_volume=v.get("film_musik_volume", 50))
+                                       musik_volume=v.get("film_musik_volume", 50),
+                                       aset_pustaka=v.get("film_pustaka") or [],
+                                       gerak_tokoh=v.get("film_gerak_tokoh") or "")
                 else:
                     settings = {**v, "topic": ev["headline"], "content": content, "narration_mode": "rewrite",
                                 "brief_notes": brief_notes(s, ev, date),

@@ -842,6 +842,38 @@ def rinci(bahan="cat", kilap=None, bintik=None, skala=40.0):
     return MATS[key]
 
 
+def rinci_tokoh(bahan="cat", kilap=None, bintik=None, skala=40.0):
+    """Bahan bagian PAHATAN tokoh (kepala hewan, helm, sayap, ekor): warna per titik seperti rinci(), tetapi berbayang
+    kartun seperti badan tokohnya, supaya pahatan dan badan terlihat satu gaya."""
+    if DATAR or (GY and GY["bahan"] != "pbr"):
+        return rinci(bahan, kilap, bintik, skala)
+    key = ("rinci_tokoh", bintik, round(float(skala), 1))
+    if key in MATS:
+        return MATS[key]
+    m, nt = _new_mat("rinci tokoh")
+    N, Lk = nt.nodes, nt.links.new
+    vc = N.new("ShaderNodeVertexColor")
+    vc.layer_name = "c"
+    base = vc.outputs["Color"]
+    if bintik:
+        tc = N.new("ShaderNodeTexCoord")
+        nz = N.new("ShaderNodeTexNoise")
+        nz.inputs["Scale"].default_value = float(skala)
+        nz.inputs["Detail"].default_value = 1.5
+        Lk(tc.outputs["Object"], nz.inputs["Vector"])
+        ramp = N.new("ShaderNodeValToRGB")
+        ramp.color_ramp.elements[0].position, ramp.color_ramp.elements[1].position = 0.69, 0.75
+        Lk(nz.outputs["Fac"], ramp.inputs["Fac"])
+        mx = N.new("ShaderNodeMix")
+        mx.data_type = "RGBA"
+        Lk(ramp.outputs["Color"], mx.inputs[0])
+        Lk(base, mx.inputs[6])
+        mx.inputs[7].default_value = lin(bintik)
+        base = mx.outputs[2]
+    MATS[key] = _finish_cel(m, nt, _toon_shade(nt, base, rim=True))
+    return MATS[key]
+
+
 def toon(hex_, skin=False, motif=None, hex2=None, bahan=None):
     """Nama lama (gaya kartun) -> sekarang bahan realistis; dipertahankan supaya pembangun benda lama tetap jalan."""
     return pbr(hex_, bahan or ("kulit_orang" if skin else ("kain" if motif else "cat")), motif, hex2)
@@ -1773,6 +1805,15 @@ def p_kode(nm, rng, sc, col, it, spec):
     for j in K._joints:
         if j["id"] and j["jenis"] in SENDI and len(j["poros"]) == 3:
             joints[j["id"]] = dict(j, piv=Vector(j["poros"]), items=[])
+    if SPEC.get("_catat_sendi"):   # halaman Aset: sendi yang dinyatakan rancangannya dicatat ke sendi.json
+        try:
+            OUT.mkdir(parents=True, exist_ok=True)
+            (OUT / "sendi.json").write_text(json.dumps(
+                [{"id": j["id"], "jenis": j["jenis"], "derajat": j.get("derajat"), "hz": j.get("hz"),
+                  "induk": j.get("induk") or ""} for j in joints.values()], ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass
+    _atur_sendi(joints, spec.get("atur"))
     items = []
     lo, hi = Vector((1e9, 1e9, 1e9)), Vector((-1e9, -1e9, -1e9))
     for part in K._parts:
@@ -1791,6 +1832,36 @@ def p_kode(nm, rng, sc, col, it, spec):
         info(f"UKURAN {pid}: lebar {hi.x - lo.x:.3f} dalam {hi.y - lo.y:.3f} tinggi {hi.z:.3f} alas_z {lo.z:.3f} m, "
              f"{len(K._parts)} bagian, {K._count} titik")
     return _rakit(nm, items, joints, lo, hi, sc, tepi=False)
+
+
+def _atur_sendi(joints, atur):
+    """Pengaturan gerak benda dari halaman Aset (kunci `atur` di berkas bendanya): {"diam": bool, "cepat": pengali
+    kecepatan semua gerak, "sendi": {id: {"mati": bool, "kuat": pengali besar gerak, "cepat": pengali kecepatan}}}.
+    Sendi yang dimatikan dilebur ke badan benda (tidak bergerak). Tanpa `atur` tidak ada yang berubah."""
+    if not isinstance(atur, dict):
+        return
+    if atur.get("diam"):
+        joints.clear()
+        return
+    semua = _num(atur.get("cepat"), 0.1, 5.0)
+    per = atur.get("sendi") if isinstance(atur.get("sendi"), dict) else {}
+    for jid in list(joints):
+        a = per.get(jid) if isinstance(per.get(jid), dict) else {}
+        if a.get("mati"):
+            del joints[jid]
+            continue
+        joints[jid]["k_amp"] = _num(a.get("kuat"), 0.0, 4.0)
+        joints[jid]["k_spd"] = semua * _num(a.get("cepat"), 0.1, 5.0)
+
+
+def _num(v, lo, hi, default=1.0):
+    """Angka pengaturan dari berkas (dibatasi lo..hi); isian kosong atau rusak = default."""
+    if v is None or v == "" or isinstance(v, bool):
+        return default
+    try:
+        return min(hi, max(lo, float(v)))
+    except (TypeError, ValueError):
+        return default
 
 
 def _rakit(nm, items, joints, lo, hi, sc, tepi=True):
@@ -1828,7 +1899,8 @@ def _rakit(nm, items, joints, lo, hi, sc, tepi=True):
             recs[jid] = dict(id=jid, ob=ch, jenis=j["jenis"], piv=piv, ax="xyz".find(str(j.get("sumbu") or "y")[:1]),
                              radius=num("radius"), fase=num("fase"), deg=num("derajat"), hz=num("hz"),
                              ikut=str(j.get("ikut") or ""), par=par, loc0=ch.location.copy(),
-                             tip=tip if tip is not None and len(tip) == 3 else None)
+                             tip=tip if tip is not None and len(tip) == 3 else None,
+                             ka=float(j.get("k_amp", 1.0)), ks=float(j.get("k_spd", 1.0)))
             if recs[jid]["ax"] < 0:
                 recs[jid]["ax"] = 1
             return recs[jid]
@@ -2171,6 +2243,11 @@ def _pulse(t, seed, gap=3.2, dur=0.32):
 
 
 STANCE = 0.62   # bagian satu siklus langkah saat kaki hewan menapak (jalan santai)
+# nilai bawaan tiap jenis sendi (dipakai kalau rancangannya tidak mengisi): perlu diketahui supaya pengali dari
+# halaman Aset (besar gerak / kecepatan) juga berlaku untuk sendi yang memakai nilai bawaan
+_DEG0 = {"kaki": 20.0, "ayun": 15.0, "goyang": 6.0, "riak": 1.5, "betis": 32.0, "kepala": 4.0, "ekor": 14.0, "telinga": 24.0}
+_HZ0 = {"putar": 0.5, "ayun": 0.8, "naik_turun": 0.8, "goyang": 0.5, "riak": 0.7}
+_RAD0 = {"naik_turun": 0.05, "riak": 0.004}
 
 
 def animate_joints(fps, nframes):
@@ -2201,6 +2278,11 @@ def animate_joints(fps, nframes):
         legs = [r for r in recs if r["jenis"] == "kaki"]
         for r in recs:
             a = r["ax"]
+            if r.get("ka", 1.0) != 1.0 or r.get("ks", 1.0) != 1.0:   # pengaturan halaman Aset: besar gerak, kecepatan
+                r["deg"] = max(1e-6, (abs(r["deg"]) or _DEG0.get(r["jenis"], 0.0)) * r["ka"]) * (-1.0 if r["deg"] < 0 else 1.0)
+                r["hz"] = (r["hz"] or _HZ0.get(r["jenis"], 0.0)) * r["ks"]
+                if r["jenis"] in _RAD0:
+                    r["radius"] = max(1e-6, (r["radius"] or _RAD0[r["jenis"]]) * r["ka"])
             r["dir"] = Vector((1.0, 0.0)) if a == 1 else Vector((0.0, -1.0)) if a == 0 else Vector((0.0, 0.0))
             r["seed"] = seed + r["piv"].x * 3.1 + r["piv"].y * 5.3 + r["piv"].z * 1.9
             if r["jenis"] == "kaki":
@@ -2230,6 +2312,7 @@ def animate_joints(fps, nframes):
             gait = dist.dot(gdir) / ref
             for r in order:
                 ob, kind, a, sd = r["ob"], r["jenis"], r["ax"], r["seed"]
+                ks = r.get("ks", 1.0)
                 rt, loc, moved = [0.0, 0.0, 0.0], r["loc0"].copy(), False
                 if kind == "roda":
                     r["ang"] = dist.dot(r["dir"]) / r["R"]
@@ -2269,16 +2352,18 @@ def animate_joints(fps, nframes):
                     rt[a] = math.radians(r["deg"] or 32.0) * (r["par"].get("sw", 0.0) if r["par"] else 0.0)
                 elif kind == "kepala":
                     A = math.radians(r["deg"] or 4.0)
-                    rt[a] = A * (0.9 * amp * math.sin(4 * math.pi * gait) + (1 - 0.5 * amp) * _noise(t, sd, 0.22))
+                    tk = t * ks
+                    rt[a] = A * (0.9 * amp * math.sin(4 * math.pi * gait) + (1 - 0.5 * amp) * _noise(tk, sd, 0.22))
                     if a != 2:
-                        rt[2] = math.radians(5.0) * (1 - 0.7 * amp) * _noise(t, sd + 4.0, 0.15)
+                        rt[2] = math.radians(5.0) * (1 - 0.7 * amp) * _noise(tk, sd + 4.0, 0.15)
                 elif kind == "ekor":
                     A = math.radians(r["deg"] or 14.0)
-                    side = 1.0 if math.sin(sd * 7.0 + math.floor(t / 2.6)) > 0 else -1.0
-                    rt[a] = A * (0.6 * math.sin(2 * math.pi * 0.55 * t + sd) + 0.3 * math.sin(2 * math.pi * 1.37 * t + 2 * sd)
-                                 + 1.5 * side * _pulse(t, sd, 2.6, 0.5))
+                    tk = t * ks
+                    side = 1.0 if math.sin(sd * 7.0 + math.floor(tk / 2.6)) > 0 else -1.0
+                    rt[a] = A * (0.6 * math.sin(2 * math.pi * 0.55 * tk + sd) + 0.3 * math.sin(2 * math.pi * 1.37 * tk + 2 * sd)
+                                 + 1.5 * side * _pulse(tk, sd, 2.6, 0.5))
                 elif kind == "telinga":
-                    rt[a] = math.radians(r["deg"] or 24.0) * _pulse(t, sd, 2.9, 0.26)
+                    rt[a] = math.radians(r["deg"] or 24.0) * _pulse(t * ks, sd, 2.9, 0.26)
                 elif kind in ("engkol", "batang"):
                     w = by_id.get(r["ikut"])
                     if w is not None and w["jenis"] == "roda" and w["ax"] != 2:
@@ -2604,6 +2689,158 @@ HEAD_K = 0.7167       # ukuran kepala & wajah dibanding rancangan lama (kepala l
 HEAD_D, HEAD_Z = 0.96, 1.07   # kepala lonjong: sedikit pipih depan-belakang, lebih tinggi daripada lebarnya
 
 
+# ---- tokoh luwes (halaman Aset): bentuk kepala & proporsi badan bisa diatur, bagian pahatan bisa ditambahkan ----
+# bentuk kepala: (lebar, tebal, tinggi dibanding kepala bawaan; pangkat 2 = bulat .. 4 = mengotak;
+#                 penyempitan rahang (x, y); penyempitan ubun-ubun (x, y))
+KEPALA = {
+    "lonjong": (1.0, HEAD_D, HEAD_Z, 2.0, (0.18, 0.1), (0.0, 0.0)),
+    "bulat": (1.08, 1.04, 1.0, 2.0, (0.05, 0.02), (0.0, 0.0)),
+    "kotak": (1.0, 0.95, 1.0, 3.6, (0.04, 0.02), (0.02, 0.0)),
+    "segitiga": (1.12, 0.96, 1.1, 2.2, (0.5, 0.24), (0.0, 0.0)),
+    "panjang": (0.86, 0.92, 1.32, 2.2, (0.2, 0.1), (0.08, 0.02)),
+    "lebar": (1.24, 0.98, 0.9, 2.4, (0.1, 0.05), (0.06, 0.0)),
+    "pir": (1.1, 1.0, 1.06, 2.1, (-0.16, -0.06), (0.32, 0.16)),
+    "telur": (0.98, 0.96, 1.16, 2.0, (0.32, 0.16), (0.06, 0.03)),
+}
+MATA = ("titik", "besar", "sipit", "bulat")
+HIDUNG = ("kecil", "besar", "mancung", "bulat", "tanpa")
+TELINGA = ("biasa", "besar", "lancip", "tanpa")
+SEMBUNYI = ("kepala", "wajah", "rambut", "telinga", "hidung", "leher", "tangan", "sepatu")
+LUWES = ("bentuk", "mata", "hidung", "telinga", "sembunyi", "pahatan", "gerak")
+# sendi badan tempat bagian pahatan bisa ditempel (nama yang dipakai kode perancang)
+SENDI_BADAN = ("pinggul", "dada", "leher", "kepala", "lengan_L", "lengan_R", "siku_L", "siku_R", "tangan_L", "tangan_R",
+               "kaki_L", "kaki_R", "lutut_L", "lutut_R", "tumit_L", "tumit_R")
+SENDI_TOKOH = ("ekor", "telinga", "ayun", "putar", "naik_turun", "goyang")   # sendi milik pahatan (bergerak sendiri)
+
+
+def _bentuk(spec, lod=False):
+    """Isian tokoh luwes yang sudah dirapikan, atau None untuk tokoh rancangan lama (dan figuran kerumunan)."""
+    if lod or not any(spec.get(k) for k in LUWES):
+        return None
+    b = spec.get("bentuk") if isinstance(spec.get("bentuk"), dict) else {}
+    m = spec.get("mata") if isinstance(spec.get("mata"), dict) else {}
+    iris = str(m.get("warna") or "")
+    if not (len(iris) == 7 and iris[0] == "#" and all(c in "0123456789abcdefABCDEF" for c in iris[1:])):
+        iris = "#4a3526"
+    return dict(
+        kepala=KEPALA.get(b.get("kepala"), KEPALA["lonjong"]), kepala_k=_num(b.get("kepala_ukuran"), 0.7, 1.7),
+        leher=_num(b.get("leher"), 0.4, 2.2), bahu=_num(b.get("bahu"), 0.75, 1.45),
+        pinggul=_num(b.get("pinggul"), 0.8, 1.45), kaki=_num(b.get("kaki"), 0.65, 1.35),
+        lengan=_num(b.get("lengan"), 0.7, 1.35), tebal=_num(b.get("tebal"), 0.65, 1.7),
+        tangan=_num(b.get("tangan"), 0.75, 1.8), telapak=_num(b.get("telapak"), 0.75, 1.8),
+        mata=m.get("gaya") if m.get("gaya") in MATA else "titik", mata_k=_num(m.get("ukuran"), 0.6, 1.7), iris=iris,
+        hidung=spec.get("hidung") if spec.get("hidung") in HIDUNG else "kecil",
+        telinga=spec.get("telinga") if spec.get("telinga") in TELINGA else "biasa",
+        sembunyi={x for x in spec.get("sembunyi") or [] if x in SEMBUNYI})
+
+
+def _gerak_tokoh(spec):
+    """Pengaturan gerak tokoh luwes: halus 0..1 (makin tinggi makin mengalir), tempo, ayun (ayunan lengan), langkah."""
+    g = spec.get("gerak") if isinstance(spec.get("gerak"), dict) else {}
+    return dict(halus=_num(g.get("halus"), 0.0, 1.0, 0.5), tempo=_num(g.get("tempo"), 0.6, 1.5),
+                ayun=_num(g.get("ayun"), 0.0, 2.0), langkah=_num(g.get("langkah"), 0.5, 1.4))
+
+
+def _pahatan(aid, spec, rig, ukur):
+    """Bagian PAHATAN tokoh luwes: kode perancang (kotak alat pahat.py, dibatasi kode_aman.py) membuat bentuk bebas
+    (kepala hewan, helm, tanduk, sayap, ekor, jubah, baju zirah) dalam ruang tokoh berdiri (meter, pusat di tanah di
+    antara kedua kaki, depan = -Y). Tiap bagian ditempel ke sendi badan (`sendi` = nama di SENDI_BADAN) sehingga ikut
+    semua gerak tokoh; sendi milik pahatan sendiri (K.sendi ... induk=<sendi badan>) bergerak otomatis (ekor mengibas,
+    telinga berkedut, kain bergoyang)."""
+    ph = spec.get("pahatan")
+    kode = ph.get("kode") if isinstance(ph, dict) else None
+    if not kode:
+        return
+    import zlib
+    pid = str(spec.get("id") or aid)
+    pahat.pasang(alb=alb, bm_lathe=bm_lathe, bm_loft=bm_loft, bm_extrude=bm_extrude, coll=COLL)
+    K = pahat.Alat(benih=zlib.crc32(pid.encode("utf-8")) % 100000)
+    K.ukur = ukur
+    try:
+        kode_aman.jalankan(kode, K, K._seed)
+    except Exception as e:   # noqa: BLE001 - rancangan yang salah tidak boleh menggagalkan adegan
+        import traceback
+        line = next((f.lineno for f in reversed(traceback.extract_tb(e.__traceback__)) if f.filename == "<benda>"), 0)
+        warn(f"KODE_GALAT {pid}: baris {line}: {type(e).__name__}: {str(e)[:400]}")
+    root = rig["root"]
+    tempat = {"pinggul": rig["body"], "dada": rig["chest"], "leher": rig["neck_ob"], "kepala": rig["head"]}
+    for side in ("L", "R"):
+        tempat.update({f"lengan_{side}": rig["arm"][side], f"siku_{side}": rig["elbow"][side],
+                       f"tangan_{side}": rig["wrist"][side], f"kaki_{side}": rig["leg"][side],
+                       f"lutut_{side}": rig["knee"][side], f"tumit_{side}": rig["foot"][side]})
+
+    def diam(ob):   # letak sendi badan saat tokoh berdiri (sebelum diskala): jumlah letak sepanjang rantai induknya
+        p = Vector((0.0, 0.0, 0.0))
+        while ob is not None and ob is not root:
+            p += ob.location
+            ob = ob.parent
+        return p
+
+    pos = {k: diam(ob) for k, ob in tempat.items()}
+    joints = {}
+    for j in K._joints:
+        if j["id"] and j["id"] not in tempat and j["jenis"] in SENDI_TOKOH and len(j["poros"]) == 3:
+            joints[j["id"]] = dict(j, piv=Vector(j["poros"]), items=[])
+
+    def badan(jid, depth=0):   # sendi badan tempat sebuah sendi pahatan bergantung
+        ind = str(joints[jid].get("induk") or "")
+        if ind in tempat:
+            return ind
+        return badan(ind, depth + 1) if (ind in joints and ind != jid and depth < 6) else "dada"
+
+    garis = 0.009
+    statis = {}
+    top = 0.0
+    for part in K._parts:
+        bm = part["bm"]
+        for v in bm.verts:
+            top = max(top, v.co.z)
+        mat = rinci_tokoh(part["bahan"], part["kilap"], part["bintik"], part["skala"])
+        jt = joints.get(part["sendi"])
+        if jt is not None:
+            move(bm, -jt["piv"].x, -jt["piv"].y, -jt["piv"].z)
+            jt["items"].append((bm, mat, part["smooth"], garis))
+        else:
+            k = part["sendi"] if part["sendi"] in tempat else "dada"
+            move(bm, -pos[k].x, -pos[k].y, -pos[k].z)
+            statis.setdefault(k, []).append((bm, mat, part["smooth"], garis))
+    for k, items in statis.items():
+        make_merged(f"{aid}.pahat_{k}", items, tempat[k])
+    recs = {}
+
+    def build(jid, depth=0):
+        if jid in recs:
+            return recs[jid]
+        j = joints[jid]
+        ind = str(j.get("induk") or "")
+        par = build(ind, depth + 1) if (ind in joints and ind != jid and depth < 6) else None
+        if par:
+            parent, base = par["ob"], par["piv"]
+        else:
+            k = badan(jid)
+            parent, base = tempat[k], pos[k]
+        ch = make_merged(f"{aid}.pahat_{jid}", j["items"], parent=parent, loc=j["piv"] - base)
+
+        def num(key, default=0.0):
+            try:
+                return float(j.get(key) or default)
+            except (TypeError, ValueError):
+                return default
+
+        ax = "xyz".find(str(j.get("sumbu") or "y")[:1])
+        recs[jid] = dict(id=jid, ob=ch, jenis=j["jenis"], piv=j["piv"], ax=ax if ax >= 0 else 1, radius=num("radius"),
+                         fase=num("fase"), deg=num("derajat"), hz=num("hz"), ikut="", par=par,
+                         loc0=ch.location.copy(), tip=None, ka=1.0, ks=1.0)
+        return recs[jid]
+
+    for jid in joints:
+        build(jid)
+    if recs:
+        JOINTED.append((root, list(recs.values())))
+    if K._parts:
+        info(f"UKURAN_TOKOH {pid}: puncak pahatan {top:.3f} m, {len(K._parts)} bagian, {K._count} titik")
+
+
 def build_character_sederhana(aid, spec, lod=False):
     """Tokoh gaya kartun (gaya bawaan). Bangun satu tokoh. lod=True = versi ringan untuk kerumunan (tanpa detail kecil).
 
@@ -2630,6 +2867,22 @@ def build_character_sederhana(aid, spec, lod=False):
     shoe = spec.get("sepatu", "#2d2d2d")
     face = spec.get("wajah") or {}
     extras = [] if lod else list(spec.get("aksesori") or [])
+    bt = _bentuk(spec, lod)   # tokoh luwes (halaman Aset); None = rancangan lama, dibangun persis seperti sebelumnya
+    luwes = bt is not None
+    kT = kH = kF = 1.0        # tebal lengan & kaki, ukuran telapak tangan, ukuran telapak kaki
+    hip_, lt_, ls_, lu_, lf_, neck_ = HIP, L_THIGH, L_SHIN, L_UPPER, L_FORE, NECK
+    sem = set()
+    if luwes:
+        ws *= bt["bahu"]
+        wm = (ws + wb) / 2
+        kT, kH, kF, sem = bt["tebal"], bt["tangan"], bt["telapak"], bt["sembunyi"]
+        lt_, ls_ = L_THIGH * bt["kaki"], L_SHIN * bt["kaki"]
+        hip_ = HIP + lt_ + ls_ - L_THIGH - L_SHIN
+        lu_, lf_ = L_UPPER * bt["lengan"], L_FORE * bt["lengan"]
+        neck_ = NECK + 0.05 * (bt["leher"] - 1.0)
+        if "kepala" in sem:
+            hat_m = "tidak_ada"
+    gaib = bool(sem & {"kepala", "wajah"})   # wajah bawaan disembunyikan: mata & mulut tetap ada, tetapi tidak dirender
     LW = 0.009
     T = toon_cel
     SK = toon_cel(skin, skin=True)
@@ -2652,7 +2905,7 @@ def build_character_sederhana(aid, spec, lod=False):
 
     root = empty(aid)
     root.scale = (s, s, s)
-    body = empty(aid + ".badan", root, (0, 0, HIP))            # pinggul
+    body = empty(aid + ".badan", root, (0, 0, hip_))           # pinggul
     chest = empty(aid + ".dada", body, (0, 0, WAIST))          # dada: menekuk & memutar di pinggang
     pants = bmodel in ("celana", "celana_pendek")
     long_skirt = bmodel in ("rok_panjang", "sarung")
@@ -2660,29 +2913,38 @@ def build_character_sederhana(aid, spec, lod=False):
     # --- kaki (kiri tokoh = +X, karena tokoh menghadap -Y)
     legs, knees, feet = {}, {}, {}
     hipw = w ** 0.6
+    if luwes:
+        hipw *= bt["pinggul"]
     for side, x in (("L", 0.078 * hipw), ("R", -0.078 * hipw)):
-        piv = empty(f"{aid}.kaki_{side}", root, (x, 0, HIP))
+        piv = empty(f"{aid}.kaki_{side}", root, (x, 0, hip_))
         up = bcol if pants else skin
         lo = bcol if bmodel == "celana" else skin
         if long_skirt:
             up = lo = shade_hex(bcol, 0.8)
-        make("paha", bm_cone(0.05, 0.068 * hipw, L_THIGH, SG), mat_of(up), piv, (0, 0, -L_THIGH / 2), line=LW)
-        knee = empty(f"{aid}.lutut_{side}", piv, (0, 0, -L_THIGH))
-        make("lutut", bm_sphere(0.05, seg=SG, rings=6), mat_of(lo), knee)   # bola sendi: lutut mulus saat menekuk
-        make("betis", bm_cone(0.038, 0.05, L_SHIN, SG), mat_of(lo), knee, (0, 0, -L_SHIN / 2), line=LW)
+        make("paha", bm_cone(0.05 * kT, 0.068 * hipw * kT, lt_, SG), mat_of(up), piv, (0, 0, -lt_ / 2), line=LW)
+        knee = empty(f"{aid}.lutut_{side}", piv, (0, 0, -lt_))
+        make("lutut", bm_sphere(0.05 * kT, seg=SG, rings=6), mat_of(lo), knee)   # bola sendi: lutut mulus saat menekuk
+        make("betis", bm_cone(0.038 * kT, 0.05 * kT, ls_, SG), mat_of(lo), knee, (0, 0, -ls_ / 2), line=LW)
         if bmodel == "celana_pendek":
-            make("ujung_celana", bm_cone(0.057, 0.06, 0.03, SG), T(shade_hex(bcol, 0.8)), piv, (0, 0, -L_THIGH + 0.03))
+            make("ujung_celana", bm_cone(0.057 * kT, 0.06 * kT, 0.03, SG), T(shade_hex(bcol, 0.8)), piv,
+                 (0, 0, -lt_ + 0.03))
         sh_ = bm_sphere(0.052, 0.098, 0.05, 16, 8)
         for v in sh_.verts:   # sepatu: alas rata, ujung depan sedikit lebih rendah daripada punggung kaki
             v.co.z = max(v.co.z, -0.03)
             if v.co.y < 0 and v.co.z > 0:
                 v.co.z *= 1 - 0.45 * min(1.0, -v.co.y / 0.098)
+        if kF != 1.0:
+            bmesh.ops.scale(sh_, vec=(kF, kF, kF), verts=sh_.verts)
         # pergelangan kaki = sendi sendiri: telapak tetap rata di tanah saat menapak dan menekuk saat melangkah
-        foot = empty(f"{aid}.tumit_{side}", knee, (0, 0, -L_SHIN))
-        make("mata_kaki", bm_sphere(0.04, seg=SG, rings=6), mat_of(lo), knee, (0, 0, -L_SHIN))
-        make("sepatu", sh_, T(shoe), foot, (0, -0.034, -0.02), line=LW)
-        if not lod:
-            make("sol", bm_sphere(0.055, 0.102, 0.012, 16, 6), T(shade_hex(shoe, 0.45)), foot, (0, -0.034, -0.045))
+        foot = empty(f"{aid}.tumit_{side}", knee, (0, 0, -ls_))
+        make("mata_kaki", bm_sphere(0.04 * kT, seg=SG, rings=6), mat_of(lo), knee, (0, 0, -ls_))
+        if "sepatu" in sem:
+            sh_.free()
+        else:
+            make("sepatu", sh_, T(shoe), foot, (0, -0.034 * kF, -0.02 if kF == 1.0 else 0.03 * kF - 0.05), line=LW)
+        if not lod and "sepatu" not in sem:
+            make("sol", bm_sphere(0.055 * kF, 0.102 * kF, 0.012, 16, 6), T(shade_hex(shoe, 0.45)), foot,
+                 (0, -0.034 * kF, -0.045))
         legs[side], knees[side], feet[side] = piv, knee, foot
 
     # --- pinggul & bawahan
@@ -2701,10 +2963,10 @@ def build_character_sederhana(aid, spec, lod=False):
         bmesh.ops.scale(sk, vec=(1, 0.86, 1), verts=sk.verts)
         make("rok", sk, T(bcol), body, (0, belly * 0.5, -0.105), line=LW)
     elif long_skirt:
-        sk = bm_cone(0.225 * wm, 0.14 * wb, 0.63, 28)
+        sk = bm_cone(0.225 * wm, 0.14 * wb, 0.63 * bt["kaki"] if luwes else 0.63, 28)
         bmesh.ops.scale(sk, vec=(1, 0.9, 1), verts=sk.verts)
         make("rok", sk, T(bcol, motif="kotak" if bmodel == "sarung" else None, hex2=shade_hex(bcol, 0.7)), body,
-             (0, belly * 0.5, -0.24), line=LW)
+             (0, belly * 0.5, 0.075 - 0.315 * bt["kaki"] if luwes else -0.24), line=LW)
 
     # --- dada (baju): bahu lebar, menyempit ke pinggang; ujung bawah baju menutupi pinggang celana
     torso = [(-0.075, 0.1 * wb, 0.076 * wb, 2.3, belly), (-0.045, 0.14 * wb, 0.103 * wb, 2.5, belly),
@@ -2718,8 +2980,15 @@ def build_character_sederhana(aid, spec, lod=False):
         _rx, ry, oy = _ring_at(torso, z)
         return oy - ry
 
+    neck = None
+    if luwes:   # sendi leher sendiri: anggukan & tolehan dibagi antara leher dan kepala (melengkung, tidak patah)
+        neck = empty(aid + ".leher", chest, (0, 0, 0.3))
     if hat_m != "hijab":
-        make("leher", bm_cone(0.047, 0.045, 0.08, 14), SK, chest, (0, 0, 0.335))
+        if neck is None:
+            make("leher", bm_cone(0.047, 0.045, 0.08, 14), SK, chest, (0, 0, 0.335))
+        elif "leher" not in sem:
+            nl = 0.08 + max(0.0, neck_ - NECK)
+            make("leher", bm_cone(0.047 * kT ** 0.5, 0.045 * kT ** 0.5, nl, 14), SK, neck, (0, 0, 0.035 + (nl - 0.08) / 2))
         if not lod:
             make("kerah", bm_cone(0.082, 0.056, 0.04, 20), T(shade_hex(shirt, 1.35)), chest, (0, 0, 0.312))
     if not lod and baju.get("kancing"):
@@ -2733,37 +3002,70 @@ def build_character_sederhana(aid, spec, lod=False):
         piv = empty(f"{aid}.lengan_{side}", chest, (sx * sh_x, 0, SHOULDER))
         up = skin if lengan == "tanpa" else shirt
         lo = shirt if lengan == "panjang" else skin
-        make("bahu", bm_sphere(0.05, seg=SG, rings=8), mat_of(up), piv, line=LW)
+        make("bahu", bm_sphere(0.05 * kT, seg=SG, rings=8), mat_of(up), piv, line=LW)
         if lengan == "pendek":   # lengan baju berhenti di tengah lengan atas
-            make("lenganatas", bm_cone(0.04, 0.05, L_UPPER, SG), SK, piv, (0, 0, -L_UPPER / 2), line=LW)
-            make("lenganbaju", bm_cone(0.053, 0.052, L_UPPER * 0.5, SG), T(shirt), piv, (0, 0, -L_UPPER * 0.26), line=LW)
+            make("lenganatas", bm_cone(0.04 * kT, 0.05 * kT, lu_, SG), SK, piv, (0, 0, -lu_ / 2), line=LW)
+            make("lenganbaju", bm_cone(0.053 * kT, 0.052 * kT, lu_ * 0.5, SG), T(shirt), piv, (0, 0, -lu_ * 0.26), line=LW)
         else:
-            make("lenganatas", bm_cone(0.041, 0.052, L_UPPER, SG), mat_of(up), piv, (0, 0, -L_UPPER / 2), line=LW)
-        elbow = empty(f"{aid}.siku_{side}", piv, (0, 0, -L_UPPER))
-        make("siku", bm_sphere(0.041, seg=SG, rings=6), mat_of(skin if lengan == "pendek" else up), elbow)
-        make("lenganbawah", bm_cone(0.032, 0.041, L_FORE, SG), mat_of(lo), elbow, (0, 0, -L_FORE / 2), line=LW)
+            make("lenganatas", bm_cone(0.041 * kT, 0.052 * kT, lu_, SG), mat_of(up), piv, (0, 0, -lu_ / 2), line=LW)
+        elbow = empty(f"{aid}.siku_{side}", piv, (0, 0, -lu_))
+        make("siku", bm_sphere(0.041 * kT, seg=SG, rings=6), mat_of(skin if lengan == "pendek" else up), elbow)
+        make("lenganbawah", bm_cone(0.032 * kT, 0.041 * kT, lf_, SG), mat_of(lo), elbow, (0, 0, -lf_ / 2), line=LW)
         # telapak tangan pipih + jempol (bukan bola), di pergelangan yang bisa menekuk sendiri
-        wrist = empty(f"{aid}.pergelangan_{side}", elbow, (0, 0, -L_FORE))
-        make("tangan", bm_sphere(0.027, 0.04, 0.052, 14, 8), SK, wrist, (0, -0.004, -0.036), line=LW)
+        wrist = empty(f"{aid}.pergelangan_{side}", elbow, (0, 0, -lf_))
+        if "tangan" not in sem:
+            make("tangan", bm_sphere(0.027 * kH, 0.04 * kH, 0.052 * kH, 14, 8), SK, wrist, (0, -0.004, -0.036 * kH), line=LW)
         if not lod:
-            make("jempol", bm_sphere(0.014, 0.016, 0.028, 8, 6), SK, wrist, (0, -0.04, -0.018), (0.5, 0, 0))
+            if "tangan" not in sem:
+                make("jempol", bm_sphere(0.014 * kH, 0.016 * kH, 0.028 * kH, 8, 6), SK, wrist, (0, -0.04 * kH, -0.018 * kH),
+                     (0.5, 0, 0))
             if lengan == "panjang":
-                make("manset", bm_cone(0.038, 0.038, 0.028, SG), T(shade_hex(shirt, 1.35)), elbow, (0, 0, -L_FORE + 0.012))
-        hand = empty(f"{aid}.genggam_{side}", wrist, (0, -0.02, -0.04))
+                make("manset", bm_cone(0.038 * kT, 0.038 * kT, 0.028, SG), T(shade_hex(shirt, 1.35)), elbow,
+                     (0, 0, -lf_ + 0.012))
+        hand = empty(f"{aid}.genggam_{side}", wrist, (0, -0.02, -0.04 * kH))
         hand.rotation_euler = (math.radians(90), 0, 0)  # benda genggam: sumbu +Z benda mengarah ke depan
         arms[side], elbows[side], hands[side], wrists[side] = piv, elbow, hand, wrist
 
     # --- kepala: lonjong, rahang menyempit ke dagu
     hr *= HEAD_K
-    head = empty(aid + ".kepala", chest, (0, 0, NECK))
-    R = 0.30 * hr                 # setengah lebar kepala
-    RZ = R * HEAD_Z               # setengah tinggi kepala
+    if luwes:   # kepala luwes: Rb = setengah lebar kepala bawaan; lebar, tebal dan tingginya menurut bentuk yang dipilih
+        hr *= bt["kepala_k"]
+        hs = bt["kepala"]
+        head = empty(aid + ".kepala", neck, (0, 0, neck_ - 0.3))
+        Rb, HD = 0.30 * hr, hs[1]
+        R, RZ = Rb * hs[0], Rb * hs[2]
+        he = 2.0 / hs[3]          # 1 = bulat, lebih kecil = mengotak
+    else:
+        hs, he, HD = None, 1.0, HEAD_D
+        head = empty(aid + ".kepala", chest, (0, 0, NECK))
+        R = 0.30 * hr                 # setengah lebar kepala
+        RZ = R * HEAD_Z               # setengah tinggi kepala
+        Rb = R
     VZ = HEAD_Z / 0.96            # pengali ketinggian dibanding rancangan lama
     C = Vector((0, -0.006, RZ + 0.012))
 
     def taper(zn):
         k = max(0.0, -zn) ** 1.5
+        if luwes:
+            kt = max(0.0, zn) ** 1.5
+            return 1 - hs[4][0] * k - hs[5][0] * kt, 1 - hs[4][1] * k - hs[5][1] * kt
         return 1 - 0.18 * k, 1 - 0.1 * k
+
+    def sq(d):   # arah satuan -> titik pada bola yang (bila diminta) mengotak
+        if he == 1.0:
+            return d
+        return Vector([math.copysign(abs(c) ** he, c) for c in d])
+
+    def kep(a, b, c, seg, rings):
+        """Bola kepala berjari-jari (a, b, c) yang sudah dibentuk: rahang/ubun-ubun menyempit, kepala kotak mengotak."""
+        if not luwes:
+            return head_shape(bm_sphere(a, b, c, seg, rings), c)
+        bm = bm_sphere(1.0, 1.0, 1.0, seg, rings)
+        for v in bm.verts:
+            q = sq(v.co.normalized()) if v.co.length > 1e-9 else v.co.copy()
+            kx, ky = taper(q.z)
+            v.co = Vector((q.x * a * kx, q.y * b * ky, q.z * c))
+        return bm
 
     def head_shape(bm, rz_):
         for v in bm.verts:
@@ -2772,24 +3074,46 @@ def build_character_sederhana(aid, spec, lod=False):
             v.co.y *= ky
         return bm
 
-    make("kepala", head_shape(bm_sphere(R, R * HEAD_D, RZ, 32, 16), RZ), SK, head, C, line=LW)
+    if "kepala" not in sem:
+        make("kepala", kep(R, Rb * HD, RZ, 32, 16), SK, head, C, line=LW)
 
     def surf(d, depth=1.0):
+        d = sq(d)
         kx, ky = taper(d.z)
-        return C + Vector((d.x * R * kx, d.y * R * HEAD_D * ky, d.z * RZ)) * depth
+        return C + Vector((d.x * R * kx, d.y * Rb * HD * ky, d.z * RZ)) * depth
 
     def on_head(az, el, depth=1.0):
         a, e = math.radians(az), math.radians(el)
         return surf(Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e))), depth), (-e, 0.0, a)
 
     eyes, brows = [], []
+    mk = bt["mata_k"] if luwes else 1.0
+    gaya_mata = bt["mata"] if luwes else "titik"
     for sx in (1, -1):
         p, r = on_head(sx * 22, 3, 0.97)
-        e = make(f"{aid}.mata", bm_sphere(0.047 * hr, 0.024 * hr, 0.067 * hr, 16, 8), flat_cel("#1d1a22"), head, p, r,
-                 solo=True)
-        if not lod:
-            _make(f"{aid}.kilau", bm_sphere(0.016 * hr, seg=8, rings=6), flat_cel("#ffffff"), e,
-                  (0.015 * hr, -0.02 * hr, 0.024 * hr))
+        if gaya_mata == "besar":     # mata besar: putih mata, selaput berwarna, pupil, kilau
+            e = make(f"{aid}.mata", bm_sphere(0.066 * hr * mk, 0.022 * hr, 0.082 * hr * mk, 20, 10), flat_cel("#fbfbf6"),
+                     head, p, r, solo=True, line=LW * 0.5)
+            _make(f"{aid}.selaput", bm_sphere(0.04 * hr * mk, 0.012 * hr, 0.05 * hr * mk, 16, 8), flat_cel(bt["iris"]), e,
+                  (-sx * 0.006 * hr, -0.014 * hr, -0.008 * hr * mk))
+            _make(f"{aid}.pupil", bm_sphere(0.021 * hr * mk, 0.009 * hr, 0.027 * hr * mk, 12, 6), flat_cel("#141218"), e,
+                  (-sx * 0.006 * hr, -0.021 * hr, -0.008 * hr * mk))
+            _make(f"{aid}.kilau", bm_sphere(0.013 * hr * mk, seg=8, rings=6), flat_cel("#ffffff"), e,
+                  (0.012 * hr * mk - sx * 0.006 * hr, -0.028 * hr, 0.012 * hr * mk))
+        elif gaya_mata == "sipit":   # mata sipit: garis lonjong tipis
+            e = make(f"{aid}.mata", bm_sphere(0.052 * hr * mk, 0.02 * hr, 0.024 * hr * mk, 16, 8), flat_cel("#1d1a22"),
+                     head, p, r, solo=True)
+        elif gaya_mata == "bulat":   # mata kancing bulat
+            e = make(f"{aid}.mata", bm_sphere(0.05 * hr * mk, 0.024 * hr, 0.052 * hr * mk, 16, 8), flat_cel("#1d1a22"),
+                     head, p, r, solo=True)
+            _make(f"{aid}.kilau", bm_sphere(0.015 * hr * mk, seg=8, rings=6), flat_cel("#ffffff"), e,
+                  (0.014 * hr * mk, -0.02 * hr, 0.016 * hr * mk))
+        else:
+            e = make(f"{aid}.mata", bm_sphere(0.047 * hr * mk, 0.024 * hr, 0.067 * hr * mk, 16, 8), flat_cel("#1d1a22"),
+                     head, p, r, solo=True)
+            if not lod:
+                _make(f"{aid}.kilau", bm_sphere(0.016 * hr, seg=8, rings=6), flat_cel("#ffffff"), e,
+                      (0.015 * hr, -0.02 * hr, 0.024 * hr))
         eyes.append(e)
     brow_c = hcol if hmodel not in ("botak",) else "#3a2a22"
     for sx in (1, -1):
@@ -2798,11 +3122,27 @@ def build_character_sederhana(aid, spec, lod=False):
                  (r[0], sx * 0.06, r[2]), solo=not lod)
         if b is not None:
             brows.append((b, sx, Vector(p), (r[0], sx * 0.06, r[2])))
+    hid = "tanpa" if (gaib or "hidung" in sem) else (bt["hidung"] if luwes else "kecil")
+    tel = "tanpa" if sem & {"kepala", "telinga"} else (bt["telinga"] if luwes else "biasa")
     p, r = on_head(0, -5, 0.985)
-    make("hidung", bm_sphere(0.024 * hr, 0.03 * hr, 0.03 * hr, 12, 8), SK, head, p, r)
+    if hid == "kecil":
+        make("hidung", bm_sphere(0.024 * hr, 0.03 * hr, 0.03 * hr, 12, 8), SK, head, p, r)
+    elif hid == "besar":
+        make("hidung", bm_sphere(0.037 * hr, 0.052 * hr, 0.046 * hr, 14, 8), SK, head, p, r, line=LW * 0.5)
+    elif hid == "mancung":   # kerucut yang ujungnya menjorok ke depan
+        make("hidung", rot(bm_cone(0.03 * hr, 0.009 * hr, 0.1 * hr, 12), x=math.pi / 2), SK, head, p, r, line=LW * 0.5)
+    elif hid == "bulat":
+        make("hidung", bm_sphere(0.042 * hr, seg=14, rings=8), T(shade_hex(skin, 0.84)), head, p, r, line=LW * 0.5)
     for sx in (1, -1):
         p, r = on_head(sx * 86, -2, 0.97)
-        make("telinga", bm_sphere(0.05 * hr, 0.03 * hr, 0.065 * hr, 12, 8), SK, head, p, r, line=LW)
+        if tel == "biasa":
+            make("telinga", bm_sphere(0.05 * hr, 0.03 * hr, 0.065 * hr, 12, 8), SK, head, p, r, line=LW)
+        elif tel == "besar":
+            make("telinga", bm_sphere(0.075 * hr, 0.032 * hr, 0.1 * hr, 14, 8), SK, head, p, r, line=LW)
+        elif tel == "lancip":   # telinga peri: daun telinga + ujung meruncing ke atas-belakang
+            make("telinga", bm_sphere(0.046 * hr, 0.028 * hr, 0.07 * hr, 12, 8), SK, head, p, r, line=LW)
+            make("telinga_ujung", move(bm_cone(0.03 * hr, 0.003 * hr, 0.11 * hr, 10), z=0.085 * hr), SK, head, p,
+                 (r[0], sx * 0.35, r[2]), line=LW)
     p, r = on_head(0, -19, 0.985)
     smile = make(aid + ".senyum", move(bm_torus(0.04 * hr, 0.0075 * hr, math.radians(205), math.radians(335), 10, 6),
                                        z=0.033 * hr), flat_cel("#5a2630"), head, p, r, solo=True)
@@ -2810,7 +3150,7 @@ def build_character_sederhana(aid, spec, lod=False):
     mouth = make(aid + ".mulut", bm_sphere(0.04 * hr, 0.02 * hr, 0.032 * hr, 16, 8), flat_cel("#5a2630"), head, p, r,
                  solo=True)
     mouth.scale = (1, 1, 0.001)
-    if face.get("pipi_merah", True):
+    if face.get("pipi_merah", True) and not gaib:
         for sx in (1, -1):
             p, r = on_head(sx * 40, -9, 0.985)
             make("pipi", bm_sphere(0.04 * hr, 0.012 * hr, 0.024 * hr, 12, 6), flat_cel("#f19191"), head, p, r)
@@ -2818,7 +3158,7 @@ def build_character_sederhana(aid, spec, lod=False):
     # --- rambut: cangkang sedikit lebih besar dari kepala yang dipotong bidang (garis rambut rapi)
     def shell(rf, rz=0.96):
         rz_ = RZ * rf * rz / 0.96
-        return head_shape(bm_sphere(R * rf, R * HEAD_D * rf, rz_, 40, 20), rz_)
+        return kep(R * rf, Rb * HD * rf, rz_, 40, 20)
 
     def cut(bm, co, no):
         bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1e-5,
@@ -2827,11 +3167,11 @@ def build_character_sederhana(aid, spec, lod=False):
 
     def cap(rf, front_, back, rz=0.96):
         bm = shell(rf, rz)
-        r_, rzz = R * HEAD_D * rf, RZ * rf * rz / 0.96
+        r_, rzz = Rb * HD * rf, RZ * rf * rz / 0.96
         return cut(bm, (0, -r_, front_ * rzz), (0, (front_ - back) * rzz / r_, 2))
 
     H = T(hcol)
-    if hat_m != "hijab":
+    if hat_m != "hijab" and not (sem & {"kepala", "rambut"}):
         if hmodel in ("pendek", "kuncir", "sanggul"):
             make("rambut", cap(1.045, 0.42, -0.45), H, head, C, line=LW)
             if not lod and hat_m in ("tidak_ada",):  # poni kecil supaya rambut tidak polos
@@ -2879,7 +3219,7 @@ def build_character_sederhana(aid, spec, lod=False):
         make("topi_lidah", bm_sphere(0.17 * hr, 0.15 * hr, 0.014, 20, 6), T(hat_c), head,
              C + Vector((0, -R * 0.9, RZ * 0.36)), (0.15, 0, 0), line=LW)
     elif hat_m == "hijab":
-        make("hijab", cut(shell(1.08, 1.0), (0, -0.84 * R * HEAD_D, -0.05 * R), (0, 1, 0.08)), T(hat_c), head, C, line=LW)
+        make("hijab", cut(shell(1.08, 1.0), (0, -0.84 * Rb * HD, -0.05 * Rb), (0, 1, 0.08)), T(hat_c), head, C, line=LW)
         make("hijab_bawah", bm_cone(0.2 * max(ws, 1.0), 0.2 * hr, 0.2, 28), T(hat_c), head,
              Vector((0, 0.012, -0.03)), line=LW)
     elif hat_m == "blangkon":
@@ -2889,14 +3229,14 @@ def build_character_sederhana(aid, spec, lod=False):
 
     # --- wajah tambahan
     fh = hcol if hmodel != "botak" else "#3a2a22"
-    if face.get("kumis"):
+    if face.get("kumis") and not gaib:
         for sx in (1, -1):
             p, r = on_head(sx * 9, -13, 1.0)
             make("kumis", bm_sphere(0.045 * hr, 0.016 * hr, 0.017 * hr, 12, 6), T(fh), head, p, (r[0], sx * 0.28, r[2]))
-    if face.get("jenggot"):  # di dagu, di bawah mulut (mulut tetap terlihat)
+    if face.get("jenggot") and not gaib:  # di dagu, di bawah mulut (mulut tetap terlihat)
         p, r = on_head(0, -52, 0.96)
         make("jenggot", bm_sphere(0.09 * hr, 0.055 * hr, 0.065 * hr, 16, 8), T(fh), head, p, r, line=LW)
-    if face.get("kacamata"):
+    if face.get("kacamata") and not gaib:
         for sx in (1, -1):
             p, r = on_head(sx * 22, 3, 1.08)
             make("kacamata", bm_torus(0.062 * hr, 0.008 * hr, seg=20, seg_r=6), flat_cel("#2b2b2b"), head, p, r)
@@ -2932,12 +3272,31 @@ def build_character_sederhana(aid, spec, lod=False):
 
     for key, (parent, items) in buckets.items():
         make_merged(key + ".bentuk", items, parent)
-    return dict(root=root, body=body, chest=chest, head=head, arm=arms, leg=legs, knee=knees, elbow=elbows, hand=hands,
-                foot=feet, wrist=wrists, armx={"L": sh_x, "R": -sh_x},
-                eyes=eyes, brows=brows, mouth=mouth, smile=smile, s=s, hr=hr, R=R,
-                top=C + Vector((0, 0, top_z)), face=on_head(0, 2, 1.0)[0], brim=hat_m == "caping",
-                legx={"L": 0.078 * hipw, "R": -0.078 * hipw},
-                skirt=long_skirt, hunch=0.13 if spec.get("usia") == "lansia" else 0.0)
+    rig = dict(root=root, body=body, chest=chest, head=head, arm=arms, leg=legs, knee=knees, elbow=elbows, hand=hands,
+               foot=feet, wrist=wrists, armx={"L": sh_x, "R": -sh_x},
+               eyes=eyes, brows=brows, mouth=mouth, smile=smile, s=s, hr=hr, R=R,
+               top=C + Vector((0, 0, top_z)), face=on_head(0, 2, 1.0)[0], brim=hat_m == "caping",
+               legx={"L": 0.078 * hipw, "R": -0.078 * hipw},
+               skirt=long_skirt, hunch=0.13 if spec.get("usia") == "lansia" else 0.0)
+    if luwes:
+        rig.update(neck_ob=neck, hip=hip_, thigh=lt_, shin=ls_, upper=lu_, fore=lf_, neck=neck_, gerak=_gerak_tokoh(spec))
+        if gaib:   # wajah bawaan disembunyikan: objeknya tetap ada (dianimasikan seperti biasa) tetapi tidak dirender
+            stack = list(eyes) + [smile, mouth] + [b[0] for b in brows]
+            while stack:
+                ob = stack.pop()
+                ob.hide_render = ob.hide_viewport = True
+                stack += [c for c in bpy.data.objects if c.parent is ob]
+        hc = C + Vector((0.0, 0.0, 0.0))
+        zk = hip_ + WAIST + 0.3 + (neck_ - 0.3)   # tinggi sendi kepala dari tanah
+        _pahatan(aid, spec, rig, {
+            "tinggi": round(zk + C.z + RZ, 4), "kepala": (0.0, round(hc.y, 4), round(zk + C.z, 4)),
+            "kepala_r": (round(R, 4), round(Rb * HD, 4), round(RZ, 4)), "leher_z": round(hip_ + WAIST + 0.3, 4),
+            "mata_z": round(zk + C.z + 0.05 * RZ, 4), "bahu_z": round(hip_ + WAIST + SHOULDER, 4),
+            "bahu_x": round(sh_x, 4), "dada_r": (round(0.172 * ws, 4), round(0.1 * ws, 4)),
+            "pinggul_z": round(hip_, 4), "pinggul_r": (round(0.144 * hipw, 4), round(0.1 * hipw, 4)),
+            "siku_z": round(hip_ + WAIST + SHOULDER - lu_, 4), "tangan_z": round(hip_ + WAIST + SHOULDER - lu_ - lf_, 4),
+            "kaki_x": round(0.078 * hipw, 4), "lutut_z": round(hip_ - lt_, 4), "tumit_z": round(hip_ - lt_ - ls_, 4)})
+    return rig
 
 
 def _head_gear(aid, spec, rig):
@@ -3299,6 +3658,21 @@ class Actor:
         self.sub = 0       # berapa kali per frame geraknya dihitung (0 = cara lama)
         self.seed = idx * 1.7 + 0.3
         self.rate = 0.9 + 0.22 * ((idx * 0.6180339) % 1.0)   # tempo gerak tiap orang sedikit berbeda (tidak serempak)
+        # pengaturan gerak tokoh luwes (halaman Aset); tanpa itu semua pengali 1.0 = gerak persis seperti sebelumnya
+        self.k_pegas = self.k_ramp = self.k_ayun = self.k_lutut = self.k_tumpu = 1.0
+        self.ramp = 0.25                # lama percepatan & perlambatan langkah (detik)
+        g = rig.get("gerak")
+        if g:
+            h = g["halus"]
+            self.rate *= g["tempo"]
+            self.k_pegas = 1.0 - 0.42 * h      # pegas lebih lunak: sendi menyusul lebih lama, gerak mengalir
+            self.k_ramp = 1.0 + 0.9 * h        # isyarat masuk dan keluar lebih landai
+            self.k_ayun = g["ayun"]
+            self.ramp = 0.25 + 0.4 * h
+            # langkah: lutut tidak pernah hampir lurus (dekat lurus sudutnya berubah menyentak) dan pinggul berpindah
+            # dari satu kaki penumpu ke kaki lain lebih landai
+            self.k_lutut = 1.0 + 1.0 * h
+            self.k_tumpu = 1.0 + 2.0 * h
         rng = random.Random(idx + 11)
         self.blinks, t = [], rng.uniform(0.6, 2.0)
         while t < 600:
@@ -3319,7 +3693,7 @@ class Actor:
             if t <= a:
                 return cur
             if t < b:
-                return cur.lerp(dst, _trapezoid((t - a) / (b - a), b - a))
+                return cur.lerp(dst, _trapezoid((t - a) / (b - a), b - a, self.ramp))
             cur = dst
         return cur
 
@@ -3575,7 +3949,7 @@ def _ik_arm(r, side, target, atas=None):
     None = dipilih dari tinggi sasaran. Dua cara itu tidak boleh berganti di tengah satu gerakan (lengan melompat)."""
     sx = 1.0 if side == "L" else -1.0
     v = Vector(target) - Vector((sx * abs(r["armx"]["L"]), 0.0, SHOULDER))
-    lu, lf = L_UPPER, L_FORE + 0.036
+    lu, lf = r.get("upper", L_UPPER), r.get("fore", L_FORE) + 0.036
     d = max(abs(lu - lf) + 0.01, min(lu + lf - 0.004, v.length))
     if v.length > 1e-6:
         v = v * (d / v.length)
@@ -3599,7 +3973,7 @@ def _mixp(p0, p1, k):
 def _face(r, dz=0.0, out=0.035):
     """Titik di depan wajah (koordinat dada): dz = lebih tinggi/rendah dari tengah wajah, out = jarak dari kulit."""
     f = r["face"]
-    return Vector((0.0, f.y - out, NECK + f.z + dz))
+    return Vector((0.0, f.y - out, r.get("neck", NECK) + f.z + dz))
 
 
 def _circ(t, hz, ph=0.0):
@@ -3745,7 +4119,7 @@ def _pose_baru(a, t, st, dt, actors, cam_xy):
     h = st["heading"]
     tt = t + a.toff
     sd = a.seed
-    lt, ls = L_THIGH, L_SHIN
+    lt, ls = r.get("thigh", L_THIGH), r.get("shin", L_SHIN)
     legx = abs(r["legx"]["L"])
     breath = math.sin(2 * math.pi * tt / 3.3 + sd)
     rest = still * (1.0 - st["calm"])
@@ -3754,8 +4128,9 @@ def _pose_baru(a, t, st, dt, actors, cam_xy):
 
     # --- kaki: pijakan -> sudut pinggul & lutut, tinggi dan geser pinggul
     feet = st["kaki"].update(t, dt, h, target if target is not None else h, rw)
-    kb = G.kaki_badan(feet, (p.x, p.y), h, a.s, legx, lt, ls, HIP - lt - ls, st["dxp"].y, 0.5 * st["tilt_f"],
-                      D2R(lerp(5.0, 12.0, amp) + 22.0 * rw * amp), 0.004 + 0.045 * amp, st["pel"], dt)
+    kb = G.kaki_badan(feet, (p.x, p.y), h, a.s, legx, lt, ls, r.get("hip", HIP) - lt - ls, st["dxp"].y, 0.5 * st["tilt_f"],
+                      D2R(lerp(5.0, 12.0, amp) * a.k_lutut + 22.0 * rw * amp), (0.004 + 0.045 * amp) * a.k_tumpu,
+                      st["pel"], dt)
     st["dxp"].step(0.30 * kb["cx"] * amp + 0.023 * ws_, dt, 2.4, 1.0)   # pinggul bergeser ke atas kaki penumpu
     k_ = min(1.0, dt / 0.06)                   # ayunan lengan & pinggul mengikuti kaki dengan lembut
     st["thL"] += (kb["thL"] - st["thL"]) * k_
@@ -3764,7 +4139,7 @@ def _pose_baru(a, t, st, dt, actors, cam_xy):
     thL, thR = st["thL"], st["thR"]            # seberapa jauh tiap kaki di depan badan (radian)
     lift = st["sw"]                            # kaki mana yang sedang terangkat
     gait = thL - thR
-    armk = lerp(WALK["arm"], RUN["arm"], rw) * amp
+    armk = lerp(WALK["arm"], RUN["arm"], rw) * amp * a.k_ayun
     e0 = lerp(20.0, RUN["elbow"][0], rw)
     e1 = lerp(WALK["elbow"][1], RUN["elbow"][1], rw)
     asym = st["asym"]
@@ -3831,7 +4206,7 @@ def _pose_baru(a, t, st, dt, actors, cam_xy):
         fn = GEST_BARU.get(kind) or GEST.get(kind)
         if fn is None and ik is None:
             continue
-        ramp = 0.22 if kind in HOLD else 0.34
+        ramp = (0.22 if kind in HOLD else 0.34) * a.k_ramp
         k0 = window(t, s, e, ramp)
         done = kind == "jatuh" and t >= e    # yang sudah jatuh tetap tergeletak
         if k0 <= 0 and not done and t >= e + 0.2:
@@ -3904,7 +4279,7 @@ def _pose_baru(a, t, st, dt, actors, cam_xy):
         f = flt.get(key)
         if f is None:
             f = flt[key] = G.Pegas(P[key])
-        P[key] = f.step(P[key], dt, hz * stiff, z)
+        P[key] = f.step(P[key], dt, hz * stiff * a.k_pegas, z)
     st["tilt_f"] = P["tilt"]
     air = min(1.0, P["jump"] / 0.12)       # di udara: ujung kaki menjuntai
     P["fL"] += D2R(22) * air
@@ -3931,9 +4306,10 @@ def _apply(a, P, f, light=False):
     rest = D2R(7)
     r["root"].location = (P["x"], P["y"], P["jump"])
     r["root"].rotation_euler = (P["fall"], 0, P["heading"])
-    r["body"].location = (P["dx"], 0, HIP + P["bz"])
+    hip = r.get("hip", HIP)
+    r["body"].location = (P["dx"], 0, hip + P["bz"])
     for side in ("L", "R"):   # pangkal kaki ikut naik-turun bersama pinggul
-        r["leg"][side].location = (r["legx"][side] + P["dx"], 0, HIP + P["bz"] + P.get("hz" + side, 0.0))
+        r["leg"][side].location = (r["legx"][side] + P["dx"], 0, hip + P["bz"] + P.get("hz" + side, 0.0))
         r["leg"][side].keyframe_insert("location", frame=f)
         r["arm"][side].location = (r["armx"][side], 0, SHOULDER + P["sh" + side])   # bahu naik-turun (napas, kaget)
         r["arm"][side].keyframe_insert("location", frame=f)
@@ -3954,7 +4330,12 @@ def _apply(a, P, f, light=False):
     r["elbow"]["R"].rotation_euler = (-P["eRx"], P["eRy"], 0)
     r["wrist"]["L"].rotation_euler = (-P["wLx"], -P["wLy"], 0)
     r["wrist"]["R"].rotation_euler = (-P["wRx"], P["wRy"], 0)
-    r["head"].rotation_euler = (P["nod"], P["htilt"], P["hturn"])
+    if r.get("neck_ob") is not None:   # tokoh luwes: leher ikut menekuk dan menoleh, kepala melanjutkannya
+        r["neck_ob"].rotation_euler = (P["nod"] * 0.4, P["htilt"] * 0.4, P["hturn"] * 0.35)
+        r["neck_ob"].keyframe_insert("rotation_euler", frame=f)
+        r["head"].rotation_euler = (P["nod"] * 0.6, P["htilt"] * 0.6, P["hturn"] * 0.65)
+    else:
+        r["head"].rotation_euler = (P["nod"], P["htilt"], P["hturn"])
     for ob in (r["root"], r["body"]):
         ob.keyframe_insert("location", frame=f)
     for ob in (r["root"], r["body"], r["chest"], r["head"], *r["leg"].values(), *r["knee"].values(),
@@ -3988,10 +4369,14 @@ def animate(actors, cam_track, fps, nframes):
         if GERAK_LAMA or a.rig.get("kind") == "manusia":
             continue
         a.sub = 2 if a.id.startswith("fig") else 4
-        plan = G.Langkah(lambda q, a=a: tuple(a.pos(q)), a.s, abs(a.rig["legx"]["L"]), L_THIGH + L_SHIN, a.seed)
+        plan = G.Langkah(lambda q, a=a: tuple(a.pos(q)), a.s, abs(a.rig["legx"]["L"]),
+                         a.rig.get("thigh", L_THIGH) + a.rig.get("shin", L_SHIN), a.seed)
         if a.rig.get("skirt"):   # rok panjang/sarung: langkah kecil supaya kaki tidak menembus kain
             plan.pendek = 0.62
-        a.st.update(kaki=plan, pel=G.Pegas(HIP), dxp=G.Pegas(0.0), f={}, tilt_f=0.0, calm=0.0, gt=a.toff * a.rate,
+        if a.rig.get("gerak"):   # tokoh luwes: panjang langkah menurut pengaturannya, gerak dihitung lebih rapat
+            plan.pendek *= a.rig["gerak"]["langkah"]
+            a.sub = 6
+        a.st.update(kaki=plan, pel=G.Pegas(a.rig.get("hip", HIP)), dxp=G.Pegas(0.0), f={}, tilt_f=0.0, calm=0.0, gt=a.toff * a.rate,
                     look=0.0, speaking=False, asym=math.sin(a.seed * 5.1), thL=0.0, thR=0.0, sw=0.0)
     live = [a for a in actors.values() if a.sub]
     if live:      # semua tokoh maju bersama langkah demi langkah (pendengar perlu tahu siapa yang sedang bicara)

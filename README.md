@@ -288,6 +288,47 @@ atau tim animasimu). Aset itu dipakai di adegan sebagai salah satu bahan film: *
   adegan atau menitnya supaya tepat sasaran.
 - Terminal: `film3d.py NAMA "bahan" --detik 300 --mendatar`.
 
+### Halaman 🧱 Aset (tokoh & benda dari prompt, dipakai lagi di film berikutnya)
+
+Menu **🧱 Aset** membuat aset **sebelum** film dibuat: tulis prompt → Claude merancang → Blender merender → Claude
+melihat hasilnya dan memperbaikinya → aset tersimpan di pustaka dan bisa dicentang di formulir Film 3D (isian **Aset
+dari pustaka**) serta di pengaturan video Channel Harian.
+
+- **Tokoh** tetap tokoh kartun bersendi (berjalan, bicara, ±40 aksi) tetapi bentuknya luwes. Isian tambahan di
+  berkas tokohnya (`studio3d/characters/<id>.json`; tanpa isian ini tokoh dibangun persis seperti sebelumnya):
+  `bentuk` (bentuk kepala `lonjong|bulat|kotak|segitiga|panjang|lebar|pir|telur` + pengali ukuran kepala, leher, bahu,
+  pinggul, kaki, lengan, tebal, tangan, telapak), `mata` (gaya, warna, ukuran), `hidung`, `telinga`, `sembunyi`
+  (bagian bawaan yang diganti pahatan), `pahatan` (kode pemahat untuk kepala hewan/robot, helm, tanduk, sayap, ekor,
+  jubah; tiap bagian ditempel ke sendi badan sehingga ikut bergerak), dan `gerak` (kehalusan, tempo, ayunan lengan,
+  panjang langkah). Kode pahatan hanya dijalankan lewat `studio3d/kode_aman.py`, sama seperti kode benda.
+- **Benda**: *bergerak* (bagian yang bergerak dinyatakan sebagai sendi: roda, kaki, ekor, baling-baling, daun, ...)
+  atau *diam*. Pengaturan gerak dari halaman disimpan di kunci `atur` berkas bendanya
+  (`{"diam", "cepat", "sendi": {id: {"mati", "kuat", "cepat"}}}`) dan dibaca mesin saat merender; kode rancangannya
+  tidak ikut berubah.
+- **Mengubah**: *Ubah dengan Claude* (catatan bebas; rancangan lama disimpan sebagai versi) atau pengaturan langsung
+  tanpa Claude. Riwayat, versi (`studio3d/out/aset_<jenis>_<id>/versi/`), dan prompt awal tersimpan.
+- Aset milik halaman ini bercatatan `studio` di berkasnya. Benda bercatatan itu tidak pernah dirancang ulang oleh
+  film atau Tata ulang (`blender_agent.prop_locked`). Film menyimpan salinan rancangan tokoh pustaka di naskahnya
+  (`pustaka` di `naskah.json`), jadi film lama tidak berubah kalau asetnya diubah.
+- Kode: `pustaka.py` (penyimpanan, versi, pekerjaan latar), `agents/aset_studio.py` (perancang + pemeriksaan
+  visual), `templates/aset*.html`, `static/aset.js`.
+
+### Gerak tokoh lebih halus
+
+Isian **Gerak tokoh** (Biasa / Halus / Sangat halus) di formulir Film 3D dan Channel Harian. *Biasa* = persis seperti
+sebelumnya. Dua pilihan lain memberi tiap tokoh utama pengaturan `gerak`: isyarat masuk dan keluar lebih landai, pegas
+sendi lebih lunak, leher dan kepala bergerak terpisah, dan gerak dihitung 6 kali per gambar. Tokoh dari halaman Aset
+memakai pengaturan geraknya sendiri.
+
+### Lanjut otomatis (antrean film) dan prompt awal
+
+Saklar **🔁 Lanjut otomatis** di atas daftar film: begitu satu film selesai atau gagal, server mencari film lain yang
+belum selesai dan diizinkan (`otomatis` di `film.json`; kotak centang di formulir, daftar film, dan halaman film), lalu
+meneruskannya dengan mode *Lanjutkan*, urut dari yang paling lama dibuat. Film yang gagal dilewati sampai dijalankan
+lagi oleh pengguna. Keadaannya di `studio3d/out/antrean.json`; setelah aplikasi dibuka lagi antrean dimulai dengan
+tombol **Mulai antrean sekarang**. Prompt awal tiap film disimpan sekali di `prompt_awal.txt` di folder filmnya (dan
+tetap ada di `film.json` → `cerita`) dan tampil di panel **📝 Prompt awal** halaman film.
+
 ### Backsound (musik milik sendiri, volume otomatis)
 
 Isian **Backsound** di formulir Film 3D memasang **berkas musik milik pengguna** (MP3/WAV/M4A/AAC; dipilih dari folder

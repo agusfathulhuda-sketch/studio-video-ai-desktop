@@ -26,6 +26,7 @@ import traceback
 from pathlib import Path
 
 from agents import blender_agent as B
+import pustaka
 from agents import aset_blender, bunyi, director3d, klip_asli, youtube_agent
 from config import ASSETS_DIR, FFMPEG
 from projects_store import process_alive, read_json, write_json
@@ -47,7 +48,11 @@ MODES = {"buat": "Membuat film", "lanjut": "Melanjutkan", "tata_ulang": "Tata ul
          "bunyi": "Efek suara & backsound"}
 DEFAULTS = {"nama": "", "cerita": "", "detik": 40, "kualitas": "standar", "suara": "", "model": "",
             "bahasa": "Bahasa Indonesia", "format": "tegak", "latar_min": 0, "gaya": "", "teks_layar": False,
-            "jenis": "", "efek_suara": "", "musik": "", "musik_volume": bunyi.MUSIK_VOLUME}
+            "jenis": "", "efek_suara": "", "musik": "", "musik_volume": bunyi.MUSIK_VOLUME,
+            # pustaka = aset dari halaman Aset yang dipakai film ini (["tokoh:<id>", "benda:<id>", ...]);
+            # gerak_tokoh = kunci GERAK_TOKOH; otomatis = film ini boleh diteruskan sendiri oleh mode Lanjut otomatis
+            "pustaka": [], "gerak_tokoh": "", "otomatis": False}
+GERAK_TOKOH = director3d.GERAK_TOKOH   # gerak tokoh: "" = biasa | "halus" | "sangat_halus"
 EFEK_SUARA = bunyi.TINGKAT   # efek suara di bawah narasi: "" = tanpa (film lama), "pelan" | "sedang" | "keras"
 # backsound: berkas musik milik pengguna di folder assets/ (folder yang sama dengan musik latar video 2D);
 # film menyimpan NAMA berkasnya ("" = tanpa backsound) + volume 0..100 (50 = takaran otomatis)
@@ -95,7 +100,7 @@ RESTART = ("Kode aplikasi sudah diperbarui setelah server ini dijalankan ({name}
 def stale_code() -> str | None:
     """Nama berkas kode (server, sutradara, katalog) yang berubah SETELAH proses ini mulai; None kalau tidak ada.
     studio3d/build.py tidak dihitung: mesin 3D dimuat baru oleh setiap proses Blender."""
-    files = [_ROOT / n for n in ("app.py", "films.py", "channel.py", "jobs.py", "config.py")]
+    files = [_ROOT / n for n in ("app.py", "films.py", "channel.py", "jobs.py", "config.py", "pustaka.py")]
     files += sorted((_ROOT / "agents").glob("*.py")) + [_ROOT / "studio3d" / "catalog.py"]
     for f in files:
         try:
@@ -411,13 +416,18 @@ def film_options(fid: str) -> dict:
     info = settings(fid)
     return director3d.options({"gaya": info.get("gaya"), "teks_layar": info.get("teks_layar"),
                                "jenis": info.get("jenis"), "gambar": images(fid), "klip": videos(fid),
-                               "aset": assets(fid)})
+                               "aset": assets(fid), "pustaka": pustaka.untuk_film(info.get("pustaka")),
+                               "gerak_tokoh": info.get("gerak_tokoh")})
 
 
 def create(nama: str, cerita: str, detik: int, kualitas: str, suara: str, model: str, bahasa: str,
            bentuk: str = "tegak", latar_min=0, gaya: str = "", teks_layar: bool = False, jenis: str = "",
-           efek_suara: str = "", musik: str = "", musik_volume=bunyi.MUSIK_VOLUME) -> str:
+           efek_suara: str = "", musik: str = "", musik_volume=bunyi.MUSIK_VOLUME, aset_pustaka=None,
+           gerak_tokoh: str = "", otomatis: bool = False) -> str:
     """Buat folder film baru + film.json. Mengembalikan id film. bentuk = "tegak" (9:16) | "mendatar" (16:9).
+    aset_pustaka = aset dari halaman Aset yang dipakai film ini (["tokoh:<id>", "benda:<id>", ...]);
+    gerak_tokoh = "" biasa | "halus" | "sangat_halus"; otomatis = boleh diteruskan mode Lanjut otomatis.
+    Prompt awalnya (cerita) juga disimpan sekali di prompt_awal.txt dan tidak pernah diubah lagi.
     efek_suara = "" tanpa efek suara | "pelan" | "sedang" | "keras" (kunci EFEK_SUARA).
     musik = nama berkas backsound di folder musik (music_files(); "" = tanpa), musik_volume = 0..100.
     latar_min = jumlah latar (lokasi) minimal yang diminta pengguna; 0 / kosong = Claude yang menentukan.
@@ -440,8 +450,25 @@ def create(nama: str, cerita: str, detik: int, kualitas: str, suara: str, model:
                                  "efek_suara": efek_suara if efek_suara in bunyi.TINGKAT_DB else "",
                                  "musik": musik if musik in music_files() else "",
                                  "musik_volume": bunyi.volume_musik(musik_volume),
+                                 "pustaka": [a["kunci"] for a in pustaka.pilihan()
+                                             if a["kunci"] in {str(k) for k in aset_pustaka or []}][:director3d.PUSTAKA_MAKS],
+                                 "gerak_tokoh": gerak_tokoh if gerak_tokoh in GERAK_TOKOH else "",
+                                 "otomatis": bool(otomatis),
                                  "dibuat": time.time()})
+    try:
+        (d / "prompt_awal.txt").write_text(cerita.strip(), encoding="utf-8")
+    except OSError:
+        pass
     return fid
+
+
+def prompt_awal(fid: str) -> str:
+    """Prompt (cerita) yang ditulis pengguna saat film dibuat: dari prompt_awal.txt, atau film.json (film lama)."""
+    try:
+        text = (film_dir(fid) / "prompt_awal.txt").read_text(encoding="utf-8")
+    except OSError:
+        text = ""
+    return text or str(settings(fid).get("cerita") or "")
 
 
 def music_files() -> list[str]:
@@ -574,6 +601,7 @@ def list_films() -> list[dict]:
         final = _final(d, script)
         out.append({"id": fid, "judul": (script or {}).get("judul") or info.get("nama") or fid,
                     "has_video": bool(final), "running": status(fid)["running"],
+                    "otomatis": bool(info.get("otomatis")),
                     "waktu": final.stat().st_mtime if final else info.get("dibuat") or d.stat().st_mtime})
     return sorted(out, key=lambda f: f["waktu"], reverse=True)
 
@@ -882,12 +910,151 @@ def view(fid: str) -> dict:
         "status": status(fid),
         "sibuk": busy(),
         "blender": bool(B.find_blender()),
+        "prompt_awal": prompt_awal(fid),
+        "otomatis": bool(info.get("otomatis")),
+        "antrean": _queue_of(fid),
+        "pustaka": [{"jenis": a["jenis"], "id": a["id"], "nama": a["nama"]}
+                    for a in (director3d.options(script)["pustaka"] if script
+                              else pustaka.untuk_film(info.get("pustaka")))],
+        "gerak_tokoh_label": GERAK_TOKOH.get((script if script else info).get("gerak_tokoh") or "", GERAK_TOKOH[""]).split(" — ")[0],
     }
 
 
 # ------------------------------------------------------------------ pekerjaan
-def start(fid: str, mode: str, **params) -> str | None:
-    """Mulai pekerjaan di latar belakang. Mengembalikan pesan kesalahan, atau None kalau berhasil dimulai."""
+# ------------------------------------------------------------------ lanjut otomatis (antrean film)
+# Mode "Lanjut otomatis": begitu satu film selesai (atau gagal), server mencari film lain yang BELUM selesai dan
+# DIIZINKAN (film.json "otomatis"), lalu langsung meneruskannya (sama dengan klik Lanjutkan). Film yang gagal
+# dilewati sampai pengguna menanganinya sendiri. Keadaannya di studio3d/out/antrean.json.
+ANTREAN = B.OUT_DIR / "antrean.json"
+_queue_lock = threading.RLock()
+
+
+def queue_state() -> dict:
+    q = read_json(ANTREAN, {}) or {}
+    return {"aktif": bool(q.get("aktif")), "gagal": [str(x) for x in q.get("gagal") or [] if FID_RE.match(str(x))],
+            "pesan": str(q.get("pesan") or "")}
+
+
+def _queue_save(**kw) -> dict:
+    with _queue_lock:
+        q = {**queue_state(), **kw}
+        B.OUT_DIR.mkdir(parents=True, exist_ok=True)
+        write_json(ANTREAN, q)
+        return q
+
+
+def queue_on() -> bool:
+    return queue_state()["aktif"]
+
+
+def set_queue(on: bool) -> None:
+    """Nyalakan / matikan mode Lanjut otomatis (tanda film yang pernah gagal dihapus: mulai dari awal)."""
+    _queue_save(aktif=bool(on), gagal=[], pesan="")
+
+
+def set_auto(fid: str, on: bool) -> None:
+    """Izinkan / larang film ini diteruskan sendiri oleh mode Lanjut otomatis. Isian lain film.json tidak berubah."""
+    d = film_dir(fid)
+    write_json(d / "film.json", {**(read_json(d / "film.json", {}) or {}), "otomatis": bool(on)})
+    with _queue_lock:
+        q = queue_state()
+        if fid in q["gagal"]:
+            _queue_save(gagal=[x for x in q["gagal"] if x != fid])
+
+
+def _complete(d: Path, script: dict | None) -> bool:
+    """Film ini sudah utuh (semua adegan jadi dan video akhirnya lebih baru daripada klip adegannya)?"""
+    final = _final(d, script) if script else None
+    if not final:
+        return False
+    clips = [d / f"adegan_{i + 1:02d}" / f"adegan_{i + 1:02d}.mp4" for i in range(len(script.get("adegan") or []))]
+    try:
+        if not clips or not all(c.exists() and (c.parent / "selesai").exists() for c in clips):
+            return False
+        return final.stat().st_mtime >= max(c.stat().st_mtime for c in clips) - 1
+    except OSError:
+        return False
+
+
+def waiting() -> list[dict]:
+    """Film yang diizinkan lanjut otomatis dan belum selesai, urut dari yang paling lama dibuat."""
+    out, gagal = [], set(queue_state()["gagal"])
+    if not B.OUT_DIR.exists():
+        return out
+    for d in B.OUT_DIR.glob("film_*"):
+        fid = d.name[5:]
+        if not d.is_dir() or not FID_RE.match(fid):
+            continue
+        info = read_json(d / "film.json", {}) or {}
+        if not info.get("otomatis"):
+            continue
+        script = _script(d)
+        if (not script and not str(info.get("cerita") or "").strip()) or _complete(d, script):
+            continue
+        st = status(fid)
+        out.append({"id": fid, "judul": (script or {}).get("judul") or info.get("nama") or fid,
+                    "dibuat": info.get("dibuat") or d.stat().st_mtime, "running": st["running"],
+                    "gagal": fid in gagal, "pesan": (st.get("message") or "") if st.get("state") == "error" else ""})
+    return sorted(out, key=lambda f: f["dibuat"])
+
+
+def queue_view() -> dict:
+    q = queue_state()
+    return {"aktif": q["aktif"], "pesan": q["pesan"], "menunggu": waiting(), "sibuk": busy()}
+
+
+def _queue_of(fid: str) -> dict:
+    q = queue_state()
+    return {"aktif": q["aktif"], "gagal": fid in q["gagal"]}
+
+
+def kick() -> str | None:
+    """Mode Lanjut otomatis aktif dan tidak ada film yang diproses: mulai film berikutnya yang menunggu.
+    Mengembalikan id film yang dimulai (None kalau tidak ada yang dimulai)."""
+    with _queue_lock:
+        if not queue_on() or busy() or busy_elsewhere():
+            return None
+        old = stale_code()
+        if old:
+            _queue_save(pesan=f"Antrean berhenti karena kode aplikasi diperbarui ({old}). Tutup aplikasinya lalu buka "
+                              "lagi, kemudian klik Mulai antrean.")
+            return None
+        for f in waiting():
+            if f["gagal"] or f["running"]:
+                continue
+            if start(f["id"], "lanjut", auto=True) is None:
+                _queue_save(pesan="")
+                return f["id"]
+    return None
+
+
+def _job(fid: str, mode: str, params: dict) -> None:
+    """Pekerjaan film di thread latar; sesudahnya mode Lanjut otomatis meneruskan film berikutnya."""
+    _run(fid, mode, params)
+    try:
+        with _queue_lock:
+            q = queue_state()
+            gagal = [x for x in q["gagal"] if x != fid]
+            if status(fid).get("state") == "error":
+                gagal.append(fid)   # film gagal dilewati antrean sampai dijalankan lagi oleh pengguna
+            elif params.get("_otomatis") and any(f["id"] == fid for f in waiting()):
+                # diteruskan antrean, berakhir tanpa galat, tetapi filmnya tetap belum utuh: jangan diulang terus
+                gagal.append(fid)
+            if gagal != q["gagal"]:
+                _queue_save(gagal=gagal)
+        kick()
+    except Exception:  # noqa: BLE001 - antrean tidak boleh menjatuhkan thread pekerjaan
+        try:
+            traceback.print_exc()
+        except UnicodeError:
+            pass
+
+
+def start(fid: str, mode: str, auto: bool = False, **params) -> str | None:
+    """Mulai pekerjaan di latar belakang. Mengembalikan pesan kesalahan, atau None kalau berhasil dimulai.
+    auto=True = dimulai oleh mode Lanjut otomatis (dicatat di log film)."""
+    if auto:
+        params["_otomatis"] = True
     film_dir(fid)
     if status(fid).get("external"):
         return "Film ini sedang dikerjakan proses lain."
@@ -900,7 +1067,7 @@ def start(fid: str, mode: str, **params) -> str | None:
                     else f"Film lain ({_active['fid']}) masih diproses. Tunggu sampai selesai dulu.")
         _active["fid"] = fid
         _status.pop(fid, None)   # pekerjaan baru: log mulai dari kosong
-    threading.Thread(target=_run, args=(fid, mode, params), daemon=True).start()
+    threading.Thread(target=_job, args=(fid, mode, params), daemon=True).start()
     return None
 
 
@@ -915,6 +1082,9 @@ def _run(fid: str, mode: str, params: dict) -> None:
     table = STAGES[mode if mode in ("tata_ulang", "bunyi") else ("ada" if _script(d) else new_table)]
     sfx = info["efek_suara"] if info.get("efek_suara") in bunyi.TINGKAT_DB else ""
     _set(fid, state="running", mode=mode, progress=0, started=time.time(), message=f"Mulai: {MODES.get(mode, mode)}")
+    if params.get("_otomatis"):
+        _set(fid, message="Lanjut otomatis: film ini diteruskan sendiri oleh aplikasi karena tidak ada film lain yang "
+                          "sedang diproses.")
     top = [0]   # batang progres tidak pernah mundur (di video panjang beberapa tahap berjalan berselang-seling)
 
     def log(msg) -> None:

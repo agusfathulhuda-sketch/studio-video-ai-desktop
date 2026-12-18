@@ -1,0 +1,76 @@
+{
+  "id": "guru_burung_hantu",
+  "nama": "Guru Burung Hantu",
+  "deskripsi": "Guru burung hantu yang pendek gemuk dan ramah, berkepala lebar dengan jumbai telinga runcing, bermata bulat kuning di balik kacamata bulat, dan memakai rompi hijau tua di atas bulu cokelat berdada krem.",
+  "usia": "dewasa",
+  "badan": "gemuk",
+  "tinggi": 0.9,
+  "kulit": "#8a5a34",
+  "rambut": {
+    "model": "botak",
+    "warna": "#6e4526"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#2f4a2c",
+    "lengan": "tanpa",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#6e4526"
+  },
+  "sepatu": "#d9a13a",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  },
+  "bentuk": {
+    "kepala": "lebar",
+    "kepala_ukuran": 1.45,
+    "leher": 0.4,
+    "bahu": 0.9,
+    "pinggul": 1.3,
+    "kaki": 0.7,
+    "lengan": 0.85,
+    "tebal": 1.2,
+    "tangan": 0.9,
+    "telapak": 1.3
+  },
+  "mata": {
+    "gaya": "besar",
+    "warna": "#f5c518",
+    "ukuran": 1.5
+  },
+  "hidung": "tanpa",
+  "telinga": "tanpa",
+  "sembunyi": [
+    "rambut",
+    "telinga",
+    "hidung"
+  ],
+  "gerak": {
+    "halus": 0.65,
+    "tempo": 0.9,
+    "ayun": 0.8,
+    "langkah": 0.7
+  },
+  "pahatan": {
+    "kode": "# Guru burung hantu: paruh, jumbai telinga, kacamata bulat, dada krem, bulu sayap, ekor\nkx, ky, kz = K.ukur[\"kepala\"]\nrx, ry, rz = K.ukur[\"kepala_r\"]\nmz = K.ukur[\"mata_z\"]\n\n# Paruh kecil, mengarah ke depan dan sedikit ke bawah\nparuh = K.kerucut(rx * 0.13, ry * 0.4).gradasi(\"#f0b848\", \"#b87820\", sumbu=\"z\")\nparuh = paruh.putar(115, 0, 0).geser(kx, ky - ry * 0.9, mz - rz * 0.22)\nK.bagian(paruh, \"#e0a030\", bahan=\"plastik\", sendi=\"kepala\", kilap=0.5)\n\n# Jumbai telinga runcing, condong ke luar\nfor s in (-1, 1):\n    j = K.daun(rz * 0.95, rx * 0.34, lengkung=0.06, lipat=0.3, ujung=1.0)\n    j = j.gradasi(\"#7a4e2c\", \"#2e1c10\", sumbu=\"y\")\n    j = j.putar(90, s * 35, 0).geser(kx + s * rx * 0.6, ky + ry * 0.05, kz + rz * 0.66)\n    K.bagian(j, \"#6e4526\", bahan=\"bulu\", sendi=\"kepala\")\n\n# Kacamata bulat di sekeliling mata besar\ngx = rx * 0.45\nbingkai = \"#2a1a10\"\nfor s in (-1, 1):\n    c = K.cincin(rx * 0.32, rx * 0.03).cat(bingkai)\n    c = c.putar(90, 0, 0).putar(0, 0, s * 18).geser(kx + s * gx, ky - ry * 0.93, mz)\n    K.bagian(c, bingkai, bahan=\"logam\", sendi=\"kepala\", kilap=0.6)\n    # gagang kacamata ke sisi kepala\n    g = K.tabung([(kx + s * (gx + rx * 0.3), ky - ry * 0.82, mz),\n                  (kx + s * rx * 0.97, ky - ry * 0.3, mz + rz * 0.04),\n                  (kx + s * rx * 1.0, ky, mz + rz * 0.02)], rx * 0.025, segi=8).cat(bingkai)\n    K.bagian(g, bingkai, bahan=\"logam\", sendi=\"kepala\", kilap=0.6)\njembatan = K.tabung([(kx - gx + rx * 0.3, ky - ry * 0.95, mz + rz * 0.06),\n                     (kx, ky - ry * 1.0, mz + rz * 0.12),\n                     (kx + gx - rx * 0.3, ky - ry * 0.95, mz + rz * 0.06)], rx * 0.025, segi=8).cat(bingkai)\nK.bagian(jembatan, bingkai, bahan=\"logam\", sendi=\"kepala\", kilap=0.6)\n\n# Dada krem (bulu dada) di bukaan rompi, lebih lebar\nhw, hd = K.ukur[\"dada_r\"]\nlz = K.ukur[\"leher_z\"]\nbz = K.ukur[\"bahu_z\"]\npz = K.ukur[\"pinggul_z\"]\ntb = bz - pz\ndada = K.bola(1.0, rx=hw * 0.58, ry=0.04, rz=tb * 0.5)\ndada = dada.cat(\"#f3e6c8\").noda(\"#c9a878\", kuat=0.45, skala=22, benih=3, tajam=4)\ndada = dada.geser(0, -hd * 0.9, lz - tb * 0.4)\nK.bagian(dada, \"#f1e3c4\", bahan=\"bulu\", sendi=\"dada\")\n\n# Bulu sayap di lengan bawah\npjg = (K.ukur[\"siku_z\"] - K.ukur[\"tangan_z\"]) * 0.95\nbx = K.ukur[\"bahu_x\"]\nfor s, sisi in ((-1, \"R\"), (1, \"L\")):\n    for i, dy in enumerate((-0.02, 0.015, 0.05)):\n        f = K.daun(pjg * (1.0 - i * 0.12), 0.05, lengkung=0.05, lipat=0.1, ujung=0.8)\n        f = f.gradasi(\"#7a4e2c\", \"#3e2614\", sumbu=\"y\")\n        f = f.putar(-90, 0, -s * 90).geser(s * (bx + 0.045), dy, K.ukur[\"siku_z\"] + 0.01)\n        K.bagian(f, \"#7a4e2c\", bahan=\"bulu\", sendi=\"siku_\" + sisi)\n\n# Ekor bulu di belakang pinggul\npr = K.ukur[\"pinggul_r\"]\nK.sendi(\"ekor\", \"ekor\", poros=(0, pr[1] * 0.85, pz), induk=\"pinggul\", derajat=6)\nfor i, dx in enumerate((-0.05, 0.0, 0.05)):\n    e = K.daun(0.2 if dx == 0 else 0.17, 0.07, lengkung=-0.05, lipat=0.15, ujung=0.6)\n    e = e.gradasi(\"#6e4526\", \"#2e1c10\", sumbu=\"y\")\n    e = e.putar(-68, 0, dx * 200).geser(dx, pr[1] * 0.85, pz + 0.02)\n    K.bagian(e, \"#6e4526\", bahan=\"bulu\", sendi=\"ekor\")\n"
+  },
+  "studio": {
+    "asal": "aset",
+    "jenis": "tokoh",
+    "prompt": "Guru burung hantu: kepala lebar dengan jumbai telinga, mata bulat besar kuning, paruh kecil, bulu cokelat dengan dada krem, memakai rompi hijau tua dan kacamata bulat, badan pendek gemuk, ramah.",
+    "dibuat": 1797602888.000921,
+    "diubah": 1797603000.7604346,
+    "riwayat": []
+  }
+}

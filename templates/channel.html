@@ -213,6 +213,26 @@
               <select name="film_kualitas">{% for k, v in film_qualities.items() %}<option value="{{ k }}" {{ 'selected' if (ch.video.film_kualitas or 'standar') == k }}>{{ v }}</option>{% endfor %}</select>
             </label>
             {{ settings_fields(ch.video, bgms, show_brief=True, show_content=False) }}
+            {% if film_motions is defined %}
+            <label>Gerak tokoh
+              <select name="film_gerak_tokoh">{% for k, v in film_motions.items() %}<option value="{{ k }}" {{ 'selected' if (ch.video.film_gerak_tokoh or '') == k }}>{{ v }}</option>{% endfor %}</select>
+              <span class="hint small">Halus = gerak orang lebih mengalir dan tidak patah-patah (render sedikit lebih lama).</span>
+            </label>
+            <div class="full" id="ch-pustaka">
+              <span class="group-label">Aset dari pustaka (opsional)</span>
+              {% if film_library %}
+              <div class="pustaka-pilih">
+                {% for a in film_library %}
+                <label class="pustaka-item"><input type="checkbox" name="film_pustaka" value="{{ a.kunci }}" {{ 'checked' if a.kunci in (ch.video.film_pustaka or []) }}>
+                  {% if a.gambar %}<img src="{{ a.gambar }}" alt="" loading="lazy">{% else %}<span class="pustaka-kosong">{{ '🧍' if a.jenis == 'tokoh' else '📦' }}</span>{% endif %}
+                  <span><b>{{ a.nama }}</b><span class="muted small">{{ 'tokoh' if a.jenis == 'tokoh' else ('benda diam' if a.gerak == 'diam' else 'benda bergerak') }}</span></span></label>
+                {% endfor %}
+              </div>
+              {% endif %}
+              <span class="hint small">Tokoh dan benda buatanmu di halaman <a href="/aset" target="_blank" rel="noopener">🧱 Aset</a>.
+                Yang dicentang dipakai di tiap film harian{% if not film_library %} (belum ada aset: buat dulu di halaman itu){% endif %}.</span>
+            </div>
+            {% endif %}
             {% if film_sounds %}
             <label>Efek suara
               <select name="film_efek_suara">{% for k, v in film_sounds.items() %}<option value="{{ k }}" {{ 'selected' if (ch.video.film_efek_suara if ch.video.film_efek_suara is defined else 'sedang') == k }}>{{ v }}</option>{% endfor %}</select>

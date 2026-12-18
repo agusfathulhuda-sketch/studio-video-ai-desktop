@@ -51,7 +51,8 @@ pindah ke kunci di bawahnya dan mencatatnya di *Perpindahan kunci terakhir*. Uru
 | Menu | Untuk apa | Cara singkat |
 |---|---|---|
 | **🧊 Film 3D** | Film animasi 3D dari sebuah topik, sampai 10 menit; bisa disisipi video asli (rekaman produk, testimoni) dan aset Blender buatan sendiri (produk 3D, maskot) | Isi topik dan pilihan film, unggah foto/video/aset 3D (`.blend` atau `.glb`) kalau ada → **🎬 Buat film 3D** |
-| **📖 Panduan** | Penjelasan tiap isian formulir Film 3D (video promosi, video asli, aset 3D, gaya gambar, efek suara, backsound, video panjang) | Dibaca saja; terbuka di jendela baru dari formulir |
+| **🧱 Aset** | Membuat tokoh dan benda sendiri dari prompt (tokoh dengan bentuk kepala dan badan yang berbeda-beda, benda bergerak atau diam), mengubahnya, lalu memakainya lagi di film berikutnya | Tulis prompt → **🧱 Buat aset**; setelah jadi, centang di isian **Aset dari pustaka** pada formulir Film 3D |
+| **📖 Panduan** | Penjelasan tiap isian formulir Film 3D (video promosi, video asli, aset 3D, gaya gambar, efek suara, backsound, video panjang), halaman Aset, dan Lanjut otomatis | Dibaca saja; terbuka di jendela baru dari formulir |
 
 Yang perlu diketahui:
 
@@ -68,6 +69,11 @@ Yang perlu diketahui:
   Angka 50 di penggeser volume = takaran yang disarankan. Musik dan volumenya bisa diganti di halaman film, panel
   **🔊 Efek suara & backsound**, tanpa merender ulang. Pakai musik yang boleh kamu pakai (bebas royalti/berlisensi).
 - Kalau proses terputus (listrik mati, komputer tidur), buka lagi aplikasinya dan klik **▶ Lanjutkan**.
+- **🔁 Lanjut otomatis** (saklar di atas daftar film): begitu satu film selesai, film berikutnya yang belum selesai
+  dan dicentang *otomatis* langsung diteruskan, jadi beberapa film bisa dibuat berurutan tanpa ditunggui. Film yang
+  gagal dilewati; setelah aplikasi dibuka lagi klik **Mulai antrean sekarang**.
+- **Prompt awal** tiap film tersimpan dan bisa dilihat/disalin di halaman filmnya (panel **📝 Prompt awal**).
+- **Gerak tokoh** *Halus / Sangat halus* di formulir membuat gerakan orang lebih mengalir (render sedikit lebih lama).
 - **Model `.glb`** (misalnya model produk dari tim desain) bisa langsung diunggah di isian aset 3D, tanpa membuka
   Blender; teksturnya harus tertanam di dalam berkasnya.
 - **Aset Blender (`.blend`)**: satu berkas berisi satu aset, depannya menghadap sumbu −Y, ukurannya dalam meter.

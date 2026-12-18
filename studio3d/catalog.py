@@ -19,6 +19,55 @@ USIA = {
     "lansia": "lansia (badan sedikit membungkuk)",
 }
 BADAN = {"kurus": "ramping", "sedang": "sedang", "gemuk": "gemuk/berisi"}
+# ---- tokoh luwes (halaman Aset): bentuk kepala, mata, hidung, telinga, bagian bawaan yang bisa disembunyikan.
+# Kuncinya harus sama dengan tabel KEPALA / MATA / HIDUNG / TELINGA / SEMBUNYI / SENDI_BADAN di build.py.
+KEPALA_BENTUK = {
+    "lonjong": "lonjong biasa, rahang sedikit menyempit (bentuk bawaan)",
+    "bulat": "bulat penuh, pipi tembam",
+    "kotak": "mengotak, rahang lebar dan tegas",
+    "segitiga": "dahi lebar, dagu lancip (hati)",
+    "panjang": "sempit dan memanjang ke atas",
+    "lebar": "melebar ke samping, pendek",
+    "pir": "pipi dan rahang lebar, ubun-ubun menyempit",
+    "telur": "lonjong tinggi, dagu mengecil",
+}
+MATA_GAYA = {
+    "titik": "lonjong hitam sederhana (bawaan)",
+    "besar": "mata besar: putih mata, selaput berwarna, pupil",
+    "sipit": "garis lonjong tipis",
+    "bulat": "kancing hitam bulat",
+}
+HIDUNG_BENTUK = {"kecil": "kecil (bawaan)", "besar": "besar membulat", "mancung": "mancung menjorok ke depan",
+                 "bulat": "bola bulat", "tanpa": "tanpa hidung"}
+TELINGA_BENTUK = {"biasa": "biasa (bawaan)", "besar": "besar melebar", "lancip": "lancip ke atas (peri)",
+                  "tanpa": "tanpa telinga"}
+SEMBUNYI = {
+    "kepala": "seluruh kepala bawaan (tengkorak, wajah, rambut, telinga, penutup kepala)",
+    "wajah": "mata, alis, mulut, hidung, pipi",
+    "rambut": "rambut", "telinga": "telinga", "hidung": "hidung", "leher": "leher",
+    "tangan": "telapak tangan", "sepatu": "sepatu",
+}
+SENDI_BADAN = {
+    "kepala": "kepala", "leher": "leher", "dada": "dada dan bahu", "pinggul": "pinggul",
+    "lengan_L": "lengan atas kiri", "lengan_R": "lengan atas kanan", "siku_L": "lengan bawah kiri",
+    "siku_R": "lengan bawah kanan", "tangan_L": "telapak tangan kiri", "tangan_R": "telapak tangan kanan",
+    "kaki_L": "paha kiri", "kaki_R": "paha kanan", "lutut_L": "betis kiri", "lutut_R": "betis kanan",
+    "tumit_L": "telapak kaki kiri", "tumit_R": "telapak kaki kanan",
+}
+# angka bentuk badan (pengali; 1 = sosok bawaan): (paling kecil, paling besar, keterangan)
+BENTUK_ANGKA = {
+    "kepala_ukuran": (0.7, 1.7, "ukuran kepala"), "leher": (0.4, 2.2, "panjang leher"), "bahu": (0.75, 1.45, "lebar bahu"),
+    "pinggul": (0.8, 1.45, "lebar pinggul"), "kaki": (0.65, 1.35, "panjang kaki"), "lengan": (0.7, 1.35, "panjang lengan"),
+    "tebal": (0.65, 1.7, "tebal lengan dan kaki"), "tangan": (0.75, 1.8, "ukuran telapak tangan"),
+    "telapak": (0.75, 1.8, "ukuran telapak kaki"),
+}
+# pengaturan gerak tokoh: (paling kecil, paling besar, bawaan, keterangan)
+GERAK_TOKOH = {
+    "halus": (0.0, 1.0, 0.6, "kehalusan gerak (0 = sigap dan tegas, 1 = sangat lembut dan mengalir)"),
+    "tempo": (0.6, 1.5, 1.0, "tempo isyarat (kecil = lambat, besar = cepat)"),
+    "ayun": (0.0, 2.0, 1.0, "ayunan lengan saat berjalan"),
+    "langkah": (0.5, 1.4, 1.0, "panjang langkah"),
+}
 RAMBUT = {
     "pendek": "rambut pendek biasa",
     "cepak": "cepak, sangat pendek",

@@ -15,6 +15,10 @@
     <div class="status-line"><span id="state" class="chip">siap</span> <span id="message"></span>
       <span id="elapsed" class="muted small"></span></div>
     <details class="log"><summary>Log</summary><pre id="log"></pre></details>
+    {% if film.otomatis is defined %}
+    <label class="radio auto-box"><input type="checkbox" id="auto-izin" {{ 'checked' if film.otomatis }}>
+      <span>Izinkan <b>lanjut otomatis</b> untuk film ini <span class="muted small" id="auto-note"></span></span></label>
+    {% endif %}
   </section>
 
   <div class="layout wide">
@@ -64,6 +68,17 @@
         <a id="download" class="btn primary block" hidden>⬇️ Download MP4</a>
       </section>
 
+      {% if film.prompt_awal is defined and film.prompt_awal %}
+      <section class="panel">
+        <details>
+          <summary><h2 class="inline">📝 Prompt awal</h2></summary>
+          <div class="f-story f-prompt" id="prompt-awal">{{ film.prompt_awal }}</div>
+          <button type="button" class="btn small" id="prompt-salin">📋 Salin prompt</button>
+          <p class="hint small">Yang kamu tulis saat film ini dibuat. Tersimpan di folder filmnya dan tidak pernah
+            diubah, juga setelah Tata ulang.</p>
+        </details>
+      </section>
+      {% endif %}
       {% if sounds %}
       <section class="panel" id="sound-panel">
         <h2>🔊 Efek suara{% if musics is defined %} &amp; backsound{% endif %}</h2>
@@ -140,13 +155,14 @@
             <dt>Durasi target</dt><dd>{{ film.durasi_label }}</dd>
             {% if film.latar or film.settings.latar_min %}<dt>Latar</dt><dd>{% if film.latar %}{{ film.latar }} tempat berbeda{% else %}naskah belum ada{% endif %}{% if film.settings.latar_min %} (diminta minimal {{ film.settings.latar_min }}){% endif %}</dd>{% endif %}
             <dt>Bahasa</dt><dd>{{ film.settings.bahasa }}</dd>
-            <dt>Jenis &amp; gaya</dt><dd>{{ film.jenis_label }} · gaya {{ film.gaya_label|lower }} · teks di layar: {{ 'ya' if film.teks_layar else 'tidak' }}{% if sounds %} · efek suara: {{ film.efek_suara or 'tidak' }}{% endif %}{% if musics is defined %} · backsound: <span id="info-musik">{{ (film.musik ~ ' (volume ' ~ film.musik_volume ~ ')') if film.musik else 'tidak' }}</span>{% endif %}</dd>
+            <dt>Jenis &amp; gaya</dt><dd>{{ film.jenis_label }} · gaya {{ film.gaya_label|lower }} · teks di layar: {{ 'ya' if film.teks_layar else 'tidak' }}{% if sounds %} · efek suara: {{ film.efek_suara or 'tidak' }}{% endif %}{% if musics is defined %} · backsound: <span id="info-musik">{{ (film.musik ~ ' (volume ' ~ film.musik_volume ~ ')') if film.musik else 'tidak' }}</span>{% endif %}{% if film.gerak_tokoh_label is defined %} · gerak tokoh: {{ film.gerak_tokoh_label|lower }}{% endif %}</dd>
+            {% if film.pustaka is defined and film.pustaka %}<dt>Aset pustaka</dt><dd>{% for a in film.pustaka %}<a href="/aset/{{ a.jenis }}/{{ a.id }}">{{ a.nama }}</a> ({{ a.jenis }}){{ '; ' if not loop.last }}{% endfor %}</dd>{% endif %}
             {% if film.gambar %}<dt>Gambar</dt><dd>{% for g in film.gambar %}{{ g.id }}: {{ g.nama }}{% if g.catatan %} ({{ g.catatan }}){% endif %}{{ '; ' if not loop.last }}{% endfor %}</dd>{% endif %}
             {% if film.klip %}<dt>Video asli</dt><dd>{% for k in film.klip %}{{ k.id }}: {{ k.nama }} ({{ '%.0f'|format(k.durasi) }} dtk, {{ 'suara asli' if k.asli else 'narator' }}{% if k.catatan %}; {{ k.catatan }}{% endif %}){% if k.adegan %} → adegan {{ k.adegan|join(', ') }}{% elif film.scenes %} → belum dipakai{% endif %}{{ '; ' if not loop.last }}{% endfor %}
               <span class="hint small">Lewat Tata ulang kamu bisa minta, misalnya: “adegan 3 pakai video_2 mulai detik 4” atau “adegan 5 jadikan animasi”.</span></dd>{% endif %}
             {% if film.aset %}<dt>Aset Blender</dt><dd>{% for a in film.aset %}<span class="f-aset">{% if a.lihat %}<img src="{{ a.lihat }}" alt="{{ a.id }}" loading="lazy">{% endif %}<span><b>{{ a.id }}</b>: {{ a.nama }} — {{ a.peran }}, tinggi {{ 'perkiraan' if a.kira else 'asli' }} {{ '%g'|format(a.tinggi_cm) }} cm{% if a.animasi %}, gerakan: {{ a.animasi|join(', ') }}{% endif %}{% if a.catatan %} ({{ a.catatan }}){% endif %}{% if a.adegan %} → adegan {{ a.adegan|join(', ') }}{% elif a.ada_naskah %} → belum dipakai{% endif %}{% for p in a.peringatan %}<br><span class="hint small">⚠️ {{ p }}</span>{% endfor %}</span></span>{% endfor %}
               <span class="hint small">Aset tampil apa adanya; ukurannya di tiap adegan diatur sutradara supaya serasi dengan benda lain. Lewat Tata ulang kamu bisa minta, misalnya: “blend_1 taruh di atas meja di adegan 2”, “blend_1 lebih besar di adegan 3”, atau “blend_2 melambai di adegan terakhir”.</span></dd>{% endif %}
-            {% if film.settings.cerita %}<dt>Cerita</dt><dd class="f-story">{{ film.settings.cerita }}</dd>{% endif %}
+            {% if film.settings.cerita and not (film.prompt_awal is defined and film.prompt_awal) %}<dt>Cerita</dt><dd class="f-story">{{ film.settings.cerita }}</dd>{% endif %}
           </dl>
           <label>Kualitas render
             <select id="quality">
