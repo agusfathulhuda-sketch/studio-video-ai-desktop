@@ -56,6 +56,10 @@ pindah ke kunci di bawahnya dan mencatatnya di *Perpindahan kunci terakhir*. Uru
 
 Yang perlu diketahui:
 
+- **Efek promosi**: kalau jenis videonya *Promosi produk / jasa*, isian **Efek promosi** muncul dan bawaannya *Ya*:
+  produk diberi kilau, sinar, lampu sorot, konfeti, dan beberapa peralihan antaradegan. Produknya sendiri tidak
+  diubah. Pilih *Tidak* kalau ingin video promosi polos. Penjelasannya ada di 📖 Panduan, bagian ✨ Efek promosi.
+
 - Film 3D butuh waktu lama (puluhan menit sampai beberapa jam, tergantung panjang film dan komputernya). Garis
   kemajuan kadang diam lama saat benda-benda sedang dirancang; itu normal.
 - Hasil tersimpan di komputer ini. Tombol **⬇️ Download MP4** ada di halaman tiap video/film.
@@ -72,6 +76,9 @@ Yang perlu diketahui:
 - **🔁 Lanjut otomatis** (saklar di atas daftar film): begitu satu film selesai, film berikutnya yang belum selesai
   dan dicentang *otomatis* langsung diteruskan, jadi beberapa film bisa dibuat berurutan tanpa ditunggui. Film yang
   gagal dilewati; setelah aplikasi dibuka lagi klik **Mulai antrean sekarang**.
+- **⏸ Jeda**: selama film diproses ada tombol **Jeda** di halaman filmnya dan di daftar film. Yang sudah jadi
+  tersimpan; klik **▶ Lanjutkan** untuk meneruskan (adegan yang sedang dirender saat dijeda diulang dari awal
+  adegannya). Film yang dijeda tidak diteruskan sendiri oleh Lanjut otomatis.
 - **Prompt awal** tiap film tersimpan dan bisa dilihat/disalin di halaman filmnya (panel **📝 Prompt awal**).
 - **Gerak tokoh** *Halus / Sangat halus* di formulir membuat gerakan orang lebih mengalir (render sedikit lebih lama).
 - **Model `.glb`** (misalnya model produk dari tim desain) bisa langsung diunggah di isian aset 3D, tanpa membuka

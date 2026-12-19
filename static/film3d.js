@@ -1,6 +1,6 @@
 // Halaman film 3D: status pekerjaan, video hasil, daftar adegan + catatan, tombol Tata ulang, riwayat.
 // Harus sama dengan APP_VERSION di app.py.
-const APP_VERSION = '2.24';
+const APP_VERSION = '2.26';
 const root = document.querySelector('.film');
 const fid = root.dataset.fid;
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -62,12 +62,14 @@ function renderStatus() {
   const st = film.status;
   const state = st.running ? 'running' : st.state || 'idle';
   const chip = $('#state');
-  chip.textContent = {idle: 'siap', running: 'berjalan…', done: 'selesai', error: 'error'}[state] || state;
+  const menjeda = !!st.running && !!st.pausing;
+  chip.textContent = menjeda ? 'menjeda…'
+    : {idle: 'siap', running: 'berjalan…', done: 'selesai', error: 'error', paused: 'dijeda'}[state] || state;
   chip.className = 'chip ' + ({running: 'run', done: 'ok', error: 'bad'}[state] || '');
   $('#message').textContent = st.message || '';
   $('#elapsed').textContent = st.running && st.started
     ? `· sudah ${Math.max(0, Math.round((Date.now() / 1000 - st.started) / 60))} menit` : '';
-  $('#bar').style.width = `${st.running || state === 'done' ? st.progress || 0 : 0}%`;
+  $('#bar').style.width = `${st.running || state === 'done' || state === 'paused' ? st.progress || 0 : 0}%`;
   $('#bar').classList.toggle('err', state === 'error');
   const log = $('#log');
   const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
@@ -79,6 +81,12 @@ function renderStatus() {
   const blocked = !!st.running || !!other || !film.blender;
   $('#resume').hidden = !!st.running || complete;   // film utuh: tidak ada yang perlu dilanjutkan
   $('#resume').disabled = blocked;
+  const jeda = $('#jeda');
+  if (jeda) {   // hanya selama film ini diproses server ini (server lama belum mengenal jeda: tombolnya tetap tersembunyi)
+    jeda.hidden = !(st.running && film.bisa_jeda);
+    jeda.textContent = menjeda ? '↩ Batalkan jeda' : '⏸ Jeda';
+    jeda.dataset.batal = menjeda ? '1' : '';
+  }
   $('#restage').disabled = blocked || !complete;
   $('#rerender').disabled = blocked || !film.scenes.length;
   if ($('#sound-apply')) {
@@ -101,6 +109,7 @@ function renderAuto(complete) {
   if (complete) note = '(film ini sudah selesai)';
   else if (!film.antrean.aktif) note = '(mode Lanjut otomatis sedang mati: nyalakan di halaman Semua film)';
   else if (!film.otomatis) note = '';
+  else if (film.status.state === 'paused' && !film.status.running) note = '(sedang dijeda: baru diteruskan setelah kamu klik Lanjutkan)';
   else if (film.antrean.gagal) note = '(dilewati antrean karena tadi gagal: klik Lanjutkan setelah masalahnya beres)';
   else if (!film.status.running) note = '(menunggu giliran)';
   $('#auto-note').textContent = note;
@@ -446,7 +455,7 @@ function startPolling() {
       clearInterval(timer);
       timer = null;
       // tanda di judul tab supaya kelihatan dari tab lain bahwa prosesnya sudah berhenti
-      document.title = `${film.status.state === 'done' ? '✅' : '⚠️'} ${film.judul} · Film 3D`;
+      document.title = `${{done: '✅', paused: '⏸'}[film.status.state] || '⚠️'} ${film.judul} · Film 3D`;
     }
   }, 2000);
 }
@@ -468,6 +477,26 @@ async function run(mode, body) {
 
 // ------------------------------------------------------------------ tombol
 $('#resume').addEventListener('click', () => run('lanjut'));
+
+$('#jeda')?.addEventListener('click', async (ev) => {
+  const btn = ev.currentTarget;
+  btn.disabled = true;
+  $('#film-error').dataset.auto = '1';
+  showError('');
+  try {
+    const r = await fetch(`/api/film3d/${fid}/jeda`, {
+      method: 'POST', headers: {'Content-Type': 'application/json', 'X-Studio': '1'},
+      body: JSON.stringify({batal: btn.dataset.batal === '1'}),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.ok === false) throw new Error(d.error || `HTTP ${r.status}`);
+  } catch (e) {
+    $('#film-error').dataset.auto = '0';
+    showError(e.message);
+  }
+  btn.disabled = false;
+  try { film = await api(); render(); if (film.status.running) startPolling(); } catch (e) { /* putaran berikutnya */ }
+});
 
 $('#restage').addEventListener('click', async () => {
   const notes = collectNotes();

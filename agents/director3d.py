@@ -154,13 +154,14 @@ _SCHEMAS: dict = {}
 
 def _schema(base: dict, src: dict | None) -> dict:
     """Skema jawaban Claude untuk film `src` (pilihan film atau naskahnya): skema dasarnya, ditambah isian `video` di
-    tiap adegan kalau film itu punya klip video asli, dan aksi benda "animasi" (+ isian `nama`) kalau film itu punya
-    aset Blender yang membawa gerakan bernama."""
+    tiap adegan kalau film itu punya klip video asli, aksi benda "animasi" (+ isian `nama`) kalau film itu punya
+    aset Blender yang membawa gerakan bernama, dan jenis efek promosi + isian `peralihan` tiap adegan kalau film itu
+    video promosi dengan pilihan "Efek promosi"."""
     o = options(src)
-    klip, anim = bool(o["klip"]), any(a["animasi"] for a in o["aset"])
-    if not klip and not anim:
+    klip, anim, promo = bool(o["klip"]), any(a["animasi"] for a in o["aset"]), bool(o["efek_promosi"])
+    if not klip and not anim and not promo:
         return base
-    ck = (id(base), klip, anim)
+    ck = (id(base), klip, anim, promo)
     if ck not in _SCHEMAS:
         new = copy.deepcopy(base)
 
@@ -184,6 +185,18 @@ def _schema(base: dict, src: dict | None) -> dict:
                             q["jenis"] = _enum(list(catalog.AKSI_BENDA) + ["animasi"])
                             q["nama"] = STR
                     node["properties"], node["required"] = q, list(q)
+                p = node.get("properties")
+                if promo and isinstance(p, dict):
+                    j = p.get("jenis")
+                    if isinstance(j, dict) and j.get("enum") == list(catalog.EFEK) and "ikut" in p:
+                        p["jenis"] = _enum(list(catalog.EFEK) + list(catalog.EFEK_PROMO))
+                    if "kamera" in p and "narasi" in p and "peralihan" not in p:
+                        q = {}
+                        for key, val in p.items():
+                            q[key] = val
+                            if key == "cuaca":
+                                q["peralihan"] = _enum(catalog.PERALIHAN)
+                        node["properties"], node["required"] = q, list(q)
                 for val in list(node.values()):
                     walk(val)
             elif isinstance(node, list):
@@ -247,7 +260,7 @@ RULE5 = '''5. KEEP IT FRESH. The picture must keep changing like a film that tra
 '''
 _SYSTEM: dict = {}
 # ---- pilihan film (bukan tulisan Claude): tersimpan di film.json dan ikut di naskah.json ----
-OPT_KEYS = ("gaya", "teks_layar", "jenis", "gambar", "klip", "aset", "pustaka", "gerak_tokoh")
+OPT_KEYS = ("gaya", "teks_layar", "jenis", "gambar", "klip", "aset", "pustaka", "gerak_tokoh", "efek_promosi")
 # gaya gambar: "" = bawaan; "auto" = Claude memilih salah satu gaya saat film dibuat (tidak pernah sampai ke mesin
 # render); sisanya dikerjakan mesin render (studio3d/build.py, GAYA_ATUR). Urutan & namanya mengikuti daftar "Gaya
 # ilustrasi" video 2D (config.ART_STYLES) supaya pilihannya sama di semua menu.
@@ -380,6 +393,30 @@ want it. Where this paragraph differs from STORY above, this paragraph wins.
 PROMO_TEKS = """
 - On-screen text: a "label" with the product name on the product's picture the first time it appears, a "kartu" for
   the price or the main number if the brief gives one, and a "pita" with the call to action in the last scene."""
+PROMO_FX = """
+
+PROMO EFFECTS are ON for this video: light and particles AROUND the product that make it look new and desirable.
+They never change the product itself (its picture or model stays exactly as supplied). Besides the ordinary kinds,
+`efek` may use these:
+{list}
+  For kilau, sorot and sinar, `ikut` is the id of the product item: a client image, a client 3D model, a library
+  object or a declared object that has an `id` in the set of THAT scene; `di` is []. They last from `mulai` to
+  `selesai` (0 and 1 = the whole scene).
+- Use them where the narration is about the product, the offer or the call to action, and nowhere else. Every scene
+  in which the product has a shot of its own gets "kilau". The FIRST scene that shows the product and the LAST scene
+  (the call to action) also get "sinar". The scene that states the price, the discount, the bonus or the deadline,
+  and the last scene, get "konfeti" at the moment the narration says it. "sorot" fits a product that stands in an
+  evening or night set (at most 2 scenes). A scene about the buyer's problem, or one that does not show the product,
+  gets none of them. Never more than 3 of these in one scene, and always frame the product so that there is free
+  room around it for them (bidikan "full" or "medium", not "closeup").
+- Let the product ARRIVE: in the first scene that shows it, it may pop in with `gerak_benda` "muncul" during the first
+  0.15 of the scene, with "kilau" starting right after.
+- `peralihan` of a scene = how the picture changes INTO that scene from the scene before it:
+{peralihan}
+  The first scene is always "". Use a transition on at most half of the scenes (count them: a video of 6 scenes has
+  at most 3), where the video moves to a new part
+  (problem -> product, one benefit -> the next, benefits -> offer, offer -> call to action): "kilat" or "buka" into
+  the scene that reveals the product; every other cut stays "". Never the same transition twice in a row."""
 IMG_ASK = ("\n\nThe {n} client image(s) listed in your rules are attached below in that order. Look at them before "
            "you write, so that the narration and the staging fit what they really show.")
 ASET_MAKS = 6          # aset Blender (.blend) terbanyak per film
@@ -485,7 +522,8 @@ OWN_MIN, OWN_STD, OWN_MAX = 2.0, 6.0, 30.0   # adegan klip bersuara asli: paling
 
 def options(src: dict | None) -> dict:
     """Pilihan film dari pengaturan film (film.json) atau dari naskahnya: gaya gambar (kunci GAYA), teks di layar
-    (bool), jenis video ("" | "promosi"), gambar pengguna [{id "foto_N", nama, catatan, berkas, lihat, w, h, alpha}],
+    (bool), jenis video ("" | "promosi"), efek promosi (bool; hanya untuk jenis "promosi"), gambar pengguna [{id
+    "foto_N", nama, catatan, berkas, lihat, w, h, alpha}],
     klip video asli pengguna [{id "video_N", nama, catatan, berkas, lihat (lembar cuplikan), durasi, w, h, audio,
     hdr, suara "narator" | "asli", tampilan "utuh" | "penuh"}], dan aset Blender pengguna [{id "blend_N", nama,
     catatan, berkas (.blend), lihat (gambar cuplikan), peran "benda" | "tokoh", tinggi (meter pada skala 1), objek,
@@ -556,10 +594,13 @@ def options(src: dict | None) -> dict:
             item["sendi"] = [str(j) for j in a.get("sendi") or [] if str(j) in SENDI_KATA]
         lib.append(item)
     gerak = str(src.get("gerak_tokoh") or "")
+    promo = src.get("jenis") == "promosi"
     return {"gaya": gaya if gaya in GAYA else "", "teks_layar": bool(src.get("teks_layar")),
-            "jenis": "promosi" if src.get("jenis") == "promosi" else "", "gambar": imgs[:IMAGES_MAX],
+            "jenis": "promosi" if promo else "", "gambar": imgs[:IMAGES_MAX],
             "klip": clips[:klip_asli.MAKS], "aset": assets[:ASET_MAKS], "pustaka": lib[:PUSTAKA_MAKS],
-            "gerak_tokoh": gerak if gerak in GERAK_SPEC else ""}
+            "gerak_tokoh": gerak if gerak in GERAK_SPEC else "",
+            # efek promosi (kilau, sorot, sinar, konfeti, peralihan): hanya ada artinya di video promosi
+            "efek_promosi": bool(promo and src.get("efek_promosi"))}
 
 
 def _pustaka_rule(lib: list[dict]) -> str:
@@ -875,6 +916,9 @@ def system_prompt(wide: bool = False, long: bool = False, opts: dict | None = No
     o = options(opts)
     teks_rule = TEKS_ON if o["teks_layar"] else TEKS_OFF
     extra = PROMO.format(teks=PROMO_TEKS if o["teks_layar"] else "") if o["jenis"] == "promosi" else ""
+    if o["efek_promosi"]:
+        extra += PROMO_FX.format(list=_list(catalog.EFEK_PROMO),
+                                 peralihan=_list({f'"{k}"': v for k, v in catalog.PERALIHAN.items()}))
     if o["gambar"]:
         extra += IMAGES.format(list=_images_text(o["gambar"]))
     if o["aset"]:
@@ -1460,8 +1504,9 @@ def scene_for_blender(script: dict, idx: int, duration: float, words: list[dict]
         shot["target"] = [t for t in c.get("target", []) if t in ids or t in prop_ids or (t == "figuran" and crowd)]
         shots.append(shot)
     efek = []
+    promo_fx = options(script)["efek_promosi"]
     for e in sc.get("efek") or []:   # asap, api, ledakan, debu, ...: dibuat mesin, waktunya pecahan -> detik
-        if e.get("jenis") not in catalog.EFEK:
+        if e.get("jenis") not in catalog.EFEK and not (promo_fx and e.get("jenis") in catalog.EFEK_PROMO):
             continue
         try:
             di = [float(v) for v in (e.get("di") or [])[:3]]
@@ -1470,6 +1515,8 @@ def scene_for_blender(script: dict, idx: int, duration: float, words: list[dict]
         except (TypeError, ValueError):
             continue
         ikut = e.get("ikut") if e.get("ikut") in prop_ids else ""
+        if e["jenis"] in ("kilau", "sorot", "sinar") and not ikut:   # efek yang menempel pada produk: wajib ada bendanya
+            continue
         if len(di) < 2 and not ikut and e["jenis"] != "burung":
             continue
         fx = {"jenis": e["jenis"], "di": di, "skala": round(min(max(size, 0.2), 12.0), 2),
@@ -1691,6 +1738,49 @@ def review_script(script: dict, sheets: list[Path], budget: int, reports: list[d
                                             images=images))
     # suara sudah direkam (locked): adegan mana yang memutar video asli tidak berubah
     return tidy_videos(_keep_videos(fixed, script) if locked else fixed)
+
+
+def transitions(script: dict, frames: list[int]) -> list[tuple[str, float] | None]:
+    """Peralihan MASUK tiap adegan film berefek promosi: (nama peralihan FFmpeg, lama detik) atau None = potong
+    langsung. frames = jumlah frame tiap adegan. Film lain: semuanya None (digabung persis seperti sebelumnya)."""
+    out: list = [None] * len(frames)
+    if not options(script)["efek_promosi"]:
+        return out
+    for i, sc in enumerate(script.get("adegan") or []):
+        ff = catalog.PERALIHAN_FF.get(str(sc.get("peralihan") or ""))
+        if i == 0 or i >= len(frames) or not ff:
+            continue
+        lama = min(ff[1], 0.4 * frames[i - 1] / FPS, 0.4 * frames[i] / FPS)
+        if lama >= 0.15:
+            out[i] = (ff[0], round(lama, 3))
+    return out
+
+
+def transition_graph(frames: list[int], trans: list, tail: str) -> str:
+    """Graf filter FFmpeg yang menggabungkan klip (masukan 0..n-1) dengan peralihan `trans`, lalu menerapkan filter
+    `tail` (teks). Panjang videonya TIDAK berubah: frame terakhir adegan lama ditahan selama peralihan dan peralihan
+    berlangsung di atas awal adegan baru, jadi suara, teks, dan efek suara tetap tepat waktu. Keluaran: [v]."""
+    groups, cur = [], [0]
+    for i in range(1, len(frames)):
+        if trans[i]:
+            groups.append(cur)
+            cur = [i]
+        else:
+            cur.append(i)
+    groups.append(cur)
+    norm = f"fps={FPS},format=yuv420p,setsar=1,settb=AVTB"
+    parts = []
+    for g, idxs in enumerate(groups):
+        src = "".join(f"[{i}:v]" for i in idxs)
+        parts.append(f"{src}concat=n={len(idxs)}:v=1:a=0,{norm}[g{g}]" if len(idxs) > 1 else f"{src}{norm}[g{g}]")
+    last, length = "g0", sum(frames[i] for i in groups[0]) / FPS
+    for g in range(1, len(groups)):
+        name, lama = trans[groups[g][0]]
+        parts.append(f"[{last}]tpad=stop_mode=clone:stop_duration={lama:.3f}[p{g}]")
+        parts.append(f"[p{g}][g{g}]xfade=transition={name}:duration={lama:.3f}:offset={length:.6f}[x{g}]")
+        last, length = f"x{g}", length + sum(frames[i] for i in groups[g]) / FPS
+    parts.append(f"[{last}]{tail}[v]")
+    return ";".join(parts)
 
 
 def final_path(out_dir: Path, script: dict) -> Path:
@@ -2582,6 +2672,24 @@ def _save_cast(script: dict) -> None:
             B.save_character(copy.deepcopy(c))
 
 
+def _draf_pendek(path: Path) -> tuple[dict | None, int]:
+    """Titik simpan naskah film pendek: (naskah, putaran koreksi yang sudah selesai), atau (None, 0) kalau tidak ada."""
+    try:
+        d = json.loads(path.read_text(encoding="utf-8"))
+        s, n = d["script"], int(d["tahap"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None, 0
+    if not (isinstance(s, dict) and s.get("adegan") and s.get("lokasi") and s.get("tokoh")):
+        return None, 0
+    return s, max(0, min(n, REVIEW_ROUNDS))
+
+
+def _simpan_draf_pendek(path: Path, script: dict, tahap: int) -> None:
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps({"script": script, "tahap": tahap}, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(path)
+
+
 def make(brief: str, out_dir: Path, seconds: int = 40, voice: str = "", model: str = "", quality: str = "standar",
          language: str = "Bahasa Indonesia", log=print, progress=None, fmt: str = "tegak", sets: int = 0,
          opts: dict | None = None, sfx: str = "", music: dict | None = None) -> Path:
@@ -2595,7 +2703,8 @@ def make(brief: str, out_dir: Path, seconds: int = 40, voice: str = "", model: s
 
     fmt = bentuk layar film BARU: "tegak" (9:16) atau "mendatar" (16:9); film yang naskahnya sudah ada memakai bentuk
     yang tersimpan di naskahnya. sets = jumlah latar minimal permintaan pengguna untuk film BARU (0 = terserah Claude).
-    opts = pilihan film BARU: {"gaya": kunci GAYA, "teks_layar": bool, "jenis": "" | "promosi", "gambar": [...]}
+    opts = pilihan film BARU: {"gaya": kunci GAYA, "teks_layar": bool, "jenis": "" | "promosi", "gambar": [...],
+    "efek_promosi": bool}
     (lihat options()); film yang naskahnya sudah ada memakai pilihan yang tersimpan di naskahnya.
     seconds >= LONG_FROM = video panjang (naskah ditulis per bab, lihat plan_long)."""
     prog = progress or (lambda stage, frac, msg="": None)
@@ -2618,13 +2727,22 @@ def make(brief: str, out_dir: Path, seconds: int = 40, voice: str = "", model: s
         sp.write_text(json.dumps(script, ensure_ascii=False, indent=1), encoding="utf-8")
         (out_dir / "naskah_draf.json").unlink(missing_ok=True)
     else:
-        log("1/5 Claude menulis naskah & arahan 3D ...")
-        prog("naskah", 0.0, "Claude menulis naskah & arahan 3D (±10-15 menit) ...")
-        script = write_script(brief, seconds, language, wide, sets, opts)
-        prog("naskah", 1.0)
-        (out_dir / "naskah_awal.json").write_text(json.dumps(script, ensure_ascii=False, indent=1), encoding="utf-8")
+        # titik simpan film pendek (naskah_jeda.json): kalau film dijeda atau terhenti sebelum naskah.json jadi,
+        # naskah yang SUDAH ditulis / dikoreksi Claude dipakai lagi saat dilanjutkan, tidak ditulis dari nol
+        dj = out_dir / "naskah_jeda.json"
+        script, mulai = _draf_pendek(dj)
+        if script:
+            log("Naskah: melanjutkan naskah yang sudah ditulis sebelum film ini dijeda atau terhenti")
+            prog("naskah", 1.0)
+        else:
+            log("1/5 Claude menulis naskah & arahan 3D ...")
+            prog("naskah", 0.0, "Claude menulis naskah & arahan 3D (±10-15 menit) ...")
+            script = write_script(brief, seconds, language, wide, sets, opts)
+            _simpan_draf_pendek(dj, script, 0)
+            prog("naskah", 1.0)
+            (out_dir / "naskah_awal.json").write_text(json.dumps(script, ensure_ascii=False, indent=1), encoding="utf-8")
         _save_cast(script)
-        for n in range(REVIEW_ROUNDS):
+        for n in range(mulai, REVIEW_ROUNDS):
             log(f"2/5 Pemeriksaan storyboard: render cuplikan {len(script['adegan'])} adegan, lalu Claude mengoreksi ...")
             try:
                 sheets, reports = storyboard(script, out_dir, log, lambda f, m="": prog("storyboard", f, m))
@@ -2632,10 +2750,11 @@ def make(brief: str, out_dir: Path, seconds: int = 40, voice: str = "", model: s
                     log("   temuan pemeriksaan: " + m)
                 prog("koreksi", 0.0, "Claude melihat cuplikan & mengoreksi arahannya (±5-10 menit) ...")
                 fixed = review_script(script, sheets, budget, reports)
-                prog("koreksi", 1.0)
                 if fixed.get("adegan") and fixed.get("lokasi") and fixed.get("tokoh"):
                     script = fixed
                     _save_cast(script)
+                _simpan_draf_pendek(dj, script, n + 1)
+                prog("koreksi", 1.0)
             except Exception as e:  # pemeriksaan gagal: naskah awal tetap dipakai
                 log(f"   WARNING pemeriksaan storyboard dilewati: {e}")
                 break
@@ -2648,6 +2767,7 @@ def make(brief: str, out_dir: Path, seconds: int = 40, voice: str = "", model: s
                 if fixed.get("lokasi") and fixed.get("tokoh") and sets_short(fixed)[0] > have:
                     script = fixed
                     _save_cast(script)
+                    _simpan_draf_pendek(dj, script, REVIEW_ROUNDS)
             except Exception as e:
                 log(f"   WARNING penambahan latar dilewati: {e}")
         # pemeriksaan akhir: rencana yang SUDAH dikoreksi disusun lagi dan dicek mesin (figuran lengkap? semua terlihat?)
@@ -2656,8 +2776,9 @@ def make(brief: str, out_dir: Path, seconds: int = 40, voice: str = "", model: s
             script = verify(script, out_dir, log)
         except Exception as e:
             log(f"   WARNING pemeriksaan akhir dilewati: {e}")
-        prog("periksa", 1.0)
         sp.write_text(json.dumps(script, ensure_ascii=False, indent=1), encoding="utf-8")
+        dj.unlink(missing_ok=True)
+        prog("periksa", 1.0)
     _save_cast(script)
     tidy_videos(script)
     scenes = script["adegan"]
@@ -2819,12 +2940,28 @@ def make(brief: str, out_dir: Path, seconds: int = 40, voice: str = "", model: s
         log(f"   teks di layar: {sum(len(r['teks']) for r in rows)} butir di {len(rows)} adegan")
     else:
         (out_dir / "layar.ass").unlink(missing_ok=True)
-    subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", "daftar.txt",
-                    "-i", mixed.name if mixed else "suara.wav",
-                    "-vf", ("ass=layar.ass," if layar else "") + "ass=teks.ass",
-                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18",
-                    "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", final.name],
-                   check=True, cwd=str(out_dir), creationflags=B.NO_WINDOW)
+    tail = ("ass=layar.ass," if layar else "") + "ass=teks.ass"
+    enc = ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18",
+           "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", final.name]
+    audio = mixed.name if mixed else "suara.wav"
+    trans = transitions(script, [t["frames"] for t in timing])
+    joined = False
+    if any(trans):   # film berefek promosi: klip digabung dengan peralihan (panjang video tetap sama)
+        cmd = [FFMPEG, "-y", "-loglevel", "error"]
+        for c in clips:
+            cmd += ["-i", c.relative_to(out_dir).as_posix()]
+        cmd += ["-i", audio, "-filter_complex", transition_graph([t["frames"] for t in timing], trans, tail),
+                "-map", "[v]", "-map", f"{len(clips)}:a"] + enc
+        try:
+            subprocess.run(cmd, check=True, cwd=str(out_dir), creationflags=B.NO_WINDOW)
+            joined = True
+            log(f"   peralihan antaradegan: {sum(1 for x in trans if x)}")
+        except (subprocess.CalledProcessError, OSError) as e:   # video tanpa peralihan lebih baik daripada gagal
+            log(f"   WARNING peralihan antaradegan dilewati: {e}")
+    if not joined:
+        subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", "daftar.txt",
+                        "-i", audio, "-vf", tail] + enc,
+                       check=True, cwd=str(out_dir), creationflags=B.NO_WINDOW)
     prog("gabung", 1.0)
     log(f"Selesai dalam {(time.time() - t0) / 60:.1f} menit: {final}")
     return final

@@ -37,7 +37,7 @@ from projects_store import list_projects, new_project, project_dir, read_json, w
 
 # Naikkan setiap kali UI/JS berubah (samakan dengan APP_VERSION di static/project.js),
 # supaya halaman bisa mendeteksi kalau yang menjawab masih server versi lama.
-APP_VERSION = "2.24"
+APP_VERSION = "2.26"
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 ** 3  # total upload per request (klip video asli untuk Film 3D bisa besar)
@@ -1017,7 +1017,7 @@ def film3d_create():
                            efek_suara=f.get("efek_suara") or "", musik=musik,
                            musik_volume=f.get("musik_volume", films.bunyi.MUSIK_VOLUME),
                            aset_pustaka=f.getlist("pustaka"), gerak_tokoh=f.get("gerak_tokoh") or "",
-                           otomatis=f.get("otomatis") == "1")
+                           otomatis=f.get("otomatis") == "1", efek_promosi=f.get("efek_promosi") == "1")
         films.save_images(fid, pictures)
         films.save_videos(fid, clips)
         films.save_assets(fid, models)
@@ -1047,6 +1047,19 @@ def api_queue_set():
         films.set_queue(bool(body["aktif"]))
     started = films.kick() if (body.get("mulai") or body.get("aktif")) else None
     return jsonify({"ok": True, "mulai": started, **films.queue_view()})
+
+
+@app.post("/api/film3d/<fid>/jeda")
+def api_film3d_pause(fid):
+    """Jeda film yang sedang diproses ("batal": true = batalkan permintaan jeda yang belum terlaksana).
+    Meneruskannya lagi = tombol Lanjutkan (mode "lanjut")."""
+    _own_page()
+    _fdir(fid)
+    err = films.pause(fid, batal=bool((request.get_json(silent=True) or {}).get("batal")))
+    if err:
+        return jsonify({"ok": False, "error": err}), 409
+    st = films.status(fid)
+    return jsonify({"ok": True, "menjeda": bool(st.get("pausing")), "running": st["running"]})
 
 
 @app.post("/api/film3d/<fid>/otomatis")

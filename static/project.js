@@ -2,7 +2,7 @@
 
 // Harus sama dengan APP_VERSION di app.py. Kalau beda, berarti yang menjawab masih server versi lama
 // (halaman lama + JavaScript baru = tombol tidak berfungsi), jadi tampilkan peringatan yang jelas.
-const APP_VERSION = '2.24';
+const APP_VERSION = '2.26';
 (function checkVersion() {
   const pageVersion = document.querySelector('meta[name="app-version"]')?.content;
   if (pageVersion === APP_VERSION && document.getElementById('asset-upload')) return;

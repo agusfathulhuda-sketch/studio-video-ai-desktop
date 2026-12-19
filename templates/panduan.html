@@ -7,8 +7,12 @@
     <p class="hint">Halaman ini hanya untuk dibaca. Membuat film tetap dari halaman
       <a href="{{ url_for('film3d_page') }}">🧊 Film 3D</a>.</p>
     <nav class="panduan-isi">
+      <a href="#cara-kerja">🧭 Cara kerja</a>
       <a href="#lama">⏱ Lama pembuatan</a>
+      <a href="#cerita">✍️ Cerita / topik / bahan</a>
       <a href="#promosi">🛍 Video promosi</a>
+      <a href="#gambar">🖼 Gambar produk</a>
+      <a href="#teks-layar">💬 Teks di layar</a>
       <a href="#video-asli">🎞 Video asli</a>
       <a href="#aset">🧩 Aset 3D buatan sendiri</a>
       <a href="#gaya">🎨 Gaya gambar</a>
@@ -22,12 +26,32 @@
     </nav>
   </section>
 
+  <section class="panel" id="cara-kerja">
+    <h2>🧭 Cara kerja</h2>
+    <p>Kamu cukup menulis ceritanya. <b>Claude</b> menulis naskah lalu merancang tokoh, benda, dan arahan kamera;
+      <b>ElevenLabs</b> mengisi suara; <b>Blender</b> merender animasi 3D-nya: tokoh kartun di dunia dan benda yang
+      realistis. Setelah video pertama jadi dan kamu tonton, tulis bagian yang perlu dibenahi di halaman filmnya lalu
+      klik <b>Tata ulang</b>.</p>
+    <p>Hasilnya bisa video pendek tegak (Shorts/Reels) atau video YouTube mendatar sampai 10 menit: pilih di isian
+      <b>Bentuk video</b> dan <b>Durasi target</b> (lihat <a href="#panjang">🎬 Video panjang</a>).</p>
+    <p>Di formulir, tanda <b>?</b> di samping sebuah isian membuka penjelasannya di halaman ini. Halaman ini terbuka di
+      jendela baru, jadi isian di formulir tidak hilang.</p>
+  </section>
+
   <section class="panel" id="lama">
     <h2>⏱ Lama pembuatan</h2>
     <p>Lama pembuatan film 40 detik kira-kira 50–75 menit: naskah ±10–15 menit, benda baru ±10–15 menit,
       pemeriksaan ±10 menit, render ±20–30 menit (kualitas standar). Halaman boleh ditutup selama menunggu, tetapi
       aplikasinya (atau jendela hitam <code>start.bat</code>) jangan ditutup. Kalau terhenti, buka filmnya lalu klik
       <b>Lanjutkan</b>: yang sudah jadi tidak dibuat ulang.</p>
+  </section>
+
+  <section class="panel" id="cerita">
+    <h2>✍️ Cerita / topik / bahan</h2>
+    <p>Tempel ceritanya, atau topik beserta fakta-fakta pentingnya: siapa, kapan, di mana, apa yang terjadi, dan
+      angka-angkanya. Untuk promosi: nama produk, keunggulannya, harga/penawaran, dan ajakan (pesan di mana).
+      <b>Claude hanya memakai fakta yang kamu tulis</b>, jadi makin lengkap bahannya makin tepat filmnya.</p>
+    <p><b>Nama film</b> boleh dikosongkan: namanya diambil dari baris pertama cerita.</p>
   </section>
 
   <section class="panel" id="promosi">
@@ -40,10 +64,49 @@
       ulang adegannya.</p>
   </section>
 
+  <section class="panel" id="efek-promosi">
+    <h2>✨ Efek promosi</h2>
+    <p>Muncul di formulir kalau jenis videonya <b>Promosi produk / jasa</b>, dan bawaannya <b>Ya</b>. Sutradara lalu
+      boleh memakai efek visual di sekitar produk, di adegan yang memang tentang produk, penawaran, atau ajakan beli:</p>
+    <ul>
+      <li><b>Kilau</b>: seberkas cahaya menyapu produk berulang-ulang dan bintang kecil berkelip di tepinya.</li>
+      <li><b>Sinar</b>: semburat sinar keemasan yang berputar pelan di belakang produk.</li>
+      <li><b>Lampu sorot</b>: berkas lampu menyapu langit di belakang produk dan lingkaran terang di tanah di
+        bawahnya; paling tampak di latar sore atau malam.</li>
+      <li><b>Konfeti</b>: kertas warna-warni menyembur lalu melayang turun, saat harga, diskon, atau ajakan beli
+        disebut.</li>
+      <li><b>Peralihan antaradegan</b>: kilat putih, geser, sapuan, lingkaran membuka, atau zoom di beberapa
+        pergantian adegan (tidak di semua). Panjang video tidak berubah, jadi suara dan teks tetap tepat waktu.</li>
+    </ul>
+    <p>Produknya sendiri tidak diubah: gambar atau model 3D-mu tetap tampil apa adanya, tidak dicerminkan dan tidak
+      diwarnai ulang. Kilau hanya cahaya yang lewat sebentar di atasnya; efek lain ada di belakang atau di
+      sekelilingnya. Mau lebih sedikit, lebih banyak, atau di adegan lain? Tulis di <b>Tata ulang</b> (misalnya
+      "hilangkan konfeti di adegan 3" atau "beri kilau di adegan 5"). Peralihan bisa diubah tanpa merender ulang
+      adegannya. Pilih <b>Tidak</b> kalau video promosinya ingin polos seperti sebelumnya. Pilihan ini ditetapkan
+      saat film dibuat; film promosi yang sudah ada tidak berubah.</p>
+  </section>
+
+  <section class="panel" id="gambar">
+    <h2>🖼 Gambar produk / bahan promosi</h2>
+    <p>Unggah foto produk, logo, atau tangkapan layar (PNG, JPG, atau WEBP). Setelah gambarnya dipilih, muncul isian
+      keterangan untuk tiap gambar: tulis nama produknya atau apa yang tampak di gambar itu.</p>
+    <p>Gambarnya ditampilkan <b>apa adanya</b> di dalam film: tidak dicerminkan, tidak diwarnai ulang, tidak dipotong.
+      PNG berlatar tembus pandang tampil sebagai guntingan bendanya saja.</p>
+  </section>
+
+  <section class="panel" id="teks-layar">
+    <h2>💬 Teks di layar</h2>
+    <p>Kalau dicentang, film diberi balon kata, label, dan kartu angka di atas gambar. Untuk jenis <b>Promosi</b>
+      kotak ini tercentang sendiri, karena promosi biasanya butuh nama produk, harga, dan ajakan di layar; boleh
+      dilepas lagi. Teks di layar bisa diubah lewat Tata ulang tanpa merender ulang adegannya.</p>
+  </section>
+
   <section class="panel" id="video-asli">
     <h2>🎞 Video asli</h2>
-    <p>Unggah rekamanmu sendiri (MP4/MOV, tegak atau mendatar) dan tulis
-      keterangan tiap video: apa yang tampak, dan kalau ada orang bicara, apa yang ia katakan. Claude melihat cuplikan
+    <p>Unggah rekamanmu sendiri (MP4/MOV, tegak atau mendatar), misalnya rekaman produk, cara pakai, testimoni, atau
+      suasana toko, dan tulis
+      keterangan tiap video: apa yang tampak, dan kalau ada orang bicara, apa yang ia katakan. Videonya diputar apa
+      adanya: tidak dicerminkan, tidak diwarnai ulang. Claude melihat cuplikan
       tiap video, lalu menyusun film yang berpindah antara adegan animasi dan potongan videomu (tiap video dipakai
       sedikitnya sekali, paling banyak dua adegan video berturut-turut). <b>Narator bicara di atasnya</b> = suara
       videonya dimatikan dan narator menjelaskan apa yang tampak; <b>Pakai suara asli video</b> = narator diam selama
@@ -55,6 +118,10 @@
 
   <section class="panel" id="aset">
     <h2>🧩 Aset 3D buatan sendiri</h2>
+    <p>Aset buatanmu atau tim animasimu: produk 3D, tokoh/maskot, atau benda lain. Asetnya tampil di adegan
+      <b>apa adanya</b>: bentuk, bahan, dan warnanya tidak diubah dan tidak dicerminkan.</p>
+    <p><b>Untuk berkas .blend:</b> sebelum mengunggah, di Blender klik <b>File → External Data → Pack Resources</b>
+      lalu simpan, supaya gambar teksturnya ikut di dalam berkas. Model .glb sudah memuat teksturnya.</p>
     <p>Unggah berkas <b>.blend</b> (Blender 4.5 atau lebih lama)
       atau model <b>.glb</b> (glTF, dari Blender atau aplikasi 3D lain; program mengubahnya sendiri menjadi aset film
       tanpa mengubah bentuk dan warnanya) yang berisi
@@ -63,7 +130,8 @@
       dibidik dari dekat); <b>Tokoh / maskot</b> = berdiri di adegan seperti tokoh. Depan aset = arah sumbu −Y Blender
       (arah depan bawaan Blender), sumbu tegak = Z.</p>
     <p>Setelah berkas dipilih, <b>pratinjau 3D</b>-nya muncul di bawah
-      namanya (±10 detik per aset): geser gambarnya untuk melihat asetmu dari semua sisi sebelum dipakai.
+      namanya (±10 detik per aset): geser gambarnya (atau penggesernya) untuk melihat asetmu dari semua sisi sebelum
+      dipakai. Gambar pertama = seperti dilihat kamera film.
       <b>Ukuran aset di tiap adegan ditentukan sutradara (Claude)</b> supaya serasi dengan benda dan tokoh lain: ukuran
       asli kalau dipakai sebagai bendanya sendiri (di atas meja, dibidik dari dekat), diperbesar kalau dijadikan
       pajangan. <b>Tinggi asli</b> boleh dikosongkan; isi hanya kalau ukuran di berkasnya bukan ukuran sebenarnya.</p>
@@ -114,8 +182,9 @@
     <h2>🎵 Backsound</h2>
     <p>Backsound adalah <b>musik milikmu sendiri</b> yang diputar di belakang narasi (dan efek suara) sepanjang
       film. Musiknya tidak dibuat AI dan <b>tidak memakai kredit</b>: kamu memilih berkas yang sudah tersimpan atau
-      mengunggah berkas baru (MP3, WAV, M4A, AAC) di formulir. Berkas yang diunggah tersimpan di folder
-      <code>assets</code> aplikasi, jadi film berikutnya tinggal memilihnya. Pakai musik yang memang boleh kamu
+      mengunggah berkas baru di formulir (MP3, WAV, M4A, atau AAC; batas ukurannya tertulis di isiannya). Berkas yang diunggah tersimpan di folder
+      <code>assets</code> aplikasi, jadi film berikutnya tinggal memilihnya. Kalau isian <b>Unggah musik baru</b>
+      diisi, musik itulah yang dipakai, bukan yang dipilih di daftar. Pakai musik yang memang boleh kamu
       pakai (buatan sendiri, berlisensi, atau bebas royalti), supaya videonya tidak kena klaim hak cipta.</p>
     <p><b>Volumenya menyesuaikan sendiri.</b> Aplikasi mengukur kerasnya musik dan kerasnya suara narator di film
       itu, lalu menaruh musik jauh di bawah suara narator. Selama narator bicara musik otomatis mengecil; saat
@@ -137,7 +206,8 @@
 
   <section class="panel" id="latar">
     <h2>🗺 Jumlah latar minimal</h2>
-    <p>Tanpa diisi, Claude memakai 3–5 latar untuk video pendek dan
+    <p>Isian ini menentukan paling sedikit berapa tempat berbeda yang tampil di video; kosongkan kalau terserah
+      Claude. Tanpa diisi, Claude memakai 3–5 latar untuk video pendek dan
       kira-kira satu latar tiap 3–4 adegan untuk video panjang. Kalau diisi, Claude wajib menyebar adegannya ke
       sedikitnya sebanyak itu tempat yang tampak jelas berbeda, dan mesin menghitungnya lagi sebelum render. Satu adegan
       hanya bermain di satu latar, jadi angkanya tidak bisa melebihi jumlah adegan (kira-kira satu adegan tiap 7 detik:
@@ -205,6 +275,14 @@
     <p>Film yang <b>gagal</b> dilewati dan tidak dicoba terus-menerus: buka filmnya, baca pesannya, lalu klik
       <b>Lanjutkan</b> setelah masalahnya beres. Setelah aplikasi ditutup dan dibuka lagi, antrean tidak mulai sendiri:
       klik <b>Mulai antrean sekarang</b>. Mode ini memakai Claude dan kredit ElevenLabs seperti membuat film biasa.</p>
+    <p id="jeda"><b>⏸ Jeda</b>: selama sebuah film diproses, tombol <b>Jeda</b> muncul di halaman filmnya dan di
+      samping namanya di daftar film. Render Blender dihentikan saat itu juga; kalau Claude atau ElevenLabs sedang
+      mengerjakan satu langkah, langkah itu diselesaikan dan disimpan dulu supaya tidak terbuang (statusnya
+      <i>menjeda…</i>, dan selama itu jedanya masih bisa dibatalkan). Setelah itu filmnya berstatus <i>dijeda</i>:
+      naskah, suara, dan adegan yang sudah jadi tersimpan, juga kalau aplikasinya ditutup. Klik <b>▶ Lanjutkan</b>
+      kapan saja untuk meneruskan; hanya adegan yang sedang dirender saat dijeda yang dirender lagi dari awal
+      adegannya. Film yang dijeda tidak diteruskan sendiri oleh Lanjut otomatis, dan setelah kamu menjeda, antrean
+      tidak langsung memulai film lain: klik <b>Mulai antrean sekarang</b> kalau film lain boleh jalan dulu.</p>
     <p><b>Prompt awal</b> tiap film (yang kamu tulis di kotak Cerita) tersimpan di folder filmnya dan tidak pernah
       diubah, juga setelah Tata ulang atau dilanjutkan otomatis. Lihat di halaman filmnya, panel
       <b>📝 Prompt awal</b>.</p>

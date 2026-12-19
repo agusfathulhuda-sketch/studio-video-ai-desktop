@@ -7,6 +7,7 @@
       <h1 id="title">{{ film.judul }}</h1>
       <div class="pipeline">
         <a class="btn" href="{{ url_for('film3d_page') }}">← Semua film</a>
+        <button class="btn" id="jeda" hidden title="Menghentikan film ini dulu. Yang sudah jadi tersimpan; teruskan kapan saja dengan Lanjutkan">⏸ Jeda</button>
         <button class="btn primary" id="resume" hidden title="Meneruskan dari langkah terakhir; yang sudah jadi tidak dibuat ulang">▶ Lanjutkan</button>
       </div>
     </div>
@@ -155,7 +156,7 @@
             <dt>Durasi target</dt><dd>{{ film.durasi_label }}</dd>
             {% if film.latar or film.settings.latar_min %}<dt>Latar</dt><dd>{% if film.latar %}{{ film.latar }} tempat berbeda{% else %}naskah belum ada{% endif %}{% if film.settings.latar_min %} (diminta minimal {{ film.settings.latar_min }}){% endif %}</dd>{% endif %}
             <dt>Bahasa</dt><dd>{{ film.settings.bahasa }}</dd>
-            <dt>Jenis &amp; gaya</dt><dd>{{ film.jenis_label }} · gaya {{ film.gaya_label|lower }} · teks di layar: {{ 'ya' if film.teks_layar else 'tidak' }}{% if sounds %} · efek suara: {{ film.efek_suara or 'tidak' }}{% endif %}{% if musics is defined %} · backsound: <span id="info-musik">{{ (film.musik ~ ' (volume ' ~ film.musik_volume ~ ')') if film.musik else 'tidak' }}</span>{% endif %}{% if film.gerak_tokoh_label is defined %} · gerak tokoh: {{ film.gerak_tokoh_label|lower }}{% endif %}</dd>
+            <dt>Jenis &amp; gaya</dt><dd>{{ film.jenis_label }}{% if film.efek_promosi %} dengan efek promosi{% endif %} · gaya {{ film.gaya_label|lower }} · teks di layar: {{ 'ya' if film.teks_layar else 'tidak' }}{% if sounds %} · efek suara: {{ film.efek_suara or 'tidak' }}{% endif %}{% if musics is defined %} · backsound: <span id="info-musik">{{ (film.musik ~ ' (volume ' ~ film.musik_volume ~ ')') if film.musik else 'tidak' }}</span>{% endif %}{% if film.gerak_tokoh_label is defined %} · gerak tokoh: {{ film.gerak_tokoh_label|lower }}{% endif %}</dd>
             {% if film.pustaka is defined and film.pustaka %}<dt>Aset pustaka</dt><dd>{% for a in film.pustaka %}<a href="/aset/{{ a.jenis }}/{{ a.id }}">{{ a.nama }}</a> ({{ a.jenis }}){{ '; ' if not loop.last }}{% endfor %}</dd>{% endif %}
             {% if film.gambar %}<dt>Gambar</dt><dd>{% for g in film.gambar %}{{ g.id }}: {{ g.nama }}{% if g.catatan %} ({{ g.catatan }}){% endif %}{{ '; ' if not loop.last }}{% endfor %}</dd>{% endif %}
             {% if film.klip %}<dt>Video asli</dt><dd>{% for k in film.klip %}{{ k.id }}: {{ k.nama }} ({{ '%.0f'|format(k.durasi) }} dtk, {{ 'suara asli' if k.asli else 'narator' }}{% if k.catatan %}; {{ k.catatan }}{% endif %}){% if k.adegan %} → adegan {{ k.adegan|join(', ') }}{% elif film.scenes %} → belum dipakai{% endif %}{{ '; ' if not loop.last }}{% endfor %}

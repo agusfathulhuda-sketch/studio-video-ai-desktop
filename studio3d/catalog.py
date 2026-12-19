@@ -182,6 +182,33 @@ EFEK = {
     "burung": "kawanan burung terbang melintasi langit mulai dari `di` [x, y, z] (z = ketinggian 8-20) ke sisi "
               "seberang layar. skala 1 = 5 ekor",
 }
+# efek promosi: HANYA untuk film berjenis promosi dengan pilihan "Efek promosi" (sutradara film lain tidak pernah
+# melihat daftar ini). Semuanya cahaya dan butiran DI SEKITAR produk: bentuk, warna, dan gambar produknya tidak diubah.
+EFEK_PROMO = {
+    "kilau": "kilau produk: seberkas cahaya menyapu permukaan benda `ikut` berulang-ulang dan bintang-bintang kecil "
+             "berkelip di tepinya (produk tampak baru dan berharga). `ikut` WAJIB = id benda; `di` []. skala 1 = "
+             "biasa, 2 = lebih ramai",
+    "sorot": "lampu sorot panggung: berkas-berkas cahaya di BELAKANG benda `ikut` menyapu langit pelan-pelan, dan satu "
+             "lampu dari atas menerangi benda itu serta tanah di bawahnya (lingkaran terang). `ikut` WAJIB = id benda; "
+             "`di` []. skala 1 = 2 berkas, 2 = 4 berkas. Paling tampak di latar sore/malam",
+    "sinar": "sinar di belakang produk: semburat sinar keemasan yang berputar pelan tepat di BELAKANG benda `ikut` "
+             "(latar pahlawan untuk adegan produk atau ajakan beli). `ikut` WAJIB = id benda; `di` []. skala 1 = "
+             "sedikit lebih besar dari bendanya",
+    "konfeti": "konfeti: pada saat `mulai` kertas warna-warni menyembur ke atas dari `di` [x, y, z] lalu melayang "
+               "turun selama ±4 detik (penawaran, harga, diskon, ajakan beli, perayaan). Dengan `ikut` semburannya "
+               "dari atas benda itu. skala 1 = sebaran ±2 m, 2-3 = meriah",
+}
+# peralihan MASUK ke sebuah adegan (film berefek promosi): dipasang saat klip digabung, adegannya tidak dirender ulang
+PERALIHAN = {
+    "": "potong langsung (bawaan)",
+    "kilat": "kilat putih singkat (produk muncul, harga, kejutan)",
+    "geser": "gambar baru menggeser gambar lama ke kiri (pindah ke manfaat berikutnya)",
+    "sapu": "sapuan lembut dari kanan ke kiri (pindah tempat atau waktu)",
+    "buka": "lingkaran membuka dari tengah (membuka adegan produk atau ajakan beli)",
+    "zoom": "gambar lama membesar lalu berganti (masuk ke hal yang lebih dekat/penting)",
+}
+PERALIHAN_FF = {"kilat": ("fadewhite", 0.32), "geser": ("slideleft", 0.3), "sapu": ("smoothleft", 0.36),
+                "buka": ("circleopen", 0.4), "zoom": ("zoomin", 0.32)}   # nama & lama (detik) di FFmpeg xfade
 
 # bahan permukaan benda (menentukan kilap, tekstur, dan tonjolan halusnya)
 BAHAN = {

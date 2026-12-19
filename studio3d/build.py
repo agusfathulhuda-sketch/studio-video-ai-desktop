@@ -2011,6 +2011,7 @@ def p_gambar(nm, rng, sc, col, it):
             parts.append((move(bm_cone(0.26 * sc, 0.3 * sc, 0.04, 24), 0.0, 0.05, 0.02), pbr("#3a3d45", "logam"), True, 0))
         make_merged(nm + ".papan", parts, root)
     root["_dim"] = (W / 2, z0 + H)
+    root["_gbr"], root["_gbr_jenis"] = (W, H, z0), kind   # persegi gambarnya (untuk efek promosi)
     PAPAN.append(root)
     return root
 
@@ -5883,6 +5884,41 @@ def _fx_mesh(kind, i, mat):
         bmesh.ops.create_circle(bm, cap_ends=True, cap_tris=True, segments=28, radius=1.0)
     elif kind == "cincin":
         bm = rot(bm_torus(1.0, 0.05, seg=36, seg_r=6), x=math.pi / 2)
+    elif kind == "bintang":     # kerlip: tiga duri saling tegak lurus (dari arah mana pun tampak seperti bintang)
+        bm = bmesh.new()
+        for ax in range(3):
+            tip = [0.0, 0.0, 0.0]
+            tip[ax] = 1.0
+            a, b = (ax + 1) % 3, (ax + 2) % 3
+            ring = []
+            for k in range(4):
+                c = [0.0, 0.0, 0.0]
+                c[a], c[b] = 0.075 * math.cos(k * math.pi / 2), 0.075 * math.sin(k * math.pi / 2)
+                ring.append(bm.verts.new(c))
+            v1, v2 = bm.verts.new(tip), bm.verts.new([-x for x in tip])
+            for k in range(4):
+                bm.faces.new((ring[k], ring[(k + 1) % 4], v1))
+                bm.faces.new((ring[(k + 1) % 4], ring[k], v2))
+        smooth_ = False
+    elif kind == "kertas":      # sehelai konfeti
+        bm = bmesh.new()
+        bm.faces.new([bm.verts.new(c) for c in ((-0.5, -0.28, 0.0), (0.5, -0.28, 0.0), (0.5, 0.28, 0.0), (-0.5, 0.28, 0.0))])
+        smooth_ = False
+    elif kind == "kerucut":     # berkas lampu sorot: puncak di titik asal, alas berjari-jari 1 di z = -1, tanpa tutup
+        bm = bmesh.new()
+        bmesh.ops.create_cone(bm, cap_ends=False, segments=40, radius1=1.0, radius2=0.0, depth=1.0)
+        bmesh.ops.translate(bm, verts=bm.verts, vec=(0.0, 0.0, -0.5))
+    elif kind == "sinar":       # semburat sinar pada bidang XZ (menghadap -Y): i = 0 panjang ramping, 1 pendek lebar
+        bm = bmesh.new()
+        n, w, r0 = 12, math.radians(4.2 if i == 0 else 7.5), 0.07
+        for k in range(n):
+            a = 2 * math.pi * (k + (0.5 if i else 0.0)) / n
+            ln = (1.0 if k % 2 == 0 else 0.84) * (1.0 if i == 0 else 0.7)
+            bm.faces.new([bm.verts.new((r0 * math.cos(a - w * 3), 0.0, r0 * math.sin(a - w * 3))),
+                          bm.verts.new((r0 * math.cos(a + w * 3), 0.0, r0 * math.sin(a + w * 3))),
+                          bm.verts.new((ln * math.cos(a + w * 0.12), 0.0, ln * math.sin(a + w * 0.12))),
+                          bm.verts.new((ln * math.cos(a - w * 0.12), 0.0, ln * math.sin(a - w * 0.12)))])
+        smooth_ = False
     else:
         bm = bm_ico(1.0, 3)
     me = bpy.data.meshes.new(f"fx_{kind}{i}")
@@ -6342,8 +6378,446 @@ def fx_burung(e, fps, nframes, rng, tanah):
                 pass
 
 
+# ---- efek promosi: cahaya dan butiran DI SEKITAR produk. Produknya sendiri (gambar / model pengguna) tidak diubah:
+# tidak dicerminkan, tidak diwarnai ulang, tidak digeser. Hanya dipakai film berjenis promosi (catalog.EFEK_PROMO).
+def _cam_pos(t, fps):
+    """Letak kamera pada detik t (dibaca dari kurva animasinya)."""
+    cam = bpy.context.scene.camera
+    p = list(cam.location)
+    for fc in _fcurves(cam):
+        if fc.data_path == "location":
+            p[fc.array_index] = fc.evaluate(1 + t * fps)
+    return Vector(p)
+
+
+def _produk(e):
+    """Benda `ikut` sebuah efek promosi -> (Thing, persegi gambar (W, H, z0, jenis) kalau benda itu papan gambar)."""
+    th = THINGS.get(e.get("ikut") or "")
+    if th is None:
+        raise ValueError("benda `ikut` tidak ada di adegan ini")
+    try:
+        g = th.ob.get("_gbr")
+        papan = (float(g[0]), float(g[1]), float(g[2]), str(th.ob["_gbr_jenis"])) if g is not None else None
+    except Exception:   # noqa: BLE001
+        papan = None
+    return th, papan
+
+
+def _tengah(th, t):
+    """Titik tengah alas benda pada detik t (mengikuti gerak dan putarannya)."""
+    t = max(0.0, t)
+    m = th.mid(t)
+    return Vector((m.x, m.y, th.state(t)[0].z))
+
+
+def _jari(th):
+    """Setengah lebar benda seperti yang tampak (lingkaran yang memuatnya)."""
+    return max(0.5 * float(th.wc or 0.0), float(th.r), 0.08)
+
+
+def _nyala(t, t0, t1, akhir, ramp=0.35):
+    """Amplop 0..1 efek yang menyala dari t0 sampai t1: yang menyala sejak awal adegan / sampai akhir adegan tidak
+    ikut meredup di ujung itu (adegan berikutnya menyambung tanpa kedip)."""
+    if t < t0 - 1e-6 or t > t1 + ramp:
+        return 0.0
+    a = 1.0 if t0 <= 0.05 else smooth((t - t0) / ramp)
+    b = 1.0 if t1 >= akhir - 0.05 else smooth(1.0 - (t - t1) / ramp)
+    return max(0.0, min(a, b))
+
+
+def kilau_mat(kind):
+    """Lapisan kilau di atas papan gambar: pita cahaya miring yang HANYA menyala di atas gambarnya sendiri (alpha
+    gambar itu menjadi batasnya), jadi guntingan produk berkilau tanpa kotak cahaya di sekelilingnya. Letak pita =
+    saluran merah warna objek (0..1 = dari luar kiri sampai luar kanan), kekuatannya = alpha warna objek."""
+    key = ("kilau", kind)
+    if key in MATS:
+        return MATS[key]
+    m, nt = _new_mat(f"kilau {kind}")
+    N, Lk = nt.nodes, nt.links.new
+
+    def hitung(op, a, b=None, clamp=False):
+        n = N.new("ShaderNodeMath")
+        n.operation, n.use_clamp = op, clamp
+        for k, v in enumerate((a, b)):
+            if v is None:
+                continue
+            if isinstance(v, (int, float)):
+                n.inputs[k].default_value = v
+            else:
+                Lk(v, n.inputs[k])
+        return n.outputs[0]
+
+    tex = N.new("ShaderNodeTexImage")
+    tex.image = bpy.data.images.load(str(GAMBAR[kind]["berkas"]), check_existing=True)
+    tex.extension = "EXTEND"
+    tc = N.new("ShaderNodeTexCoord")
+    xyz = N.new("ShaderNodeSeparateXYZ")
+    Lk(tc.outputs["UV"], xyz.inputs[0])
+    c = hitung("DIVIDE", hitung("ADD", xyz.outputs["X"], hitung("MULTIPLY", xyz.outputs["Y"], 0.3)), 1.3)
+    oi = N.new("ShaderNodeObjectInfo")
+    rgb = N.new("ShaderNodeSeparateColor")
+    Lk(oi.outputs["Color"], rgb.inputs[0])
+    pos = hitung("ADD", hitung("MULTIPLY", rgb.outputs[0], 1.6), -0.3)
+    d = hitung("ABSOLUTE", hitung("SUBTRACT", c, pos))
+    mr = N.new("ShaderNodeMapRange")
+    mr.clamp, mr.interpolation_type = True, "SMOOTHSTEP"
+    mr.inputs["From Min"].default_value, mr.inputs["From Max"].default_value = 0.0, 0.12
+    mr.inputs["To Min"].default_value, mr.inputs["To Max"].default_value = 1.0, 0.0
+    Lk(d, mr.inputs["Value"])
+    fac = hitung("MULTIPLY", hitung("MULTIPLY", mr.outputs["Result"], tex.outputs["Alpha"]),
+                 hitung("MULTIPLY", oi.outputs["Alpha"], 0.55), clamp=True)
+    em = N.new("ShaderNodeEmission")
+    em.inputs["Color"].default_value = (1.0, 0.97, 0.9, 1.0)
+    em.inputs["Strength"].default_value = 1.15
+    tr = N.new("ShaderNodeBsdfTransparent")
+    ad = N.new("ShaderNodeAddShader")
+    Lk(tr.outputs[0], ad.inputs[0])
+    Lk(em.outputs[0], ad.inputs[1])
+    mix = N.new("ShaderNodeMixShader")
+    Lk(fac, mix.inputs[0])
+    Lk(tr.outputs[0], mix.inputs[1])
+    Lk(ad.outputs[0], mix.inputs[2])
+    out = N.new("ShaderNodeOutputMaterial")
+    Lk(mix.outputs[0], out.inputs["Surface"])
+    for attr, val in (("surface_render_method", "BLENDED"), ("blend_method", "BLEND"), ("use_backface_culling", True),
+                      ("use_transparency_overlap", True), ("show_transparent_back", True)):
+        if hasattr(m, attr):
+            try:
+                setattr(m, attr, val)
+            except (TypeError, AttributeError):
+                pass
+    MATS[key] = m
+    return m
+
+
+def _lampu(name, kind="SPOT"):
+    ld = bpy.data.lights.new(name, type=kind)
+    try:
+        ld.use_shadow = False
+    except AttributeError:
+        pass
+    lo = bpy.data.objects.new(name, ld)
+    COLL.objects.link(lo)
+    lo.rotation_mode = "QUATERNION"
+    # Sejak Blender 4.4 data lampu memakai Action yang SAMA dengan objeknya (slot terpisah), dan _fcurves() hanya
+    # melihat slot pertama: kurva `energy` tidak akan pernah terisi. Karena itu masing-masing diberi Action sendiri.
+    for idb, tag in ((lo, "ob"), (ld, "data")):
+        try:
+            idb.animation_data_create()
+            idb.animation_data.action = bpy.data.actions.new(f"{name}_{tag}")
+        except Exception as ex:   # noqa: BLE001
+            warn(f"lampu efek '{name}': Action tersendiri gagal dibuat: {ex!r}")
+    return lo, ld
+
+
+def _arah(rows):
+    """Deret arah (Vector) -> deret kuaternion "sumbu -Z menunjuk ke arah itu" tanpa lompatan tanda."""
+    out, prev = [], None
+    for d in rows:
+        q = d.to_track_quat("-Z", "Y")
+        if prev is not None and q.dot(prev) < 0:
+            q.negate()
+        prev = q
+        out.append((q.w, q.x, q.y, q.z))
+    return out
+
+
+def fx_kilau(e, fps, nframes, rng, tanah):
+    """Kilau produk: seberkas cahaya menyapu permukaan benda berulang-ulang + bintang kecil berkelip di tepinya.
+    Papan gambar: pita cahaya di atas gambarnya (dibatasi bentuk gambar itu sendiri). Benda 3D: lampu sorot sempit
+    yang benar-benar menyapu permukaannya, jadi kilapnya adalah pantulan bahan aslinya."""
+    th, papan = _produk(e)
+    s = max(0.5, min(3.0, float(e.get("skala") or 1.0)))
+    t0, t1 = _times(e)
+    akhir = nframes / fps
+    T, D = 2.6, 0.8                      # jarak antarsapuan, lama satu sapuan (detik)
+
+    def sapuan(t):
+        """-> u 0..1 selama sapuan berlangsung, selain itu None."""
+        tk = t - (t0 + 0.3)
+        if tk < 0 or t > t1:
+            return None
+        u = (tk % T) / D
+        return u if u < 1.0 else None
+
+    star = fx_mat("#fff4cf", glow=3.2, soft=0.0, alpha=1.0, lit=False, add=True, cull=False)
+    n = max(4, min(16, int(round(7 * s))))
+    par = [(rng.random(), rng.uniform(1.0, 1.9), rng.uniform(0, 6.283), rng.uniform(0.65, 1.2)) for _ in range(n)]
+    life = 0.5
+    if papan:
+        W, H, z0, kind = papan
+        bm = bmesh.new()
+        uv = bm.loops.layers.uv.new("UVMap")
+        face = bm.faces.new([bm.verts.new(c) for c in ((-W / 2, -0.004, z0), (W / 2, -0.004, z0), (W / 2, -0.004, z0 + H),
+                                                       (-W / 2, -0.004, z0 + H))])
+        for loop, st_ in zip(face.loops, ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0))):
+            loop[uv].uv = st_
+        lap = make(th.ob.name + ".kilau", bm, kilau_mat(kind), th.ob, smooth_=False)
+        try:
+            lap.visible_shadow = False
+        except AttributeError:
+            pass
+        rows = []
+        for f in range(nframes + 1):
+            u = sapuan(f / fps)
+            rows.append((0.0, 1.0, 1.0, 0.0) if u is None else (u, 1.0, 1.0, math.sin(math.pi * u) ** 0.6))
+        _bake(lap, "color", rows)
+        besar = 0.075 * max(W, H) ** 0.7
+        stars = []
+        for i in range(n):
+            ob = _fx_ob(f"kerlip{i}", _fx_mesh("bintang", 0, star))
+            ob.parent = th.ob
+            stars.append(ob)
+
+        def kerlip(i, t):
+            ph, Ti, _a, sz = par[i]
+            c = _cycle(t, t0, t1, Ti, ph)
+            if c is None or c[1] * Ti >= life:
+                return None
+            r2 = random.Random(int(c[0] * 1000) * 131 + i)
+            if r2.random() < 0.7:        # di tepi kiri/kanan gambar
+                x, z = r2.choice((-1, 1)) * W / 2 * r2.uniform(0.8, 1.05), z0 + H * r2.uniform(0.1, 0.98)
+            else:                        # di tepi atas
+                x, z = W * r2.uniform(-0.48, 0.48), z0 + H * r2.uniform(0.9, 1.03)
+            return (x, -0.03, z), besar * sz * math.sin(math.pi * c[1] * Ti / life), 1.0
+
+        _emit(stars, kerlip, fps, nframes, spin=lambda i, t: (0.0, 0.9 * t + par[i][2], 0.0))
+        return
+    # benda 3D (model pengguna, benda pustaka, benda rancangan): lampu sapu + kerlip di sisi yang menghadap kamera
+    rad, h = _jari(th), float(th.h)
+    cams = [_cam_pos(f / fps, fps) for f in range(nframes + 1)]
+    Z = Vector((0.0, 0.0, 1.0))
+
+    def rangka(f):
+        """-> (tengah benda, arah ke kamera, arah kanan layar, jarak kamera) pada frame f."""
+        c = _tengah(th, f / fps) + Z * (h * 0.5)
+        ke = cams[min(f, nframes)] - c
+        jarak = max(ke.length, 0.3)
+        ke = ke / jarak
+        kanan = Z.cross(ke)
+        kanan = kanan.normalized() if kanan.length > 1e-4 else Vector((1.0, 0.0, 0.0))
+        return c, ke, kanan, jarak
+
+    lo, ld = _lampu("lampu_kilau")
+    ld.color = (1.0, 0.97, 0.9)
+    ld.spot_blend = 1.0
+    try:                                 # kilap = pantulan: bagian baurnya dikecilkan supaya warna benda tidak memutih
+        ld.diffuse_factor = 0.4
+    except AttributeError:
+        pass
+    try:                                 # hanya bendanya yang disinari (bukan meja/alas/tanah di belakangnya)
+        kol = bpy.data.collections.new("penerima_kilau")
+        for o in [th.ob, *th.ob.children_recursive]:
+            kol.objects.link(o)
+        lo.light_linking.receiver_collection = kol
+    except Exception as ex:   # noqa: BLE001
+        info(f"kilau: lampu tidak bisa dibatasi ke bendanya saja ({ex!r})")
+    locs, dirs, en, size = [], [], [], []
+    for f in range(nframes + 1):
+        c, ke, kanan, jarak = rangka(f)
+        d = min(max(jarak * 0.6, 1.0), 6.0)
+        pos = c + ke * d + Z * (0.35 * h + 0.3 * d)
+        u = sapuan(f / fps)
+        aim = c + kanan * lerp(-1.3 * rad, 1.3 * rad, u if u is not None else 0.5)
+        locs.append(tuple(pos))
+        dirs.append(aim - pos)
+        size.append(2 * math.atan((0.42 * rad + 0.06) / max((aim - pos).length, 0.2)))
+        en.append(0.0 if u is None else 140.0 * (aim - pos).length ** 2 * math.sin(math.pi * u) * th.state(f / fps)[3])
+    _bake(lo, "location", locs)
+    _bake(lo, "rotation_quaternion", _arah(dirs))
+    _bake(ld, "energy", en)
+    _bake(ld, "spot_size", size)
+    besar = 0.06 * max(2 * rad, h) ** 0.85
+    stars = [_fx_ob(f"kerlip{i}", _fx_mesh("bintang", 0, star)) for i in range(n)]
+
+    def kerlip3(i, t):
+        ph, Ti, _a, sz = par[i]
+        c = _cycle(t, t0, t1, Ti, ph)
+        if c is None or c[1] * Ti >= life:
+            return None
+        k = th.state(max(0.0, t))[3]
+        if k < 0.3:
+            return None
+        r2 = random.Random(int(c[0] * 1000) * 131 + i)
+        mid, ke, kanan, _j = rangka(min(nframes, int(round(t * fps))))
+        p = mid + kanan * (r2.choice((-1, 1)) * rad * r2.uniform(0.55, 1.0)) + Z * (h * r2.uniform(-0.4, 0.5)) + ke * (rad * 0.6)
+        return p, besar * sz * k * math.sin(math.pi * c[1] * Ti / life), 1.0
+
+    _emit(stars, kerlip3, fps, nframes, spin=lambda i, t: (0.7 * t + par[i][2], 0.9 * t, 0.5 * t + i))
+
+
+def fx_sorot(e, fps, nframes, rng, tanah):
+    """Lampu sorot panggung: berkas-berkas cahaya dari tanah di BELAKANG benda menyapu langit pelan-pelan (seperti
+    lampu malam peresmian), dan satu lampu sungguhan dari atas-depan menerangi benda serta tanah di bawahnya. Tidak
+    ada berkas yang lewat di depan benda, jadi tampilan bendanya tidak ikut memutih."""
+    th, _papan = _produk(e)
+    s = max(0.5, min(3.0, float(e.get("skala") or 1.0)))
+    t0, t1 = _times(e)
+    akhir = nframes / fps
+    rad, h = _jari(th), float(th.h)
+    Z = Vector((0.0, 0.0, 1.0))
+    cams = [_cam_pos(f / fps, fps) for f in range(nframes + 1)]
+
+    def belakang(f):
+        """-> (tengah alas benda, arah menjauhi kamera di bidang tanah, arah kanan layar) pada frame f."""
+        c = _tengah(th, f / fps)
+        d = Vector((c.x - cams[f].x, c.y - cams[f].y, 0.0))
+        d = d.normalized() if d.length > 1e-3 else Vector((0.0, 1.0, 0.0))
+        return c, d, Vector((d.y, -d.x, 0.0))
+
+    beam = fx_mat("#fff1c2", glow=1.5, soft=1.5, alpha=0.34, lit=False, add=True, cull=False)
+    kaki = [(-1.0, 0.0), (1.0, 0.0)] + ([(-2.1, 0.6), (2.1, 0.6)] if s >= 1.5 else [])
+    panjang, buka = 9.0 + 2.5 * h, 0.075 * (0.85 + 0.15 * s)
+    for j, (kx, ky) in enumerate(kaki):
+        ph, hz = rng.uniform(0, 6.283), rng.uniform(0.11, 0.17)
+        cone = _fx_ob(f"sorot{j}", _fx_mesh("kerucut", 0, beam))
+        cone.rotation_mode = "QUATERNION"
+        locs, dirs, scs, cols = [], [], [], []
+        for f in range(nframes + 1):
+            t = f / fps
+            c, jauh, kanan = belakang(f)
+            kakinya = c + kanan * (kx * (rad + 0.5)) + jauh * (rad + 1.8 + ky)
+            miring = math.radians(-9.0 * (1 if kx > 0 else -1) + 15.0 * math.sin(2 * math.pi * hz * t + ph))
+            d = (Z * math.cos(miring) - kanan * math.sin(miring) + jauh * 0.12).normalized()
+            on = _nyala(t, t0, t1, akhir) * (0.92 + 0.08 * _noise(t, ph, 1.3))
+            locs.append((kakinya.x, kakinya.y, c.z + 0.02))
+            dirs.append(d)
+            scs.append((panjang * buka, panjang * buka, panjang))
+            cols.append((1.0, 1.0, 1.0, max(0.0, on)))
+        _bake(cone, "location", locs)
+        _bake(cone, "rotation_quaternion", _arah(dirs))
+        _bake(cone, "scale", scs)
+        _bake(cone, "color", cols)
+    lo, ld = _lampu("lampu_sorot")     # lampu sungguhan: dari atas, sedikit di depan benda
+    ld.color = (1.0, 0.95, 0.82)
+    ld.spot_blend = 0.45
+    locs, dirs, en, size = [], [], [], []
+    lebar = max(1.3 * rad, 0.5) * (0.85 + 0.15 * s)
+    daya = 80.0 if _papan else 22.0      # papan gambar tidak ikut tersinari (tampil apa adanya): hanya tanahnya
+    for f in range(nframes + 1):
+        t = f / fps
+        c, jauh, _kanan = belakang(f)
+        pos = c - jauh * (1.2 + 0.5 * h) + Z * max(4.0, 2.0 * h + 2.4)
+        aim = c + Z * (0.45 * h)
+        ln = (aim - pos).length
+        locs.append(tuple(pos))
+        dirs.append(aim - pos)
+        en.append(daya * ln * ln * _nyala(t, t0, t1, akhir))
+        size.append(2.2 * math.atan(lebar / ln))
+    _bake(lo, "location", locs)
+    _bake(lo, "rotation_quaternion", _arah(dirs))
+    _bake(ld, "energy", en)
+    _bake(ld, "spot_size", size)
+
+
+def fx_sinar(e, fps, nframes, rng, tanah):
+    """Semburat sinar keemasan yang berputar pelan tepat di BELAKANG benda (selalu menghadap kamera)."""
+    th, papan = _produk(e)
+    s = max(0.5, min(3.0, float(e.get("skala") or 1.0)))
+    t0, t1 = _times(e)
+    akhir = nframes / fps
+    if papan:
+        W, H, z0, _kind = papan
+        holder, R, mid, back = th.ob, 0.95 * max(W, H) * s, z0 + H / 2, 0.13
+    else:
+        rad, h = _jari(th), float(th.h)
+        holder = empty(f"sinar_{th.name}")
+        c = holder.constraints.new("LOCKED_TRACK")
+        c.target = bpy.context.scene.camera
+        c.track_axis, c.lock_axis = "TRACK_NEGATIVE_Y", "LOCK_Z"
+        _bake(holder, "location", [tuple(_tengah(th, f / fps)) for f in range(nframes + 1)])
+        R, mid, back = 0.95 * max(2 * rad, h) * s, h / 2, rad + 0.12
+    layers = ((_fx_mesh("sinar", 0, fx_mat("#ffd65c", glow=1.3, soft=0.0, alpha=0.4, lit=False, add=True, cull=False)), 0.22, 1.0, 0.0),
+              (_fx_mesh("sinar", 1, fx_mat("#fff0b0", glow=1.2, soft=0.0, alpha=0.32, lit=False, add=True, cull=False)), -0.16, 1.0, 0.004),
+              (_fx_mesh("cakram", 0, fx_mat("#fff3c9", glow=1.1, soft=0.0, alpha=0.24, lit=False, add=True, cull=False)), 0.0, 0.36, 0.008))
+    seed = rng.uniform(0, 9)
+    for j, (me, laju, kecil, geser) in enumerate(layers):
+        ob = _fx_ob(f"sinar{j}", me)
+        ob.parent = holder
+        locs, rots, scs, cols = [], [], [], []
+        for f in range(nframes + 1):
+            t = f / fps
+            on = _nyala(t, t0, t1, akhir, 0.45)
+            u = 1.0 if t0 <= 0.05 else min(1.0, max(0.0, (t - t0) / 0.5))
+            muncul = 1 + 2.70158 * (u - 1) ** 3 + 1.70158 * (u - 1) ** 2     # membesar dengan sedikit pantulan
+            k = R * kecil * max(muncul, 1e-4) * (1.0 + 0.03 * math.sin(2 * math.pi * 0.5 * t + j))
+            locs.append((0.0, back + geser, mid))
+            rots.append((math.pi / 2, 0.0, 0.0) if j == 2 else (0.0, laju * t + j, 0.0))
+            scs.append((k, k, k))
+            cols.append((1.0, 1.0, 1.0, on * (0.86 + 0.14 * _noise(t, seed + j, 1.1))))
+        _bake(ob, "location", locs)
+        _bake(ob, "rotation_euler", rots)
+        _bake(ob, "scale", scs)
+        _bake(ob, "color", cols)
+
+
+KONFETI = ("#ff3b5c", "#ffc93c", "#2ec4b6", "#4d7cff", "#ff8a3d", "#b05cff", "#ffffff")
+
+
+def fx_konfeti(e, fps, nframes, rng, tanah):
+    """Konfeti: pada detik `mulai` kertas warna-warni menyembur ke atas, lalu melayang turun sambil berputar dan
+    tergeletak sebentar di tanah sebelum memudar."""
+    s = max(0.3, min(4.0, float(e.get("skala") or 1.0)))
+    t0 = float(e.get("mulai") or 0.0)
+    th = THINGS.get(e.get("ikut") or "")
+    di = list(e.get("di") or []) + [0.0, 0.0, 0.0]
+    if th is not None:
+        c = _tengah(th, t0)
+        src = Vector((c.x + float(di[0]), c.y + float(di[1]), c.z + float(th.h) + 0.25 + float(di[2])))
+        zg = c.z if c.z > 0.3 else 0.0
+        kecil = min(1.0, max(0.35, max(float(th.h), 2 * _jari(th)) / 1.0))   # produk kecil dibidik dekat: helainya ikut kecil
+    else:
+        src = Vector((float(di[0]), float(di[1]), max(float(di[2]), 0.2)))
+        zg, kecil = 0.0, 1.0
+    n = min(170, int(70 * s ** 0.8))
+    mats = [fx_mat(hx, glow=0.55, soft=0.0, alpha=1.0, lit=True, add=False, cull=False) for hx in KONFETI]
+    k, dt = 1.5, 1.0 / fps
+    pcs, par = [], []
+    for i in range(n):
+        pcs.append(_fx_ob(f"konfeti{i}", _fx_mesh("kertas", 0, mats[i % len(mats)])))
+        a = rng.uniform(0, 6.283)
+        vh, vz, vt = rng.uniform(0.4, 2.3) * s ** 0.6, rng.uniform(1.8, 4.0) * min(s, 2.0) ** 0.3, rng.uniform(0.9, 1.7)
+        tunda = rng.uniform(0.0, 0.25)
+        goyang = (rng.uniform(1.5, 3.2), rng.uniform(0, 6.283), rng.uniform(0.06, 0.16))
+        putar = (rng.uniform(0, 6.283), rng.uniform(0, 6.283), rng.uniform(0, 6.283),
+                 rng.uniform(-9, 9), rng.uniform(-9, 9), rng.uniform(-4, 4))
+        tau = 0.0                           # kapan helai ini sampai di tanah
+        while tau < 12.0:
+            g = (1 - math.exp(-k * tau)) / k
+            if tau > 0.3 and src.z + (vz + vt) * g - vt * tau <= zg + 0.012:
+                break
+            tau += dt
+        par.append((a, vh, vz, vt, tunda, goyang, putar, tau, rng.uniform(0.06, 0.1) * s ** 0.15 * kecil))
+
+    def umur(i, t):
+        return t - t0 - par[i][4]
+
+    def helai(i, t):
+        a, vh, vz, vt, _tunda, (wf, pf, af), _putar, darat, besar = par[i]
+        tau = umur(i, t)
+        if tau < 0 or tau > darat + 1.6:
+            return None
+        te = min(tau, darat)
+        g = (1 - math.exp(-k * te)) / k
+        goy = af * math.sin(wf * te + pf) * (1 - math.exp(-te))
+        p = Vector((src.x + math.cos(a) * vh * g + goy * math.sin(a), src.y + math.sin(a) * vh * g - goy * math.cos(a),
+                    max(zg + 0.012, src.z + (vz + vt) * g - vt * te)))
+        alpha = min(1.0, tau / 0.08) * (1.0 - smooth((tau - darat - 0.9) / 0.7))
+        return p, besar, alpha
+
+    def pusing(i, t):
+        darat, (a0, b0, c0, wa, wb, wc) = par[i][7], par[i][6]
+        tau = max(0.0, umur(i, t))
+        if tau >= darat:
+            return 0.0, 0.0, c0 + wc * darat
+        return a0 + wa * tau, b0 + wb * tau, c0 + wc * tau
+
+    _emit(pcs, helai, fps, nframes, spin=pusing)
+
+
 EFEK = {"asap": fx_asap, "uap": lambda e, fps, n, rng, tanah: fx_asap(e, fps, n, rng, tanah, steam=True),
-        "api": fx_api, "ledakan": fx_ledakan, "debu": fx_debu, "percikan": fx_percikan, "burung": fx_burung}
+        "api": fx_api, "ledakan": fx_ledakan, "debu": fx_debu, "percikan": fx_percikan, "burung": fx_burung,
+        "kilau": fx_kilau, "sorot": fx_sorot, "sinar": fx_sinar, "konfeti": fx_konfeti}
 
 
 def build_effects(items, tanah, fps, nframes, seed):

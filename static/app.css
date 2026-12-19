@@ -43,6 +43,10 @@ main { max-width: 1280px; margin: 0 auto; padding: 20px 16px 60px; }
 .hint { color: var(--muted); font-size: 14px; }
 .muted { color: var(--muted); }
 .small { font-size: 13px; font-weight: 400; }
+/* tanda ? di samping isian formulir: membuka penjelasannya di halaman Panduan */
+.tanya { display: inline-block; width: 16px; height: 16px; margin-left: 4px; border: 1px solid var(--border); border-radius: 50%;
+  font-size: 11px; font-weight: 600; line-height: 14px; text-align: center; text-decoration: none; color: var(--muted); vertical-align: 1px; }
+.tanya:hover, .tanya:focus-visible { color: var(--text); border-color: var(--muted); }
 
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .grid.one { grid-template-columns: 1fr; }

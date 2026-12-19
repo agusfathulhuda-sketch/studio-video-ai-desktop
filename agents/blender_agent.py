@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -64,6 +65,34 @@ def _stop_stale(pidf: Path) -> None:
     pidf.unlink(missing_ok=True)
 
 
+_AKTIF: dict[int, tuple[Path, subprocess.Popen]] = {}   # render yang sedang berjalan: pid -> (folder keluaran, proses)
+_AKTIF_LOCK = threading.Lock()
+
+
+def stop_renders(folder: Path) -> int:
+    """Hentikan Blender yang sedang merender ke `folder` atau ke subfoldernya (tombol Jeda film). Render lain, misalnya
+    pratinjau aset yang berjalan bersamaan, tidak disentuh. Mengembalikan jumlah proses yang dihentikan."""
+    try:
+        root = Path(folder).resolve()
+    except OSError:
+        return 0
+    with _AKTIF_LOCK:
+        items = list(_AKTIF.values())
+    n = 0
+    for out, proc in items:
+        try:
+            here = out.resolve()
+        except OSError:
+            continue
+        if (here == root or root in here.parents) and proc.poll() is None:
+            try:
+                proc.kill()
+                n += 1
+            except OSError:
+                pass
+    return n
+
+
 def render(scene: dict, out_dir: Path, preview: bool = False, progress=None, log=print,
            stills: list[int] | None = None, audit: bool = False) -> dict:
     """Render adegan jadi MP4. stills=[frame,...] = hanya gambar diam (cek cepat), tanpa MP4.
@@ -94,6 +123,8 @@ def render(scene: dict, out_dir: Path, preview: bool = False, progress=None, log
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
                             errors="replace", creationflags=NO_WINDOW)
     tail: list[str] = []
+    with _AKTIF_LOCK:
+        _AKTIF[proc.pid] = (out_dir, proc)
     try:
         pidf.write_text(str(proc.pid), encoding="utf-8")
         for line in proc.stdout:
@@ -109,6 +140,8 @@ def render(scene: dict, out_dir: Path, preview: bool = False, progress=None, log
     finally:
         if proc.poll() is None:   # berhenti di tengah jalan (kesalahan di pemanggil): jangan tinggalkan Blender berjalan
             proc.kill()
+        with _AKTIF_LOCK:
+            _AKTIF.pop(proc.pid, None)
         pidf.unlink(missing_ok=True)
     seconds = time.time() - t0
     pngs = sorted(frames.glob("f_*.png"))

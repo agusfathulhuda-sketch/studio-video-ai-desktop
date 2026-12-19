@@ -48,7 +48,7 @@ MODES = {"buat": "Membuat film", "lanjut": "Melanjutkan", "tata_ulang": "Tata ul
          "bunyi": "Efek suara & backsound"}
 DEFAULTS = {"nama": "", "cerita": "", "detik": 40, "kualitas": "standar", "suara": "", "model": "",
             "bahasa": "Bahasa Indonesia", "format": "tegak", "latar_min": 0, "gaya": "", "teks_layar": False,
-            "jenis": "", "efek_suara": "", "musik": "", "musik_volume": bunyi.MUSIK_VOLUME,
+            "jenis": "", "efek_promosi": False, "efek_suara": "", "musik": "", "musik_volume": bunyi.MUSIK_VOLUME,
             # pustaka = aset dari halaman Aset yang dipakai film ini (["tokoh:<id>", "benda:<id>", ...]);
             # gerak_tokoh = kunci GERAK_TOKOH; otomatis = film ini boleh diteruskan sendiri oleh mode Lanjut otomatis
             "pustaka": [], "gerak_tokoh": "", "otomatis": False}
@@ -113,8 +113,16 @@ def stale_code() -> str | None:
 
 _lock = threading.Lock()
 _write_lock = threading.Lock()
-_active: dict = {"fid": None}
+# sync = dikerjakan Channel Harian di thread-nya sendiri (run_sync); tunda = Claude sedang menata ulang dan rencananya
+# belum tersimpan, jadi jeda belum boleh memotong
+_active: dict = {"fid": None, "sync": False, "tunda": False}
 _status: dict[str, dict] = {}
+_pause: set[str] = set()   # film yang diminta dijeda; pekerjaannya berhenti di titik aman berikutnya
+
+
+class Jeda(BaseException):
+    """Pengguna menekan Jeda. Bukan turunan Exception supaya tidak tertelan `except Exception` di tengah alur
+    (yang menganggapnya langkah gagal lalu meneruskan filmnya)."""
 _last_write: dict[str, float] = {}
 WRITE_EVERY = 2.0
 LOG_KEEP = 300
@@ -415,7 +423,8 @@ def film_options(fid: str) -> dict:
     pengguna."""
     info = settings(fid)
     return director3d.options({"gaya": info.get("gaya"), "teks_layar": info.get("teks_layar"),
-                               "jenis": info.get("jenis"), "gambar": images(fid), "klip": videos(fid),
+                               "jenis": info.get("jenis"), "efek_promosi": info.get("efek_promosi"),
+                               "gambar": images(fid), "klip": videos(fid),
                                "aset": assets(fid), "pustaka": pustaka.untuk_film(info.get("pustaka")),
                                "gerak_tokoh": info.get("gerak_tokoh")})
 
@@ -423,7 +432,7 @@ def film_options(fid: str) -> dict:
 def create(nama: str, cerita: str, detik: int, kualitas: str, suara: str, model: str, bahasa: str,
            bentuk: str = "tegak", latar_min=0, gaya: str = "", teks_layar: bool = False, jenis: str = "",
            efek_suara: str = "", musik: str = "", musik_volume=bunyi.MUSIK_VOLUME, aset_pustaka=None,
-           gerak_tokoh: str = "", otomatis: bool = False) -> str:
+           gerak_tokoh: str = "", otomatis: bool = False, efek_promosi: bool = False) -> str:
     """Buat folder film baru + film.json. Mengembalikan id film. bentuk = "tegak" (9:16) | "mendatar" (16:9).
     aset_pustaka = aset dari halaman Aset yang dipakai film ini (["tokoh:<id>", "benda:<id>", ...]);
     gerak_tokoh = "" biasa | "halus" | "sangat_halus"; otomatis = boleh diteruskan mode Lanjut otomatis.
@@ -432,7 +441,8 @@ def create(nama: str, cerita: str, detik: int, kualitas: str, suara: str, model:
     musik = nama berkas backsound di folder musik (music_files(); "" = tanpa), musik_volume = 0..100.
     latar_min = jumlah latar (lokasi) minimal yang diminta pengguna; 0 / kosong = Claude yang menentukan.
     gaya = gaya gambar (kunci GAYA: "" realistis, "auto" = Claude memilih, "datar", "anime", ...); teks_layar = balon kata/label/kartu angka di atas gambar;
-    jenis = "" cerita/penjelasan | "promosi". Gambar pengguna disimpan sesudahnya dengan save_images(), klip video
+    jenis = "" cerita/penjelasan | "promosi"; efek_promosi = video promosi diberi efek visual di sekitar produk (kilau,
+    lampu sorot, sinar, konfeti) dan peralihan antaradegan. Gambar pengguna disimpan sesudahnya dengan save_images(), klip video
     asli dengan save_videos(), aset Blender dengan save_assets()."""
     first = (cerita.strip().splitlines() or [""])[0]
     base = _slug(nama) or _slug(first) or "film"
@@ -447,6 +457,7 @@ def create(nama: str, cerita: str, detik: int, kualitas: str, suara: str, model:
                                  "latar_min": director3d.min_sets(latar_min),
                                  "gaya": gaya if gaya in GAYA else "", "teks_layar": bool(teks_layar),
                                  "jenis": jenis if jenis in JENIS else "",
+                                 "efek_promosi": bool(efek_promosi) and jenis == "promosi",
                                  "efek_suara": efek_suara if efek_suara in bunyi.TINGKAT_DB else "",
                                  "musik": musik if musik in music_files() else "",
                                  "musik_volume": bunyi.volume_musik(musik_volume),
@@ -600,13 +611,57 @@ def list_films() -> list[dict]:
             continue
         final = _final(d, script)
         out.append({"id": fid, "judul": (script or {}).get("judul") or info.get("nama") or fid,
-                    "has_video": bool(final), "running": status(fid)["running"],
+                    "has_video": bool(final), **_run_state(fid),
                     "otomatis": bool(info.get("otomatis")),
                     "waktu": final.stat().st_mtime if final else info.get("dibuat") or d.stat().st_mtime})
     return sorted(out, key=lambda f: f["waktu"], reverse=True)
 
 
 # ------------------------------------------------------------------ status
+def _run_state(fid: str) -> dict:
+    """Untuk daftar film: sedang diproses? dijeda? sedang menuju jeda? boleh dijeda?"""
+    st = status(fid)
+    return {"running": st["running"], "jeda": st.get("state") == "paused",
+            "menjeda": bool(st["running"] and st.get("pausing")), "bisa_jeda": can_pause(fid)}
+
+
+def can_pause(fid: str) -> bool:
+    """Film ini sedang diproses server INI dan bukan pekerjaan Channel Harian: tombol Jeda berlaku."""
+    with _lock:
+        return _active["fid"] == fid and not _active.get("sync")
+
+
+def pause(fid: str, batal: bool = False) -> str | None:
+    """Minta film yang sedang diproses dijeda; batal=True membatalkan permintaan yang belum terlaksana.
+    Mengembalikan pesan kesalahan, atau None kalau diterima. Pekerjaannya berhenti di titik aman berikutnya:
+    render Blender dihentikan saat itu juga, sedangkan langkah Claude / suara yang sedang berjalan diselesaikan dan
+    disimpan dulu supaya hasilnya tidak terbuang. Yang sudah jadi (naskah, suara, adegan) tidak dibuat ulang saat
+    dilanjutkan; adegan yang sedang dirender saat dijeda dirender lagi dari awal adegannya."""
+    film_dir(fid)
+    with _lock:
+        if _active["fid"] != fid:
+            return "Film ini tidak sedang diproses, jadi tidak ada yang dijeda."
+        if _active.get("sync"):
+            return "Film ini sedang dikerjakan Channel Harian. Jeda hanya untuk film yang kamu jalankan dari halaman ini."
+        if batal:
+            _pause.discard(fid)
+        else:
+            _pause.add(fid)
+        tunda = bool(_active.get("tunda"))
+    if batal:
+        _set(fid, pausing=False, message="Jeda dibatalkan: film diteruskan.")
+        return None
+    _set(fid, pausing=True, message="Jeda diminta: berhenti di titik aman berikutnya (render dihentikan segera; "
+                                    "langkah Claude atau suara yang sedang berjalan diselesaikan dulu supaya "
+                                    "hasilnya tidak terbuang).")
+    if not tunda:   # Blender film ini dihentikan sekarang juga, tidak menunggu frame berikutnya selesai
+        try:
+            B.stop_renders(film_dir(fid))
+        except Exception:  # noqa: BLE001 - kalau gagal, jeda tetap terlaksana di baris kemajuan berikutnya
+            pass
+    return None
+
+
 def busy() -> str | None:
     """Id film yang sedang diproses server ini (None kalau tidak ada)."""
     with _lock:
@@ -621,6 +676,8 @@ def status(fid: str) -> dict:
         st = read_json(film_dir(fid) / "status.json") or {"state": "idle", "progress": 0, "message": "", "log": []}
     st.pop("plog", None)
     st["running"] = here
+    if not here:
+        st.pop("pausing", None)
     if st.get("state") == "running" and not here:
         proc = st.get("proc")
         if proc and proc != os.getpid() and process_alive(proc):
@@ -653,7 +710,7 @@ def _set(fid: str, collapse: bool = False, **kw) -> None:
         st["proc"] = os.getpid()
         _status[fid] = st
         now = time.time()
-        if kw.get("state") not in ("done", "error", "running") and now - _last_write.get(fid, 0) < WRITE_EVERY:
+        if kw.get("state") not in ("done", "error", "running", "paused") and now - _last_write.get(fid, 0) < WRITE_EVERY:
             return
         _last_write[fid] = now
         snapshot = dict(st)
@@ -783,7 +840,7 @@ def run_sync(fid: str, mode: str = "buat", **params) -> dict:
     with _lock:
         if _active["fid"]:
             raise RuntimeError(f"Film lain ({_active['fid']}) masih diproses. Tunggu sampai selesai dulu.")
-        _active["fid"] = fid
+        _active["fid"], _active["sync"] = fid, True
         _status.pop(fid, None)
     _run(fid, mode, params)
     return status(fid)
@@ -887,6 +944,7 @@ def view(fid: str) -> dict:
         "gaya_label": GAYA.get((script if script else info).get("gaya") or "", GAYA[""]).split(" — ")[0],
         "teks_layar": bool((script if script else info).get("teks_layar")),
         "jenis_label": JENIS.get((script if script else info).get("jenis") or "", JENIS[""]),
+        "efek_promosi": director3d.options(script if script else info)["efek_promosi"],
         "efek_suara": info["efek_suara"] if info.get("efek_suara") in bunyi.TINGKAT_DB else "",
         "musik": music_name(info.get("musik")),
         "musik_volume": bunyi.volume_musik(info.get("musik_volume")),
@@ -912,6 +970,7 @@ def view(fid: str) -> dict:
         "blender": bool(B.find_blender()),
         "prompt_awal": prompt_awal(fid),
         "otomatis": bool(info.get("otomatis")),
+        "bisa_jeda": can_pause(fid),
         "antrean": _queue_of(fid),
         "pustaka": [{"jenis": a["jenis"], "id": a["id"], "nama": a["nama"]}
                     for a in (director3d.options(script)["pustaka"] if script
@@ -994,6 +1053,7 @@ def waiting() -> list[dict]:
         st = status(fid)
         out.append({"id": fid, "judul": (script or {}).get("judul") or info.get("nama") or fid,
                     "dibuat": info.get("dibuat") or d.stat().st_mtime, "running": st["running"],
+                    "jeda": st.get("state") == "paused",   # dijeda pengguna: menunggu tombol Lanjutkan
                     "gagal": fid in gagal, "pesan": (st.get("message") or "") if st.get("state") == "error" else ""})
     return sorted(out, key=lambda f: f["dibuat"])
 
@@ -1020,7 +1080,7 @@ def kick() -> str | None:
                               "lagi, kemudian klik Mulai antrean.")
             return None
         for f in waiting():
-            if f["gagal"] or f["running"]:
+            if f["gagal"] or f["running"] or f["jeda"]:
                 continue
             if start(f["id"], "lanjut", auto=True) is None:
                 _queue_save(pesan="")
@@ -1032,6 +1092,8 @@ def _job(fid: str, mode: str, params: dict) -> None:
     """Pekerjaan film di thread latar; sesudahnya mode Lanjut otomatis meneruskan film berikutnya."""
     _run(fid, mode, params)
     try:
+        if status(fid).get("state") == "paused":
+            return   # dijeda pengguna: antrean tidak langsung memulai film lain (jeda = semuanya tenang dulu)
         with _queue_lock:
             q = queue_state()
             gagal = [x for x in q["gagal"] if x != fid]
@@ -1065,7 +1127,8 @@ def start(fid: str, mode: str, auto: bool = False, **params) -> str | None:
         if _active["fid"]:
             return ("Film ini masih diproses." if _active["fid"] == fid
                     else f"Film lain ({_active['fid']}) masih diproses. Tunggu sampai selesai dulu.")
-        _active["fid"] = fid
+        _active["fid"], _active["sync"] = fid, False
+        _pause.discard(fid)
         _status.pop(fid, None)   # pekerjaan baru: log mulai dari kosong
     threading.Thread(target=_job, args=(fid, mode, params), daemon=True).start()
     return None
@@ -1087,10 +1150,22 @@ def _run(fid: str, mode: str, params: dict) -> None:
                           "sedang diproses.")
     top = [0]   # batang progres tidak pernah mundur (di video panjang beberapa tahap berjalan berselang-seling)
 
+    def cek_jeda() -> None:
+        # titik aman: tiap baris log / kemajuan. Selama Claude masih menata ulang (rencana belum tersimpan) jeda
+        # ditunda sampai rencananya tersimpan, supaya catatan tata ulang tidak hilang di tengah jalan.
+        if fid in _pause and not _active["tunda"]:
+            raise Jeda()
+
+    def dijeda() -> None:
+        _set(fid, state="paused", pausing=False,
+             message="Dijeda. Klik Lanjutkan untuk meneruskan: yang sudah jadi tidak dibuat ulang.")
+
     def log(msg) -> None:
+        cek_jeda()
         _set(fid, message=str(msg))
 
     def prog(stage: str, frac: float, msg: str = "") -> None:
+        cek_jeda()
         kw = {"message": msg} if msg else {}
         if stage in table:
             lo, hi = table[stage]
@@ -1108,6 +1183,7 @@ def _run(fid: str, mode: str, params: dict) -> None:
             allow = bool(params.get("izinkan_narasi"))
             entry = _history_put(d, {"waktu": time.time(), "catatan": notes, "izinkan_narasi": allow,
                                      "status": "berjalan"})
+            _active["tunda"] = True   # sampai rencana baru tersimpan (status "render") atau tata ulangnya berakhir
             # film berefek suara: permintaan tentang bunyi dikerjakan perancang bunyi (tanpa merender apa pun);
             # kalau SEMUA catatannya tentang bunyi, gambarnya tidak ditata ulang sama sekali
             sound, old = None, _script(d)
@@ -1137,6 +1213,7 @@ def _run(fid: str, mode: str, params: dict) -> None:
             # tidak ada yang dirender, videonya cukup digabung ulang)
             entry["status"] = "render"
             _history_put(d, entry)
+            _active["tunda"] = False
         elif mode == "render_ulang":
             _keep_version(d)
             for x in d.glob("adegan_*"):
@@ -1156,7 +1233,12 @@ def _run(fid: str, mode: str, params: dict) -> None:
                 if h.get("status") == "render":
                     _history_put(d, {**h, "status": "selesai"})
         _set(fid, state="done", progress=100, message="Selesai ✓")
+    except Jeda:
+        dijeda()
     except Exception as e:  # noqa: BLE001 - kesalahan apa pun ditampilkan di halaman
+        if fid in _pause and not _active["tunda"]:
+            dijeda()   # Blender dihentikan oleh tombol Jeda: itu bukan kegagalan render
+            return
         text = str(e).strip() or e.__class__.__name__
         if entry and entry.get("status") == "berjalan":
             entry.update(status="gagal", galat=text.splitlines()[0][:300])
@@ -1174,4 +1256,5 @@ def _run(fid: str, mode: str, params: dict) -> None:
             except OSError:
                 pass
         with _lock:
-            _active["fid"] = None
+            _active["fid"], _active["sync"], _active["tunda"] = None, False, False
+            _pause.discard(fid)

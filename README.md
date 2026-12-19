@@ -329,6 +329,13 @@ lagi oleh pengguna. Keadaannya di `studio3d/out/antrean.json`; setelah aplikasi 
 tombol **Mulai antrean sekarang**. Prompt awal tiap film disimpan sekali di `prompt_awal.txt` di folder filmnya (dan
 tetap ada di `film.json` → `cerita`) dan tampil di panel **📝 Prompt awal** halaman film.
 
+**⏸ Jeda** (v2.25): film yang sedang diproses bisa dijeda dari halaman filmnya atau dari daftar film
+(`POST /api/film3d/<id>/jeda`, `films.pause`). Pekerjaannya berhenti di titik aman berikutnya (tiap baris log/kemajuan
+memeriksa permintaan jeda dan melempar `films.Jeda`): render Blender dihentikan segera, langkah Claude/ElevenLabs yang
+sedang berjalan diselesaikan dan disimpan dulu. Status `paused` tersimpan di `status.json`; **Lanjutkan** meneruskan
+dari yang sudah jadi (untuk film pendek, naskah yang sudah ditulis disimpan di `naskah_jeda.json` sampai `naskah.json`
+jadi). Film yang dijeda dilewati antrean sampai dilanjutkan pengguna, dan menjeda tidak memicu film berikutnya.
+
 ### Backsound (musik milik sendiri, volume otomatis)
 
 Isian **Backsound** di formulir Film 3D memasang **berkas musik milik pengguna** (MP3/WAV/M4A/AAC; dipilih dari folder
@@ -476,6 +483,13 @@ Cara sutradara (`agents/director3d.py`) menjaga kualitas untuk naskah apa pun:
   benda, kartu angka besar, dan pita judul/ajakan. Teks digambar FFmpeg di atas video pada ukuran akhir (tajam) dan
   menempel pada tokoh/benda yang bergerak (`jangkar.json` tiap adegan). Mengubah teks lewat **Tata ulang** tidak
   merender ulang adegannya, hanya menggabung ulang videonya.
+- **Efek promosi** (versi 2.26): di video berjenis *Promosi produk / jasa* isian **Efek promosi** bawaannya *Ya*.
+  Sutradara lalu memakai efek visual di sekitar produk (kilau, sinar di belakang produk, lampu sorot, konfeti) di
+  adegan tentang produk, penawaran, dan ajakan beli, serta peralihan antaradegan (kilat, geser, sapuan, lingkaran
+  membuka, zoom) di sebagian pergantian adegan. Produknya sendiri tidak diubah, panjang video tetap sama, dan film
+  promosi yang sudah ada tidak berubah. Daftarnya di `studio3d/catalog.py` (`EFEK_PROMO`, `PERALIHAN`), bentuknya di
+  `studio3d/build.py` (`fx_kilau`, `fx_sorot`, `fx_sinar`, `fx_konfeti`), penggabungannya di
+  `agents/director3d.py` (`transitions`, `transition_graph`).
 - **Video promosi + gambar produk**: pilih jenis *Promosi produk / jasa* dan unggah foto produk, logo, atau
   tangkapan layar (paling banyak 8, beri keterangan singkat tiap gambar). Claude melihat gambarnya sebelum menulis,
   hanya memakai nama, klaim, harga, dan ajakan yang kamu tulis, dan menampilkan gambar itu di sedikitnya separuh
