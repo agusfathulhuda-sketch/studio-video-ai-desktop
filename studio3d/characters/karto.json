@@ -1,0 +1,35 @@
+{
+  "id": "karto",
+  "nama": "Pak Karto",
+  "deskripsi": "Warga desa berusia 60 tahun berkulit sawo matang, berkemeja cokelat dan bersarung, lelah tetapi kritis.",
+  "usia": "lansia",
+  "badan": "kurus",
+  "tinggi": 0.97,
+  "kulit": "#8d5a34",
+  "rambut": {
+    "model": "botak_tepi",
+    "warna": "#9a9a9a"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#7a5230",
+    "lengan": "pendek",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [],
+  "bawahan": {
+    "model": "sarung",
+    "warna": "#4a5a3a"
+  },
+  "sepatu": "#3a2a1e",
+  "wajah": {
+    "kumis": true,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

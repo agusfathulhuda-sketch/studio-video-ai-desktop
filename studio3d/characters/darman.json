@@ -1,0 +1,37 @@
+{
+  "id": "darman",
+  "nama": "Pak Darman",
+  "deskripsi": "Pejabat fiktif berusia 50 tahun, agak gemuk, berseragam dinas putih dan berpeci hitam, selalu tersenyum diplomatis.",
+  "usia": "dewasa",
+  "badan": "gemuk",
+  "tinggi": 1,
+  "kulit": "#c68e5e",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#1a1a1a"
+  },
+  "penutup_kepala": {
+    "model": "peci",
+    "warna": "#111111"
+  },
+  "baju": {
+    "warna": "#f4f4f0",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "epolet"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#151515"
+  },
+  "sepatu": "#0a0a0a",
+  "wajah": {
+    "kumis": true,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}

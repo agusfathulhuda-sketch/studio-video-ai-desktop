@@ -1,0 +1,120 @@
+{
+ "id": "kuda_berlari",
+ "nama": "Kuda Putih Berlari",
+ "deskripsi": "Kuda putih realistis yang sedang berlari gallop dengan anatomi yang lebih halus: dada dalam, perut menyempit ke pinggang, gumba dan bokong berotot, leher melengkung dengan surai, serta kepala berbentuk baji dengan rahang lebar dan moncong lembut. Kakinya berotot di bagian atas dan ramping di bagian bawah, lengkap dengan lutut, hock, sendi fetlock dan kuku gelap. Jambul, surai dan ekornya berkibar mengikuti irama lari.",
+ "versi": 2,
+ "kode": "PUTIH = \"#f3f0ea\"\nLARI_HZ = 2.2   # irama langkah gallop\n# ---------------- BADAN: garis punggung (gumba - punggung - bokong), perut menyempit ke pinggang ----------------\nnx0, nz0, nx1, nz1 = 0.5, 1.22, 0.98, 1.8\nleher = K.tabung([(nx0, 0, nz0), ((nx0 + nx1) / 2, 0, (nz0 + nz1) / 2 + 0.03), (nx1, 0, nz1)],\n                 jari=[0.25, 0.17, 0.12], segi=20).skala(1, 0.66, 1)\n# lengkung jengger leher (crest) yang melengkung di atas\njengger = K.tabung([(0.4, 0, 1.4), (0.62, 0, 1.62), (0.8, 0, 1.78), (0.95, 0, 1.87)],\n                   jari=[0.11, 0.1, 0.085, 0.07], segi=16).skala(1, 0.6, 1)\n# leher bawah / tenggorokan yang ramping\ntenggorok = K.tabung([(0.66, 0, 1.12), (0.82, 0, 1.38), (0.95, 0, 1.6)], jari=[0.15, 0.1, 0.08], segi=14).skala(1, 0.75, 1)\ntong = K.lambung([(-0.84, 0.18, 0.26, 1.12), (-0.7, 0.38, 0.5, 0.96), (-0.5, 0.46, 0.56, 0.92),\n                  (-0.3, 0.48, 0.58, 0.87), (0.0, 0.52, 0.6, 0.82), (0.25, 0.5, 0.64, 0.82),\n                  (0.45, 0.42, 0.66, 0.84), (0.62, 0.32, 0.56, 0.9), (0.72, 0.2, 0.4, 1.0)], bentuk=\"bulat\")\nbagian_badan = [\n    tong, leher, jengger, tenggorok,\n    K.bola(rx=0.2, ry=0.2, rz=0.24).geser(0.6, 0, 1.12),        # dada depan (breast)\n    K.bola(rx=0.32, ry=0.23, rz=0.26).geser(-0.5, 0, 1.26),     # bokong / croup\n    K.bola(rx=0.26, ry=0.11, rz=0.12).geser(0.38, 0, 1.44),     # gumba\n    K.bola(rx=0.3, ry=0.24, rz=0.2).geser(0.2, 0, 0.98),        # rongga dada dalam (girth)\n]\nfor s in (-1, 1):\n    # otot bahu miring dari gumba ke ujung bahu\n    bagian_badan.append(K.bola(rx=0.12, ry=0.09, rz=0.3).putar(y=-28).geser(0.5, s * 0.17, 1.2))\n    bagian_badan.append(K.bola(rx=0.13, ry=0.1, rz=0.18).geser(0.5, s * 0.15, 0.98))      # siku / lengan atas\n    # paha belakang berotot turun ke stifle\n    bagian_badan.append(K.bola(rx=0.27, ry=0.13, rz=0.32).putar(y=18).geser(-0.55, s * 0.15, 1.1))\n    bagian_badan.append(K.bola(rx=0.12, ry=0.1, rz=0.16).geser(-0.4, s * 0.17, 0.98))     # stifle\nbadan = K.lebur(*bagian_badan)\nbadan.derau(0.002, skala=7, benih=2)\nbadan.gradasi(\"#c9c3b9\", PUTIH, sumbu=\"z\", dari=0.0, sampai=0.5)\nbadan.sisi(\"#b6afa4\", arah=(0, 0, -1), kuat=0.45, tajam=1.6)\nbadan.sisi(\"#fdfcf9\", arah=(0, 0, 1), kuat=0.35, tajam=1.5)\nbadan.noda(\"#d9d3c9\", kuat=0.3, skala=7, benih=4, tajam=2)\nbadan.noda(\"#cfc8bd\", kuat=0.22, skala=26, benih=8, tajam=5)     # bercak dapel halus\nK.bagian(badan, PUTIH, bahan=\"bulu\", bintik=\"#d0c9be\", skala_bintik=120)\n\n# ---------------- KEPALA (baji: dahi lebar, rahang bulat besar, moncong lembut) ----------------\nK.sendi(\"kepala\", \"kepala\", poros=(0.9, 0, 1.68), sumbu=\"y\", derajat=18, hz=LARI_HZ)\nwajah = K.tabung([(1.03, 0, 1.82), (1.14, 0, 1.68), (1.26, 0, 1.53), (1.35, 0, 1.44)],\n                 jari=[0.1, 0.085, 0.072, 0.068], segi=18).skala(1, 0.82, 1)\nkepala = K.lebur(\n    K.bola(rx=0.12, ry=0.105, rz=0.1).geser(1.01, 0, 1.84),        # dahi\n    K.bola(rx=0.15, ry=0.11, rz=0.15).putar(y=-30).geser(1.0, 0, 1.66),   # rahang / jowl\n    wajah,\n    K.bola(rx=0.09, ry=0.078, rz=0.085).geser(1.37, 0, 1.42),      # moncong\n    K.bola(rx=0.06, ry=0.05, rz=0.04).geser(1.32, 0, 1.36),        # dagu / bibir bawah\n)\nkepala.gradasi(PUTIH, \"#a3928f\", sumbu=\"x\", dari=0.72, sampai=1.0)   # moncong abu-merah muda\nkepala.sisi(\"#c4bdb3\", arah=(0, 0, -1), kuat=0.35)\nkepala.noda(\"#c7b5b0\", kuat=0.22, skala=35, benih=11, tajam=3)\nK.bagian(kepala, PUTIH, bahan=\"bulu\", sendi=\"kepala\", bintik=\"#cfc8bf\", skala_bintik=220)\nfor s in (-1, 1):\n    alis = K.bola(rx=0.035, ry=0.02, rz=0.018).geser(1.08, s * 0.085, 1.795)\n    K.bagian(alis.cat(\"#e6e0d6\"), \"#e6e0d6\", bahan=\"bulu\", sendi=\"kepala\")\n    mata = K.bola(rx=0.024, ry=0.014, rz=0.019).geser(1.09, s * 0.09, 1.76)\n    K.bagian(mata, \"#1c1512\", bahan=\"kaca\", sendi=\"kepala\", kilap=0.95)\n    kelopak = K.tabung([(1.065, s * 0.09, 1.772), (1.09, s * 0.097, 1.785), (1.115, s * 0.09, 1.768)], jari=0.006, segi=6)\n    K.bagian(kelopak, \"#9c8f89\", bahan=\"kulit\", sendi=\"kepala\")\n    hidung = K.bola(rx=0.02, ry=0.012, rz=0.03).putar(y=30).geser(1.425, s * 0.05, 1.44)\n    K.bagian(hidung, \"#2a2220\", bahan=\"kulit\", sendi=\"kepala\")\n    tepi_hidung = K.tabung([(1.41, s * 0.062, 1.47), (1.43, s * 0.064, 1.445), (1.425, s * 0.06, 1.415)], jari=0.007, segi=6)\n    K.bagian(tepi_hidung.cat(\"#8a7a76\"), \"#8a7a76\", bahan=\"kulit\", sendi=\"kepala\")\n    pipi = K.tabung([(0.93, s * 0.1, 1.58), (1.02, s * 0.108, 1.66), (1.11, s * 0.09, 1.7)], jari=0.009, segi=6)\n    K.bagian(pipi.cat(\"#dcd5cb\"), \"#dcd5cb\", bahan=\"bulu\", sendi=\"kepala\")\nmulut = K.tabung([(1.33, -0.055, 1.375), (1.42, 0, 1.365), (1.33, 0.055, 1.375)], jari=0.006, segi=6)\nK.bagian(mulut, \"#3a302d\", bahan=\"kulit\", sendi=\"kepala\")\n\n# ---------------- TELINGA ----------------\nfor s, nama in ((-1, \"telinga_ki\"), (1, \"telinga_ka\")):\n    K.sendi(nama, \"telinga\", poros=(0.98, s * 0.05, 1.91), sumbu=\"y\", induk=\"kepala\")\n    t = K.daun(0.14, 0.065, lengkung=-0.08, lipat=0.55, ujung=0.9, segmen=10)\n    t.gradasi(\"#d4ccc2\", PUTIH, sumbu=\"y\").noda(\"#b5aaa3\", kuat=0.2, skala=60, benih=3)\n    t.putar(x=90).putar(z=90).putar(y=-18).putar(x=s * 12).geser(0.98, s * 0.05, 1.9)\n    K.bagian(t, PUTIH, bahan=\"bulu\", sendi=nama)\n\n# ---------------- JAMBUL (berkibar saat berlari) ----------------\nK.sendi(\"jambul\", \"goyang\", poros=(1.0, 0, 1.93), sumbu=\"y\", induk=\"kepala\", derajat=20, hz=LARI_HZ * 1.5)\nfor i in range(8):\n    y = acak.uniform(-0.035, 0.035)\n    p = [(0.99, y, 1.94), (1.07, y * 1.3, 1.91 + acak.uniform(-0.01, 0.01)),\n         (1.12 + acak.uniform(0, 0.02), y * 1.6, 1.82), (1.15 + acak.uniform(0, 0.03), y * 1.8, 1.72 + acak.uniform(-0.02, 0.02))]\n    helai = K.tabung(p, jari=[0.016, 0.014, 0.01, 0.003], segi=6)\n    helai.gradasi(\"#ece6dc\", \"#d2c9bc\", sumbu=\"x\")\n    K.bagian(helai, \"#ece6dc\", bahan=\"kain\", sendi=\"jambul\", kilap=0.35)\n\n# ---------------- SURAI di leher (berkibar) ----------------\nK.sendi(\"surai_depan\", \"goyang\", poros=(0.85, 0, 1.8), sumbu=\"y\", derajat=16, hz=LARI_HZ * 1.3, fase=0.0)\nK.sendi(\"surai_belakang\", \"goyang\", poros=(0.62, 0, 1.6), sumbu=\"y\", derajat=14, hz=LARI_HZ * 1.15, fase=0.4)\nL = hypot(nx1 - nx0, nz1 - nz0)\ndx, dz = (nx1 - nx0) / L, (nz1 - nz0) / L\npx, pz = -dz, dx\nn = 18\nfor i in range(n):\n    t = 0.1 + 0.88 * i / (n - 1)\n    r = 0.25 + (0.12 - 0.25) * t\n    bx = nx0 + t * (nx1 - nx0) + px * r * 0.85\n    bz = nz0 + t * (nz1 - nz0) + pz * r * 0.85\n    for k in range(2):\n        s = -1 if acak.random() < 0.75 else 1\n        pjg = acak.uniform(0.25, 0.4)\n        y0 = acak.uniform(-0.02, 0.02)\n        p = [(bx, y0, bz),\n             (bx - pjg * 0.3, y0 + s * 0.04, bz + 0.03),\n             (bx - pjg * 0.65, y0 + s * 0.08, bz - 0.02 + acak.uniform(-0.02, 0.02)),\n             (bx - pjg, y0 + s * 0.11, bz - 0.09 + acak.uniform(-0.04, 0.03))]\n        helai = K.tabung(p, jari=[0.028, 0.024, 0.015, 0.004], segi=6)\n        helai.gradasi(\"#d4cbbe\", \"#f6f2ea\", sumbu=\"x\")\n        K.bagian(helai, \"#f1ece3\", bahan=\"kain\", kilap=0.35,\n                 sendi=\"surai_depan\" if t > 0.55 else \"surai_belakang\")\n\n# ---------------- KAKI (otot di atas, ramping di bawah, lutut/hock/fetlock) ----------------\ndef kuku(x, y, nama):\n    k = K.putar([(0, 0), (0.06, 0), (0.062, 0.006), (0.054, 0.05), (0.046, 0.085), (0, 0.085)], segi=20)\n    k.skala(1.1, 0.92, 1).gradasi(\"#2b2624\", \"#4d4643\", sumbu=\"z\")\n    k.geser(x, y, 0)\n    K.bagian(k, \"#3a3532\", bahan=\"kulit\", kilap=0.5, sendi=nama)\n    korona = K.cincin(0.047, 0.012).cat(\"#9a9089\").geser(x, y, 0.085)\n    K.bagian(korona, \"#9a9089\", bahan=\"kulit\", sendi=nama)\n\n# urutan gallop: belakang kiri, belakang kanan, depan kiri, depan kanan\nkaki_data = [\n    (\"dpn_ki\", -0.15, True, 0.45), (\"dpn_ka\", 0.15, True, 0.57),\n    (\"blk_ki\", -0.14, False, 0.0), (\"blk_ka\", 0.14, False, 0.12)]\nfor nama, y, depan, fs in kaki_data:\n    if depan:\n        atas = [(0.5, 0, 1.04), (0.51, 0, 0.86), (0.52, 0, 0.7), (0.53, 0, 0.56)]\n        ja = [0.11, 0.095, 0.068, 0.052]\n        lutut = (0.53, y, 0.55)\n        bawah = [(0.53, 0, 0.58), (0.535, 0, 0.5), (0.535, 0, 0.4), (0.537, 0, 0.26),\n                 (0.54, 0, 0.18), (0.56, 0, 0.12), (0.575, 0, 0.09)]\n        jb = [0.05, 0.048, 0.04, 0.037, 0.048, 0.04, 0.042]\n        bonggol = [K.bola(rx=0.05, ry=0.05, rz=0.065).geser(0.538, 0, 0.52),   # lutut depan\n                   K.bola(rx=0.055, ry=0.048, rz=0.045).geser(0.535, 0, 0.18)]  # fetlock\n        kx = 0.58\n    else:\n        atas = [(-0.5, 0, 1.06), (-0.58, 0, 0.86), (-0.66, 0, 0.7), (-0.72, 0, 0.58)]\n        ja = [0.13, 0.11, 0.075, 0.055]\n        lutut = (-0.72, y, 0.57)\n        bawah = [(-0.74, 0, 0.61), (-0.72, 0, 0.5), (-0.7, 0, 0.38), (-0.69, 0, 0.26),\n                 (-0.685, 0, 0.17), (-0.665, 0, 0.12), (-0.65, 0, 0.09)]\n        jb = [0.058, 0.05, 0.04, 0.037, 0.048, 0.04, 0.042]\n        bonggol = [K.bola(rx=0.06, ry=0.045, rz=0.06).geser(-0.75, 0, 0.6),     # hock (tumit)\n                   K.bola(rx=0.055, ry=0.048, rz=0.045).geser(-0.685, 0, 0.17)]  # fetlock\n        kx = -0.645\n    kk, kb = \"kaki_\" + nama, \"betis_\" + nama\n    K.sendi(kk, \"kaki\", poros=(atas[0][0], y, atas[0][2]), sumbu=\"y\", fase=fs, radius=atas[0][2], derajat=42, hz=LARI_HZ)\n    K.sendi(kb, \"betis\", poros=lutut, sumbu=\"y\", induk=kk, derajat=65, hz=LARI_HZ, fase=fs)\n    a = K.tabung(atas, jari=ja, segi=14).skala(1, 0.8, 1).geser(0, y, 0)\n    a.gradasi(\"#d2ccc2\", PUTIH, sumbu=\"z\").noda(\"#dcd6cc\", kuat=0.25, skala=20, benih=len(nama))\n    K.bagian(a, PUTIH, bahan=\"bulu\", sendi=kk)\n    b = K.lebur(K.tabung(bawah, jari=jb, segi=12), *bonggol)\n    b.skala(1, 0.82, 1).geser(0, y, 0)\n    b.gradasi(\"#bdb5aa\", \"#ebe6de\", sumbu=\"z\", dari=0.0, sampai=0.6)\n    b.noda(\"#cfc7bc\", kuat=0.2, skala=40, benih=len(nama) + 3)\n    K.bagian(b, PUTIH, bahan=\"bulu\", sendi=kb)\n    kuku(kx, y, kb)\n\n# ---------------- EKOR (terangkat & berkibar mengikuti lari) ----------------\nK.sendi(\"ekor\", \"ekor\", poros=(-0.84, 0, 1.36), sumbu=\"y\", derajat=22, hz=LARI_HZ)\npangkal = K.tabung([(-0.8, 0, 1.38), (-0.92, 0, 1.36), (-1.0, 0, 1.29)], jari=[0.06, 0.05, 0.04], segi=10)\nK.bagian(pangkal.cat(\"#ece6dc\"), \"#ece6dc\", bahan=\"bulu\", sendi=\"ekor\")\nfor i in range(16):\n    yj = acak.uniform(-0.07, 0.07)\n    zj = acak.uniform(-0.05, 0.05)\n    pj = acak.uniform(0.85, 1.1)\n    p = [(-0.9, yj * 0.3, 1.34),\n         (-1.03, yj * 0.7, 1.3 + zj * 0.5),\n         (-0.86 - 0.34 * pj, yj, 1.16 + zj),\n         (-0.86 - 0.5 * pj, yj * 1.3, 0.97 + zj),\n         (-0.86 - 0.6 * pj, yj * 1.5, 0.76 + zj)]\n    helai = K.tabung(p, jari=[0.03, 0.03, 0.025, 0.016, 0.004], segi=6)\n    helai.gradasi(\"#d5ccbf\", \"#f5f1e9\", sumbu=\"z\")\n    K.bagian(helai, \"#efe9df\", bahan=\"kain\", sendi=\"ekor\", kilap=0.35)\n",
+ "lebar": 2.975,
+ "tinggi": 2.034,
+ "atur": {
+  "cepat": 1.85,
+  "sendi": {
+   "ekor": {
+    "kuat": 2.4
+   }
+  }
+ },
+ "studio": {
+  "asal": "aset",
+  "jenis": "benda",
+  "prompt": "Buatkan kuda yang sedang berlari, kuda warna putih, harus realistis rambut jambul kudanya ikut bergerak ketika berlari",
+  "dibuat": 1797606543.7384267,
+  "diubah": 1797607571.876608,
+  "riwayat": [
+   {
+    "waktu": 1797606892.0716712,
+    "cara": "langsung",
+    "catatan": "",
+    "ringkasan": [
+     "Diubah langsung di halaman: pengaturan gerak."
+    ]
+   },
+   {
+    "waktu": 1797607134.5936327,
+    "cara": "claude",
+    "catatan": "gerakan larlinya kurang terlihatpastikan terlihat seperti berlalri",
+    "ringkasan": [
+     "Ayunan keempat kaki diperbesar menjadi 42 derajat dan tekukan lutut menjadi 65 derajat, dengan irama gallop yang lebih cepat (2,2 langkah per detik).",
+     "Urutan langkah diubah menjadi pola gallop: kaki belakang kiri, belakang kanan, depan kiri, lalu depan kanan.",
+     "Kepala kini mengangguk lebih kuat seirama langkah, sedangkan jambul dan surai berkibar lebih lebar dan cepat.",
+     "Ekor kini bergerak naik-turun mengikuti lari, bukan hanya mengibas ke samping. Bentuk dan warna kuda tidak diubah."
+    ]
+   },
+   {
+    "waktu": 1797607571.876608,
+    "cara": "claude",
+    "catatan": "bentuk dari kudanya masih terlalu kasar, buat agar lebih realistis seperti kuda",
+    "ringkasan": [
+     "Badan kuda saya bentuk ulang supaya lebih mirip kuda asli: garis punggung kini turun-naik dari gumba ke punggung lalu ke bokong, dadanya lebih dalam, perutnya menyempit ke arah pinggang, dan ada otot bahu, siku, paha serta lutut belakang (stifle).",
+     "Lehernya sekarang melengkung di bagian atas dan lebih ramping di tenggorokan. Kepalanya berbentuk baji dengan dahi lebar, rahang bulat besar, dagu, tonjolan alis, dan tepi lubang hidung.",
+     "Kakinya berotot di bagian atas, lebih pipih, dan ramping di bagian bawah. Lutut depan, tumit kaki belakang (hock), dan sendi di atas kuku (fetlock) dibuat menonjol, dan kukunya kini meruncing ke atas.",
+     "Warna, jambul, surai, ekor, telinga, dan semua sendi gerakan lari tidak saya ubah."
+    ]
+   }
+  ],
+  "gerak": "bergerak",
+  "gerakan": "Berlari",
+  "sendi": [
+   {
+    "id": "kepala",
+    "jenis": "kepala"
+   },
+   {
+    "id": "telinga_ki",
+    "jenis": "telinga"
+   },
+   {
+    "id": "telinga_ka",
+    "jenis": "telinga"
+   },
+   {
+    "id": "jambul",
+    "jenis": "goyang"
+   },
+   {
+    "id": "surai_depan",
+    "jenis": "goyang"
+   },
+   {
+    "id": "surai_belakang",
+    "jenis": "goyang"
+   },
+   {
+    "id": "kaki_dpn_ki",
+    "jenis": "kaki"
+   },
+   {
+    "id": "betis_dpn_ki",
+    "jenis": "betis"
+   },
+   {
+    "id": "kaki_dpn_ka",
+    "jenis": "kaki"
+   },
+   {
+    "id": "betis_dpn_ka",
+    "jenis": "betis"
+   },
+   {
+    "id": "kaki_blk_ki",
+    "jenis": "kaki"
+   },
+   {
+    "id": "betis_blk_ki",
+    "jenis": "betis"
+   },
+   {
+    "id": "kaki_blk_ka",
+    "jenis": "kaki"
+   },
+   {
+    "id": "betis_blk_ka",
+    "jenis": "betis"
+   },
+   {
+    "id": "ekor",
+    "jenis": "ekor"
+   }
+  ]
+ }
+}

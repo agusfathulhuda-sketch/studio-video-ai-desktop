@@ -1,0 +1,37 @@
+{
+  "id": "budi",
+  "nama": "Budi",
+  "deskripsi": "Kontraktor proyek berusia 40 tahun berhelm kuning dan berkemeja biru yang selalu gugup sambil memegang map.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1.03,
+  "kulit": "#b07a4f",
+  "rambut": {
+    "model": "cepak",
+    "warna": "#1a1a1a"
+  },
+  "penutup_kepala": {
+    "model": "topi",
+    "warna": "#f2c200"
+  },
+  "baju": {
+    "warna": "#2f5fa8",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "tas"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#2a2d38"
+  },
+  "sepatu": "#3a2a1e",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

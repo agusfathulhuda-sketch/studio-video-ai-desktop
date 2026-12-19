@@ -1,0 +1,37 @@
+{
+  "id": "rian",
+  "nama": "Rian",
+  "deskripsi": "Anak SD berusia 10 tahun berseragam merah putih yang polos dan selalu membawa buku sekolah.",
+  "usia": "anak",
+  "badan": "sedang",
+  "tinggi": 1,
+  "kulit": "#b98055",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#111111"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#ffffff",
+    "lengan": "pendek",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "dasi"
+  ],
+  "bawahan": {
+    "model": "celana_pendek",
+    "warna": "#b3121b"
+  },
+  "sepatu": "#111111",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}
