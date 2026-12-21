@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% from "_settings.html" import settings_fields with context %}
 {% block title %}{{ settings.topic }} · Studio Video AI{% endblock %}
+{% block crumb %}<a href="/">Video 2D</a><span class="sep">/</span><b>{{ settings.topic }}</b>{% endblock %}
 {% block content %}
+<div class="halaman"><div class="halaman-isi">
 <div class="project" data-pid="{{ pid }}">
   <section class="panel status-panel">
     <div class="status-head">
@@ -229,6 +231,7 @@
     <button type="button" class="icon ac-del" title="Hapus aktor">✕</button>
   </div>
 </template>
+</div></div>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='project.js', v=app_version) }}"></script>
 {% if youtube %}<script src="{{ url_for('static', filename='yt_upload.js', v=app_version) }}"></script>{% endif %}{% endblock %}

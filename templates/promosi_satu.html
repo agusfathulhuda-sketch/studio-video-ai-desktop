@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}{{ v.nama }} · Video Produk{% endblock %}
+{% block crumb %}<a href="/promosi">Video Produk</a><span class="sep">/</span><b>{{ v.nama }}</b>{% endblock %}
+{% macro tanya(bagian) %}<a class="tanya" href="/panduan#{{ bagian }}" title="Penjelasan di Panduan">?</a>{% endmacro %}
+{% block content %}
+<div class="ws promosi-hal" data-id="{{ v.id }}">
+  {% set aktif = v.id %}{% include "_daftar_promosi.html" %}
+
+  <section class="pnl penampil">
+    <div class="pnl-kepala penampil-kepala">
+      <h1 id="title">{{ v.nama }}</h1>
+      <span class="muted small">{{ v.durasi }} dtk · {{ v.bentuk_label }}</span>
+      <span class="spacer"></span>
+      <a class="btn small" id="unduh" hidden download="{{ v.aset }}_{{ v.id }}.mp4">⬇ Unduh MP4</a>
+      <button class="btn small" id="batal" hidden>⏹ Hentikan</button>
+      <button class="btn small primary" id="coba-lagi" hidden>▶ Coba lagi</button>
+    </div>
+    <div class="layar"><video id="video" controls loop playsinline hidden></video>
+      <div id="no-video" class="hint">Videonya belum ada.</div></div>
+    <div class="kerjabar">
+      <div class="baris-status"><span id="state" class="chip">siap</span><span id="message"></span>
+        <span id="elapsed" class="muted small"></span></div>
+      <div class="progress"><div id="bar"></div></div>
+      <details class="log"><summary>Log</summary><pre id="log"></pre></details>
+    </div>
+    <div id="promosi-error" class="notice" hidden></div>
+  </section>
+
+  <aside class="pnl">
+    <div class="pnl-kepala"><span class="judul"><svg><use href="#i-kilau"/></svg>Perubahan</span>{{ tanya('video-produk-arahan') }}</div>
+    <div class="pnl-isi sec-wadah">
+      <form method="post" action="/promosi" class="sec-isi ubah-kotak" style="padding-top:12px" id="versi-form">
+        <input type="hidden" name="aset" value="{{ v.aset }}">
+        <input type="hidden" name="bentuk" value="{{ v.bentuk }}">
+        <label><span>Arahan untuk versi baru</span>
+          <textarea name="catatan" rows="7" maxlength="3000" data-kirim="versi-lain"
+                    placeholder="Ubah arahannya: panggung, kamera, warna, gerak produk. Kosongkan kalau ingin Claude merancang ulang semuanya.">{{ v.catatan or '' }}</textarea>
+        </label>
+        <div class="sec-isi dua" style="padding:0">
+          <label>Lama
+            <select name="durasi">{% for d in durations %}<option value="{{ d }}" {{ 'selected' if v.durasi|string == d|string }}>{{ d }} detik</option>{% endfor %}</select>
+          </label>
+          <label>Mutu
+            <select name="mutu">{% for k, label in qualities.items() %}<option value="{{ k }}" {{ 'selected' if (v.mutu if v.mutu != 'cepat' else 'halus') == k }}>{{ label.split(' (')[0] }}</option>{% endfor %}</select>
+          </label>
+        </div>
+        <button class="btn primary besar" id="versi-lain" {{ 'disabled' if not v.aset_ada }}><svg><use href="#i-kilau"/></svg>Buat versi baru</button>
+        <span class="ket">Claude merancang ulang panggung dan koreografinya dari arahan ini. Video ini tetap tersimpan.</span>
+      </form>
+
+      <details class="sec" id="isi-panel" hidden open data-ingat="isi">
+        <summary>Isi video</summary>
+        <div class="sec-isi">
+          <ol id="ringkasan" class="promosi-ringkasan"></ol>
+          <span class="ket" id="isi-angka"></span>
+        </div>
+      </details>
+
+      <details class="sec" data-ingat="render">
+        <summary>Render ulang <span class="muted">tanpa Claude</span></summary>
+        <div class="sec-isi">
+          <label><span>Mutu render {{ tanya('video-produk-mutu') }}</span>
+            <select id="mutu">{% for k, label in qualities.items() %}<option value="{{ k }}" {{ 'selected' if (v.mutu if v.mutu != 'cepat' else 'halus') == k }}>{{ label }}</option>{% endfor %}</select>
+          </label>
+          <button class="btn block" id="render">🎞 Render ulang</button>
+          <span class="ket">Panggung, kamera, dan gerak tetap sama; hanya mutunya yang berubah.</span>
+        </div>
+      </details>
+
+      <details class="sec" data-ingat="info">
+        <summary>Info video</summary>
+        <div class="sec-isi">
+          <dl class="f-info">
+            <dt>Produk</dt><dd>{% if v.aset_ada %}<a href="/aset/benda/{{ v.aset }}">{{ v.nama }}</a>{% else %}{{ v.nama }} <span class="muted">(sudah tidak ada di pustaka)</span>{% endif %}</dd>
+            <dt>Lama</dt><dd>{{ v.durasi }} detik</dd>
+            <dt>Bentuk</dt><dd>{{ v.bentuk_label }}</dd>
+            <dt>Mutu</dt><dd id="info-mutu">{{ v.mutu_label }}</dd>
+            <dt>Panggung {{ tanya('video-produk-panggung') }}</dt><dd id="info-panggung">{{ v.panggung_label }}</dd>
+          </dl>
+          <button class="btn block bahaya" id="hapus">🗑 Hapus video ini</button>
+        </div>
+      </details>
+    </div>
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='promosi.js', v=app_version) }}"></script>{% endblock %}

@@ -1,6 +1,6 @@
 // Halaman film 3D: status pekerjaan, video hasil, daftar adegan + catatan, tombol Tata ulang, riwayat.
 // Harus sama dengan APP_VERSION di app.py.
-const APP_VERSION = '2.26';
+const APP_VERSION = '2.34';
 const root = document.querySelector('.film');
 const fid = root.dataset.fid;
 const $ = (sel, el = document) => el.querySelector(sel);

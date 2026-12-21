@@ -1,29 +1,53 @@
 {% extends "base.html" %}
 {% block title %}Panduan · Studio Video AI{% endblock %}
+{% block crumb %}<b>Panduan</b>{% endblock %}
 {% block content %}
+<div class="halaman">
+<div class="panduan-tata">
+  <nav class="panduan-nav">
+    <span class="group-label">Mulai</span>
+    <a href="#cara-kerja">Cara kerja</a>
+    <a href="#tata-letak">Tata letak aplikasi</a>
+    <a href="#lama">Lama pembuatan</a>
+    <span class="group-label">Film 3D</span>
+    <a href="#cerita">Cerita / topik / bahan</a>
+    <a href="#promosi">Video promosi</a>
+    <a href="#efek-promosi">Efek promosi</a>
+    <a href="#gambar">Gambar produk</a>
+    <a href="#teks-layar">Teks di layar</a>
+    <a href="#video-asli">Video asli</a>
+    <a href="#aset">Aset 3D buatan sendiri</a>
+    <a href="#gaya">Gaya gambar</a>
+    <a href="#efek-suara">Efek suara</a>
+    <a href="#backsound">Backsound</a>
+    <a href="#latar">Jumlah latar minimal</a>
+    <a href="#panjang">Video panjang</a>
+    <a href="#gerak-tokoh">Gerak tokoh</a>
+    <a href="#tata-ulang">Tata ulang</a>
+    <a href="#render-ulang">Render ulang</a>
+    <a href="#lanjut-otomatis">Lanjut otomatis &amp; Jeda</a>
+    <span class="group-label">Aset</span>
+    <a href="#pustaka-aset">Halaman Aset</a>
+    <a href="#aset-realistis">Aset realistis</a>
+    <a href="#aset-sisi">Foto sisi lain produk</a>
+    <a href="#aset-video">Aset dari video produk</a>
+    <span class="group-label">Video Produk</span>
+    <a href="#video-produk">Video Produk</a>
+    <a href="#video-produk-arahan">Menulis arahan</a>
+    <a href="#video-produk-panggung">Panggung</a>
+    <a href="#video-produk-mutu">Mutu &amp; lama render</a>
+    <span class="group-label">Lainnya</span>
+    <a href="#pengaturan-api">Pengaturan API</a>
+    <a href="#pengaturan-langganan">Langganan Claude untuk tim</a>
+    <a href="#pengaturan-pindah">Pindahkan kunci ke PC lain</a>
+    {% if youtube %}<a href="#channel-harian">Channel Harian</a>
+    <a href="#youtube-hubungkan">Menghubungkan YouTube</a>{% endif %}
+  </nav>
 <div class="panduan">
   <section class="panel">
-    <h1>📖 Panduan <span class="muted small">penjelasan tiap isian formulir Film 3D dan halaman Aset</span></h1>
-    <p class="hint">Halaman ini hanya untuk dibaca. Membuat film tetap dari halaman
-      <a href="{{ url_for('film3d_page') }}">🧊 Film 3D</a>.</p>
-    <nav class="panduan-isi">
-      <a href="#cara-kerja">🧭 Cara kerja</a>
-      <a href="#lama">⏱ Lama pembuatan</a>
-      <a href="#cerita">✍️ Cerita / topik / bahan</a>
-      <a href="#promosi">🛍 Video promosi</a>
-      <a href="#gambar">🖼 Gambar produk</a>
-      <a href="#teks-layar">💬 Teks di layar</a>
-      <a href="#video-asli">🎞 Video asli</a>
-      <a href="#aset">🧩 Aset 3D buatan sendiri</a>
-      <a href="#gaya">🎨 Gaya gambar</a>
-      <a href="#efek-suara">🔊 Efek suara</a>
-      <a href="#backsound">🎵 Backsound</a>
-      <a href="#latar">🗺 Jumlah latar minimal</a>
-      <a href="#panjang">🎬 Video panjang</a>
-      <a href="#pustaka-aset">🧱 Halaman Aset</a>
-      <a href="#gerak-tokoh">🕺 Gerak tokoh</a>
-      <a href="#lanjut-otomatis">🔁 Lanjut otomatis</a>
-    </nav>
+    <h1>Panduan</h1>
+    <p class="hint">Penjelasan tiap bagian aplikasi. Tanda <b>?</b> di samping sebuah isian membuka bagian yang cocok di
+      panel samping, dan tombol <b>F1</b> membuka atau menutup panduan ini dari halaman mana pun.</p>
   </section>
 
   <section class="panel" id="cara-kerja">
@@ -34,8 +58,29 @@
       klik <b>Tata ulang</b>.</p>
     <p>Hasilnya bisa video pendek tegak (Shorts/Reels) atau video YouTube mendatar sampai 10 menit: pilih di isian
       <b>Bentuk video</b> dan <b>Durasi target</b> (lihat <a href="#panjang">🎬 Video panjang</a>).</p>
-    <p>Di formulir, tanda <b>?</b> di samping sebuah isian membuka penjelasannya di halaman ini. Halaman ini terbuka di
-      jendela baru, jadi isian di formulir tidak hilang.</p>
+    <p>Di formulir, tanda <b>?</b> di samping sebuah isian membuka penjelasannya di panel samping, jadi isian di
+      formulir tidak hilang.</p>
+  </section>
+
+  <section class="panel" id="tata-letak">
+    <h2>Tata letak aplikasi</h2>
+    <p>Semua ruang kerja (Film 3D, Produk, Aset) disusun sama, seperti aplikasi penyunting video:</p>
+    <ul>
+      <li><b>Lajur ikon paling kiri</b>: pindah ruang kerja. Panduan dan Pengaturan (Atur) ada di bawahnya.</li>
+      <li><b>Panel kiri</b>: daftar film, video, atau aset yang sudah ada. Klik salah satu untuk membukanya, atau
+        klik tombol <b>baru</b> di atasnya untuk membuat yang baru. Di ruang Film 3D, antrean
+        <a href="#lanjut-otomatis">Lanjut otomatis</a> juga ada di sini.</li>
+      <li><b>Tengah</b>: saat membuat yang baru, di sinilah <b>kotak prompt</b> (cerita, arahan, atau deskripsi aset)
+        beserta lampirannya. Saat membuka yang sudah ada, tengah berisi <b>pratinjau</b> video, bilah kemajuan,
+        dan log. Di halaman film, daftar adegan ada di bawah pratinjau.</li>
+      <li><b>Panel kanan</b>: saat membuat yang baru berisi <b>pengaturan</b> (durasi, bentuk, gaya, suara, dan
+        lainnya). Saat membuka yang sudah ada berisi <b>Perubahan</b>: kotak untuk meminta perubahan di paling atas,
+        lalu render ulang, suara, riwayat, dan info.</li>
+      <li><b>Bilah atas</b> menunjukkan layanan yang tersambung (Claude, ElevenLabs); <b>bilah bawah</b> menunjukkan
+        pekerjaan yang sedang berjalan.</li>
+    </ul>
+    <p>Di kotak prompt mana pun, <b>Ctrl+Enter</b> sama dengan mengeklik tombol utamanya. Bagian di panel kanan bisa
+      dilipat; aplikasi mengingat mana yang kamu buka.</p>
   </section>
 
   <section class="panel" id="lama">
@@ -169,7 +214,7 @@
       bunyi kejadian 0,5–6 detik = ±5–60 kredit). Film 40 detik yang semua bunyinya baru memakai kira-kira
       500–1.000 kredit; bunyi dari pustaka gratis. API key ElevenLabs harus punya izin <b>Sound Effects</b>.</p>
     <p><b>Pilihan:</b> {% for key, label in sounds.items() %}<b>{{ label.split(' — ')[0] }}</b>{% if ' — ' in label %} ({{ label.split(' — ')[1] }}){% endif %}{{ ', ' if not loop.last else '.' }}{% endfor %}
-      Di <b>halaman filmnya</b> (panel 🔊 Efek suara) tingkatnya bisa diganti kapan saja, dan film lama yang belum
+      Di <b>halaman filmnya</b> (panel Perubahan, bagian Efek suara) tingkatnya bisa diganti kapan saja, dan film lama yang belum
       punya efek suara bisa diberi: tidak ada adegan yang dirender ulang, videonya hanya digabung lagi.</p>
     <p><b>Mengubah bunyi tertentu:</b> tulis di <b>Tata ulang</b>, misalnya “adegan 3: suara hujannya lebih pelan”,
       “hilangkan suara mesin di adegan 2”, atau “tambahkan suara ombak di adegan 5”. Kalau catatanmu hanya tentang
@@ -197,10 +242,10 @@
     <p><b>Panjang musik:</b> musik mulai dari awal berkasnya, masuk dengan halus di awal film dan menghilang pelan
       di akhir film. Musik yang lebih pendek dari filmnya diulang (sambungannya dilebur); yang lebih panjang
       dipotong di akhir film.</p>
-    <p><b>Mengubah:</b> di <b>halaman filmnya</b>, panel 🔊 Efek suara &amp; backsound: pilih musik lain (bisa
+    <p><b>Mengubah:</b> di <b>halaman filmnya</b>, panel Perubahan, bagian Efek suara &amp; backsound: pilih musik lain (bisa
       didengarkan dulu), unggah musik baru, geser volumenya, atau pilih <i>Tanpa backsound</i>, lalu klik
       <b>Terapkan</b>. Tidak ada adegan yang dirender ulang: videonya hanya digabung lagi dan versi sebelumnya
-      disimpan sebagai pembanding. Film lama juga bisa diberi backsound dengan cara yang sama. Di 📅 Channel
+      disimpan sebagai pembanding. Film lama juga bisa diberi backsound dengan cara yang sama. Di Channel
       Harian, backsound dan volumenya dipilih di pengaturan video (musiknya diunggah lewat formulir Film 3D).</p>
   </section>
 
@@ -251,6 +296,211 @@
       <i>Tokoh &amp; benda lain di pustaka</i> di halaman Aset lalu klik <b>Ambil</b>.</p>
   </section>
 
+  <section class="panel" id="aset-realistis">
+    <h2>📷 Aset realistis (foto studio)</h2>
+    <p>Di halaman <a href="/aset">🧱 Aset</a>, untuk <b>Benda</b> ada isian <b>Tampilan</b>. <b>Biasa</b>: benda untuk
+      film animasi, seperti selama ini. <b>Realistis (foto studio)</b>: benda dibuat sedetail foto produk, dengan
+      ukuran aslinya, bentuk yang tidak sempurna seperti benda sungguhan, warna berlapis, dan bahan yang berperilaku
+      seperti aslinya (daun dan kelopak tembus cahaya, daging buah dan gel bening, air dan kaca membiaskan cahaya,
+      kemasan berlaminasi, logam mengilap). Hasilnya difoto di <b>studio</b>: latar polos tanpa garis, lampu studio
+      lembut, dan dirender dengan pelacak cahaya supaya pantulan dan bayangannya seperti foto.</p>
+    <p><b>Gambar acuan</b> (opsional; PNG, JPG, atau WebP): foto atau poster produkmu. Claude melihat gambar itu saat
+      merancang, dan <b>bagian bercetak</b> (muka kemasan, label, logo) <b>ditempel dari gambarmu apa adanya</b>: tidak
+      digambar ulang, tidak dicerminkan, tulisannya tidak diketik ulang. Sisi kemasan yang tidak terlihat di gambar
+      dibuat polos sewarna kemasannya. Makin besar dan makin lurus muka kemasan di gambarmu, makin tajam hasilnya.
+      Punya foto sisi lain produknya? Lihat <a href="#aset-sisi">📦 Foto sisi lain produk</a>.</p>
+    <p>Dengan gambar acuan ada dua pilihan. <b>Satu benda</b>: hanya benda yang kamu tulis di prompt, dibuat mirip
+      yang di gambar. <b>Seluruh isi gambar</b>: Claude mendaftar benda-benda di gambar (produk dan benda di
+      sekitarnya), membuat tiap benda sebagai aset sendiri, lalu menyusunnya seperti di gambar, lengkap dengan alasnya.
+      Tulisan, lencana, dan ikon yang ditempel di poster tidak ikut dibuat. Tiap benda tersimpan sendiri di pustaka,
+      jadi bisa dipakai lagi untuk susunan atau film lain.</p>
+    <p><b>Hasilnya</b> ada di halaman asetnya: <b>📷 Foto studio</b> (klik untuk ukuran penuh) dan klip pratinjau yang
+      mengitari bendanya. <b>Ubah dengan Claude</b> tetap bisa dipakai, misalnya “pindahkan asam jawanya ke depan
+      kanan” atau “alasnya lebih rendah”. Foto dan klip dibuat ulang setelah tiap perubahan.</p>
+    <p><b>Warna</b> (sejak versi 2.34): kalau ada gambar acuan, warna tiap bagian <b>diukur dari gambarmu</b> (seperti
+      pipet di aplikasi gambar), bukan ditebak. Warna dibuat berangsur seperti aslinya: dari pangkal ke ujung (daun,
+      polong), dari tengah ke tepi (daging buah yang dibelah: kuning di tengah, kemerahan dekat kulit; gel lidah buaya),
+      lebih gelap di kerutan dan celah (prem, kulit kayu), lebih terang di tonjolan. Peralihan warnanya dicampur seperti
+      yang dilihat mata, jadi tidak ada warna kusam di tengah gradasi. Saat memeriksa hasilnya, Claude juga
+      membandingkan warnanya dengan gambarmu. Warnanya masih kurang pas? Tulis di <b>Ubah dengan Claude</b>, misalnya
+      “samakan warna daging buahnya dengan gambar acuan” atau “kulitnya lebih ungu kemerahan”. Bagian dari
+      <b>Seluruh isi gambar</b> juga ikut memakai gambar acuan susunannya saat diubah. Aset yang dibuat sebelum versi
+      2.34 tidak berubah warnanya sampai kamu mengubahnya.</p>
+    <p><b>Lama pembuatan</b>: satu benda realistis ±8–15 menit. Seluruh isi gambar ±5–8 menit per benda ditambah
+      ±10 menit untuk menyusun dan memotretnya, jadi gambar berisi 6–8 benda ±1 jam. Hanya memakai Claude, tanpa kredit
+      ElevenLabs. Aplikasinya jangan ditutup selama menunggu; kalau terhenti, klik <b>Coba lagi</b>: benda yang sudah
+      jadi tidak dibuat ulang.</p>
+    <p><b>Batasnya</b>: hasil paling baik untuk bentuk yang sederhana (kotak, botol, toples, tube, buah, daun, bunga,
+      biji). Benda yang sangat rumit (wajah, mesin dengan banyak komponen, kain berlipat-lipat) belum setara foto. Aset
+      realistis tetap bisa dicentang di formulir Film 3D seperti aset lain, tetapi tampilan foto studionya hanya ada
+      di halaman Aset dan di <a href="#video-produk">🎬 Video Produk</a>.</p>
+  </section>
+
+  <section class="panel" id="aset-sisi">
+    <h2>📦 Foto sisi lain produk</h2>
+    <p>Di formulir <a href="/aset">🧱 Aset</a>, untuk tampilan <b>Realistis (foto studio)</b>, di bawah
+      <b>Gambar acuan</b> ada <b>Foto sisi lain produk</b>. Gambar acuan dipakai sebagai foto <b>depan</b>; di sini
+      kamu bisa menambahkan foto <b>belakang</b>, <b>samping kiri</b>, <b>samping kanan</b>, <b>atas</b>, dan
+      <b>bawah</b> produk yang sama. Semuanya opsional: isi sisi yang kamu punya saja.</p>
+    <p>Claude melihat semua foto itu sekaligus untuk menentukan bentuk dan <b>tebal</b> produk yang benar, lalu tiap
+      sisi yang kamu foto <b>ditempel dari fotonya sendiri, apa adanya</b>: tidak digambar ulang, tidak dicerminkan.
+      Sisi yang tidak kamu foto dibuat polos sewarna kemasannya. Hasilnya produk 3D yang benar dilihat dari segala
+      arah, jadi di <a href="#video-produk">🎬 Video Produk</a> kamera boleh mengitarinya dan produknya boleh berputar
+      penuh.</p>
+    <p><b>Cara memotret</b> supaya hasilnya rapi:</p>
+    <ul>
+      <li>Satu sisi per foto, difoto <b>lurus dari depan sisi itu</b> (tidak miring), sisi itu memenuhi gambar.</li>
+      <li>Cahaya rata, tanpa pantulan lampu yang menutupi tulisan; latar polos.</li>
+      <li><b>Kiri</b> dan <b>kanan</b> dihitung saat produk menghadap kamu: samping kiri = sisi di sebelah kiri kamu.</li>
+      <li>Foto <b>atas</b>: produk tetap menghadap kamu, lalu difoto dari atas (bagian depan produk di bawah gambar).</li>
+    </ul>
+    <p>Di pilihan <b>Seluruh isi gambar</b>, foto sisi hanya dipakai untuk produknya (benda bercetak), bukan untuk
+      benda-benda di sekitarnya. Tiap foto sisi menambah sedikit waktu pemeriksaan (±1–2 menit), tanpa kredit
+      ElevenLabs.</p>
+  </section>
+
+  <section class="panel" id="aset-video">
+    <h2>🎥 Aset dari video produk</h2>
+    <p>Daripada memotret tiap sisi satu per satu, kamu bisa merekam <b>satu video</b> produknya berkeliling. Di
+      formulir <a href="/aset">🧱 Aset</a> pilih <b>Benda</b>, tampilan <b>Realistis (foto studio)</b>, lalu buka
+      <b>🎥 Video produk berkeliling</b> dan pilih videonya. Prompt boleh dikosongkan: Claude menamai dan
+      menjelaskan produknya sendiri.</p>
+    <p><b>Cara kerjanya</b>: aplikasi mengambil 36 gambar dari seluruh video (tiap gambar dipilih yang paling tajam
+      dari beberapa gambar berurutan). <b>Claude</b> melihat semuanya, menentukan sisi <b>depan</b> (sisi dengan nama
+      merek), lalu memilih gambar terbaik untuk depan, belakang, samping kiri, samping kanan, atas, dan bawah. Claude
+      lalu menandai keempat sudut tiap sisi, dan aplikasi <b>meluruskannya</b>: sisi itu dipotong dan dibuat tegak
+      lurus seperti difoto dari depannya. Gambarnya tidak dicerminkan, tidak digambar ulang, dan warnanya tidak
+      diubah. Hasilnya dipakai persis seperti <a href="#aset-sisi">📦 Foto sisi lain produk</a>.</p>
+    <p>Sisi yang diambil dari video tampil di halaman asetnya (di bawah foto studio), lengkap dengan nomor gambarnya.
+      Kalau ada sisi yang hasilnya kurang bagus, buat asetnya lagi dengan <b>foto</b> sisi itu: foto yang kamu unggah
+      selalu diutamakan, video hanya mengisi sisi yang belum ada fotonya.</p>
+    <p><b>Cara merekam</b> supaya hasilnya bagus:</p>
+    <ul>
+      <li>Rekam <b>pelan</b>: berhenti ±1 detik tepat di depan tiap sisi (depan, kanan, belakang, kiri), lalu dari
+        atas. Gambar yang kabur karena gerakan cepat tidak bisa dipakai.</li>
+      <li>Dekat: produk mengisi sebagian besar layar. Video beresolusi tinggi (1080p atau lebih) = cetakan lebih
+        tajam.</li>
+      <li>Cahaya rata tanpa pantulan lampu yang menutupi tulisan; jari tidak menutupi cetakan.</li>
+      <li>Panjang video 2 detik sampai 10 menit (cukup 10–30 detik), berkas MP4, MOV, WebM, MKV, AVI, atau 3GP,
+        paling besar 2 GB.</li>
+    </ul>
+    <p>Cocok untuk kemasan berbentuk <b>kotak</b> (tiap sisi datar). Botol, kaleng, dan benda bulat lain tetap bisa,
+      tetapi sisi lengkungnya hanya dipotong, tidak bisa diluruskan sempurna. Biayanya dua panggilan Claude tambahan
+      (±1–2 menit), tanpa kredit ElevenLabs.</p>
+  </section>
+
+  <section class="panel" id="video-produk">
+    <h2>🎬 Video Produk</h2>
+    <p>Halaman <a href="/promosi">🎬 Video Produk</a> membuat video promosi pendek <b>tanpa narasi dan tanpa
+      suara</b>: hanya produkmu, gerak kamera, dan efek visual. Bahannya <b>aset realistis</b> dari halaman
+      <a href="/aset">🧱 Aset</a> (lihat <a href="#aset-realistis">📷 Aset realistis</a>), jadi buat asetnya dulu.</p>
+    <p><b>Cara kerjanya</b>: pilih asetnya, durasi, dan bentuk video, tulis <b>arahan</b> (panggung, kamera, gaya
+      gambar; boleh kosong), lalu klik <b>Buat video</b>. <b>Claude</b> menjadi sutradaranya: ia merancang
+      <b>panggungnya</b> (lihat <a href="#video-produk-panggung">🎭 Panggung</a>) dan menulis <b>koreografi</b>: urutan bidikan kamera (mengitari, mendekat, menjauh, naik,
+      turun, close-up dengan latar buram), cara tiap benda tampil (jatuh ke alas, terbang masuk satu per satu, muncul,
+      berputar, berayun, melayang, memencar lalu menyatu lagi), dan efek cahayanya (kilau yang menyapu produk, sinar
+      di belakangnya, lampu sorot dengan studio yang diredupkan, konfeti, kerlip, cincin cahaya, gerombolan gelembung
+      air), juga peralihan
+      antarbidikan (potong, larut, sapuan cepat, kilat putih, gelap sesaat). <b>Blender</b> lalu merendernya.</p>
+    <p><b>Efeknya dibuat halus</b>: semua cahaya efek berpendar dan memudar di tepinya (tidak ada bentuk bertepi
+      tajam), menyala dan padam pelan-pelan, peralihan antarbidikan landai, dan kamera bergerak tenang. Dengan mutu
+      <b>Halus</b> videonya 30 gambar per detik, jadi geraknya lebih mulus.</p>
+    <p><b>Produknya tidak pernah diubah</b>: hanya digerakkan, disinari, dan dibidik. Gambar kemasanmu tetap persis
+      seperti yang kamu kirim dan tidak pernah dicerminkan. Kalau produknya hanya punya foto depan, Claude diminta
+      menjaga sisi depannya tetap menghadap kamera, supaya sisi polosnya tidak tersorot. Dengan
+      <a href="#aset-sisi">📦 foto sisi lain</a>, kamera boleh mengitarinya.</p>
+    <p><b>Aset susunan</b> (dibuat dengan <b>Seluruh isi gambar</b>) paling menarik: tiap benda di dalamnya bisa
+      digerakkan sendiri-sendiri. Aset satu benda tetap bisa, dengan gerak kamera, gerak benda utuh, dan cahaya.</p>
+    <p><b>Setelah jadi</b>, di halaman videonya: <b>Unduh</b>; <b>Render ulang</b> = koreografi yang sama dirender
+      lagi (misalnya dengan mutu lain) dengan panggung yang sama, tanpa Claude; <b>Buat versi baru</b> (panel Perubahan di kanan, arahannya sudah terisi) = video baru dari aset yang sama:
+      ubah arahannya, lama, atau mutunya, lalu Claude merancang panggung dan koreografi baru. Video yang sekarang
+      tetap tersimpan di daftar kiri. <b>Hentikan</b> menghentikan render;
+      koreografinya tersimpan, jadi melanjutkannya tidak memanggil Claude lagi.</p>
+    <p><b>Biaya</b>: biasanya dua panggilan Claude per video (merancang, lalu meninjau gambar ujinya), ditambah satu
+      atau dua lagi hanya kalau program panggungnya perlu diperbaiki. Tanpa kredit ElevenLabs. Satu video dikerjakan dalam satu
+      waktu. Aplikasinya jangan ditutup selama menunggu.</p>
+  </section>
+
+  <section class="panel" id="video-produk-panggung">
+    <h2>🎭 Panggung Video Produk</h2>
+    <p>Sejak versi 2.32 <b>tidak ada pilihan panggung</b>. Panggung, gerak kamera, dan gaya gambarnya berasal dari
+      <b>arahanmu</b>. Claude merancang panggungnya sebagai program kecil, lalu Blender membangunnya. Tulis saja apa
+      yang kamu bayangkan, misalnya "podium putih di air beriak dengan gelembung air bening, nuansa biru", "meja
+      marmer hitam dengan cincin emas dan lampu sorot berkabut", atau "pagi hari di meja kayu dapur dengan cahaya
+      jendela dan daun segar". Kalau arahannya kosong, Claude memilih sendiri panggung yang paling cocok untuk
+      produkmu, dan tidak selalu sama.</p>
+    <p><b>Kemampuan yang disediakan program</b> (Claude bebas memadukannya):</p>
+    <ul>
+      <li><b>Latar</b> bergradasi, kabut atau asap tipis (berkas lampu sorot terlihat), lantai tak berujung, dan
+        permukaan <b>air</b> yang beriak pelan dan beriak besar saat produk mendarat.</li>
+      <li><b>Podium</b> bertingkat (bulat, kotak, segi enam, segi delapan), dan <b>benda apa pun</b> yang dipahat
+        Claude: lengkungan, dinding, anak tangga, batu, kelopak, kain, cincin, percikan, es batu, dan sebagainya.</li>
+      <li><b>Bahan realistis</b>: air, kaca, akrilik, kaca buram, marmer, cermin, krom, emas, logam, satin, beludru,
+        kayu, beton, pasir, keramik, daun, buah, dan banyak lagi. Benda juga bisa bercahaya, seperti neon atau panel
+        lampu.</li>
+      <li><b>Hiasan dari pustaka</b> (bunga, buah, daun, dan lainnya), tampil persis seperti aslinya.</li>
+      <li><b>Gelembung air</b> bening yang melayang dan tidak pernah menutupi produk.</li>
+      <li><b>Lampu</b>: kotak cahaya, lampu garis untuk tepi produk, lampu sorot, bohlam, matahari, atau susunan siap
+        pakai (lembut, iklan, dramatis, dari atas, jendela).</li>
+      <li><b>Gaya gambar</b>: respons warna kamera (tajam, lembut, dramatis, hitam putih), terang-gelap, pendar,
+        sudut gambar digelapkan (vinyet), dan kepekatan warna.</li>
+      <li><b>Gerak</b>: benda panggung dan lampu boleh bergerak, bergoyang, berputar, atau menyala dan meredup.
+        Kamera boleh mengitari produk atau mengikuti <b>jalur bebas</b>, misalnya terbang di antara gelembung, turun
+        dari atas, atau meluncur rendah di atas air. Produk boleh mengikuti jalur bebas juga.</li>
+    </ul>
+    <p><b>Sebelum render panjang</b>, mesin menjalankan program panggungnya dulu. Kalau ada kesalahan, Claude
+      memperbaikinya. Lalu Blender membuat beberapa gambar uji cepat, dan <b>Claude melihatnya sendiri</b>: kalau
+      kurang realistis atau tidak sesuai arahanmu, ia memperbaiki panggungnya. Semua ini tampil di catatan halaman
+      videonya.</p>
+    <p><b>Yang tetap dijaga</b>: produknya <b>tidak pernah diubah</b> (bentuk, warna, dan cetakannya persis seperti
+      yang kamu kirim, tidak pernah dicerminkan), dan gelembung air tidak pernah menutupinya. Selebihnya mengikuti
+      arahanmu.</p>
+    <p><b>Video lama</b> (versi 2.31 ke bawah) tetap memakai panggungnya sendiri ("Air &amp; gelembung" atau
+      "Studio polos") saat di-render ulang. Untuk panggung baru, tulis arahannya di
+      panel Perubahan lalu klik <b>Buat versi baru</b>.</p>
+  </section>
+
+  <section class="panel" id="video-produk-mutu">
+    <h2>🎚 Mutu dan lama render Video Produk</h2>
+    <p><b>Halus</b> (bawaan): 1080p penuh, 30 gambar per detik, gerak cepat diberi buram gerak yang lebih rapat.
+      Kira-kira 2,5 menit render per detik video untuk aset susunan berisi 7 benda (video 12 detik ±30 menit);
+      aset satu benda lebih cepat.</p>
+    <p><b>Cepat</b>: dirender 720p lalu diperbesar ke 1080p, 24 gambar per detik. Kira-kira 1 menit render per detik
+      video untuk aset susunan berisi 7 benda (video 12 detik ±12 menit); aset satu benda lebih cepat. Cocok untuk
+      melihat dulu koreografinya; efeknya sama lembutnya, hanya gambarnya kurang tajam dan geraknya kurang mulus.</p>
+    <p><b>Tertinggi</b>: seperti Halus, dengan cahaya dan bayangan paling bersih. Kira-kira 1,5 kali lebih lama
+      daripada Halus (perkiraan dari beberapa gambar uji). Pakai lewat <b>Render ulang</b> setelah koreografinya kamu sukai.</p>
+    <p>Video lama yang dibuat dengan mutu Cepat bisa dijadikan Halus lewat <b>Render ulang</b> (tanpa Claude):
+      efek-efeknya ikut memakai bentuk yang baru dan lebih lembut.</p>
+    <p><b>Lama render bergantung pada panggungnya.</b> Air, gelembung, kaca, kabut, dan banyak benda membuatnya
+      lebih berat. Contoh yang sudah diukur: panggung air &amp; gelembung dengan kotak produk satu benda, mutu
+      <b>Halus</b>, butuh ±3,7 menit render per detik video (video 12 detik ±45 menit). Panggung lain belum diukur.
+      <b>Cepat</b> kira-kira sepertiganya, <b>Tertinggi</b> kira-kira 1,5 kalinya (keduanya perkiraan dari gambar
+      uji). Pemeriksaan panggung dan gambar uji sebelum render menambah beberapa menit.</p>
+    <p>Lamanya bergantung pada banyaknya benda di asetnya dan pada komputernya. Video lebih panjang = lebih lama,
+      sebanding dengan durasinya. Kalau film atau aset lain sedang dibuat pada saat yang sama, semuanya jadi lebih
+      lambat.</p>
+  </section>
+
+  <section class="panel" id="video-produk-arahan">
+    <h2>📝 Arahan Video Produk</h2>
+    <p>Arahan menentukan <b>panggung, gerak kamera, dan gaya gambar</b>. Boleh dikosongkan: Claude merancang
+      sendiri. Kalau diisi, arahanmu diutamakan dan dijalankan sebisanya persis. Contoh:</p>
+    <ul>
+      <li>“Podium putih di tengah air beriak, banyak gelembung air bening, semua bernuansa biru lembut seperti iklan
+        serum. Kamera pelan menembus gelembung lalu mendekat, kotaknya turun ke podium dan airnya beriak.”</li>
+      <li>“Mewah dan gelap: podium marmer hitam bergaris emas, cincin emas besar di belakang, lampu sorot dari atas
+        dengan sedikit asap, warna kontras tinggi, sudut gambar gelap.”</li>
+      <li>“Pagi yang segar di meja kayu dapur: cahaya jendela dari kiri, daun mint dan irisan jeruk di sekitarnya,
+        warna hangat dan lembut. Kamera meluncur rendah di atas meja.”</li>
+      <li>“Ceria: set pastel merah muda dan kuning, balok-balok dan bola permen, banyak gerak, tutup dengan konfeti.”</li>
+      <li>“Produk melayang di ruang hampa gelap dengan titik-titik cahaya, berputar pelan, kamera mengitarinya.”</li>
+    </ul>
+    <p>Yang bisa diatur: tempat dan benda-benda di panggung, bahan dan warnanya, cahaya, suasana, tempo, gerak kamera,
+      gerak produk dan benda lain, efek yang dipakai atau dihindari, serta gaya warna gambar. Yang <b>tidak</b> bisa:
+      tulisan di layar, suara atau musik, orang sungguhan, dan mengubah produknya.</p>
+  </section>
+
   <section class="panel" id="gerak-tokoh">
     <h2>🕺 Gerak tokoh</h2>
     <p>Isian <b>Gerak tokoh</b> di formulir Film 3D mengatur seberapa halus orang bergerak di film itu.
@@ -262,9 +512,43 @@
       yang bisa kamu geser di halaman asetnya; pengaturan itu yang dipakai, apa pun pilihan filmnya.</p>
   </section>
 
+  <section class="panel" id="tata-ulang">
+    <h2>Tata ulang (setelah kamu menonton hasilnya)</h2>
+    <p>Tonton videonya, lalu tulis bagian mana yang perlu dibenahi: di <b>kotak adegannya</b> (daftar adegan di bawah
+      pratinjau) atau di <b>catatan umum</b> (panel Perubahan di kanan). Klik <b>Tata ulang</b>: Claude membaca
+      catatanmu, menata ulang adegannya (posisi, gerakan, jumlah orang, kamera, tampilan tokoh, bentuk benda), lalu
+      hanya adegan yang berubah yang dirender ulang. Narasi dan suara tidak berubah, jadi tidak ada biaya ElevenLabs.</p>
+    <p>Contoh catatan: “semua tokoh terlalu kecil di layar, dekatkan kameranya”, “baju pekerja jangan putih, ganti
+      cokelat”, “adegan 4 jadikan malam hujan; tambahkan ledakan dan asap di bukit belakang”.</p>
+    <p><b>Efek suara</b> juga bisa diminta di sini (misalnya “adegan 3: suara hujannya lebih pelan” atau “tambahkan
+      suara ombak di adegan 5”); kalau catatanmu hanya tentang efek suara, tidak ada adegan yang dirender ulang. Bunyi
+      yang belum ada di pustaka memakai sedikit kredit ElevenLabs.</p>
+    <p><b>Video asli dan aset Blender</b>: kamu bisa meminta, misalnya, “adegan 3 pakai video_2 mulai detik 4”,
+      “adegan 5 jadikan animasi”, “blend_1 taruh di atas meja di adegan 2”, “blend_1 lebih besar di adegan 3”, atau
+      “blend_2 melambai di adegan terakhir”. Aset tampil apa adanya; ukurannya di tiap adegan diatur sutradara supaya
+      serasi dengan benda lain.</p>
+    <p><b>Izinkan narasi diubah</b>: centang kalau kamu memang meminta kalimat narasinya diganti. Suara adegan itu
+      dibuat ulang dan memakai kredit ElevenLabs. Tanpa centang, narasi tidak pernah diubah.</p>
+    <p><b>Video panjang</b>: sebutkan nomor adegannya (atau menitnya) supaya hanya bab yang kamu maksud yang ditata
+      ulang.</p>
+    <p>Lamanya ±10–25 menit, tergantung berapa adegan yang berubah. Video yang sekarang disimpan sebagai versi lama
+      (pilih di <b>Versi</b> di atas pratinjau) supaya bisa dibandingkan. Riwayat tiap tata ulang ada di bagian
+      <b>Riwayat</b> panel Perubahan.</p>
+  </section>
+
+  <section class="panel" id="render-ulang">
+    <h2>Render ulang</h2>
+    <p><b>Render ulang</b> (panel Perubahan) merender lagi semua adegan dengan rancangan yang sama, tanpa Claude dan
+      tanpa ElevenLabs. Gunanya untuk mengganti <b>kualitas</b> (misalnya dari Cepat ke Standar atau Tinggi), atau
+      kalau aplikasinya baru diperbarui dan kamu ingin hasil render yang lebih baru. Lamanya sama dengan render
+      pertama. Video sebelumnya tetap tersimpan sebagai versi lama.</p>
+    <p>Di Video Produk dan Aset sama: render ulang memakai koreografi atau rancangan yang sudah ada, jadi tidak
+      memanggil Claude lagi. Di halaman Aset tombolnya bernama <b>Buat pratinjau lagi</b>.</p>
+  </section>
+
   <section class="panel" id="lanjut-otomatis">
     <h2>🔁 Lanjut otomatis</h2>
-    <p>Saklar <b>Lanjut otomatis</b> ada di atas daftar film di halaman 🧊 Film 3D. Selama menyala, begitu satu film
+    <p>Saklar <b>Lanjut otomatis</b> ada di panel kiri ruang Film 3D, di bawah daftar film. Selama menyala, begitu satu film
       selesai (atau gagal), aplikasi mencari film lain yang <b>belum selesai</b> dan <b>diizinkan</b>, lalu langsung
       meneruskannya, sama seperti kamu klik <b>Lanjutkan</b>. Urutannya dari film yang paling lama dibuat. Hanya satu
       film yang dikerjakan dalam satu waktu.</p>
@@ -284,8 +568,122 @@
       adegannya. Film yang dijeda tidak diteruskan sendiri oleh Lanjut otomatis, dan setelah kamu menjeda, antrean
       tidak langsung memulai film lain: klik <b>Mulai antrean sekarang</b> kalau film lain boleh jalan dulu.</p>
     <p><b>Prompt awal</b> tiap film (yang kamu tulis di kotak Cerita) tersimpan di folder filmnya dan tidak pernah
-      diubah, juga setelah Tata ulang atau dilanjutkan otomatis. Lihat di halaman filmnya, panel
-      <b>📝 Prompt awal</b>.</p>
+      diubah, juga setelah Tata ulang atau dilanjutkan otomatis. Lihat di halaman filmnya, panel Perubahan,
+      bagian <b>Prompt awal</b>.</p>
   </section>
+  <section class="panel" id="pengaturan-api">
+    <h2>Pengaturan API</h2>
+    <p>Kunci semua layanan AI diatur di halaman <a href="/pengaturan">Pengaturan</a> (ikon <b>Atur</b> di kiri bawah).
+      Tiap layanan boleh punya <b>lebih dari satu kunci</b>. Yang paling atas dipakai dulu; kalau kuotanya habis atau
+      kuncinya ditolak, aplikasi otomatis pindah ke kunci di bawahnya, lalu mencoba lagi yang atas satu jam kemudian.
+      Kunci disimpan hanya di komputer ini (folder <code>pengaturan</code>) dan tidak pernah ditampilkan utuh lagi.</p>
+    <ul>
+      <li><b>Claude</b> menulis naskah, menjadi sutradara 3D, dan merancang aset. Bisa memakai login Claude Code di PC
+        ini (langganan) atau API key Anthropic.</li>
+      <li><b>ElevenLabs</b> mengisi suara narasi dan efek suara. Suara buatan sendiri (Voice Design / kloning) hanya
+        ada di akun pembuatnya: kalau kunci berpindah ke akun lain di tengah film, suara itu tidak ditemukan di sana.
+        Suara bawaan ElevenLabs ada di semua akun.</li>
+      <li><b>OpenAI</b> hanya untuk video 2D (ilustrasi dan suara cadangan). Film 3D tidak memakainya.</li>
+    </ul>
+    <p><b>Komponen di PC ini</b> menunjukkan apakah Blender, FFmpeg, dan Claude Code sudah terpasang.</p>
+  </section>
+
+  <section class="panel" id="pengaturan-langganan">
+    <h2>Langganan Claude untuk tim (penting)</h2>
+    <p>Akun bertipe <b>login</b> memakai Claude Code yang sudah login di PC ini dengan langganan Claude (Pro, Max, atau
+      kursi paket Team). Login dilakukan pemilik akun sendiri di halaman resmi Claude; aplikasi ini tidak pernah
+      melihat atau menyimpan kata sandi maupun token-nya.</p>
+    <p>Menurut ketentuan Anthropic, <b>satu langganan Pro/Max untuk pemakaian satu orang</b>, dan kredensial langganan
+      tidak boleh dibagikan atau diteruskan lewat aplikasi lain. Untuk tim ada dua jalan yang sah: (1) tiap anggota
+      login dengan akun Claude-nya sendiri di PC masing-masing (paket Team menyediakan kursi per orang dengan tagihan
+      terpusat), atau (2) pakai <b>API key</b> dari platform.claude.com: bayar per pemakaian, boleh lebih dari satu,
+      dan bisa dipindahkan ke PC tim lewat <a href="#pengaturan-pindah">Ekspor/Impor</a>.</p>
+  </section>
+
+  <section class="panel" id="pengaturan-pindah">
+    <h2>Pindahkan kunci ke PC lain</h2>
+    <p><b>Ekspor</b> membuat satu berkas berisi semua <b>API key</b>. Di PC tujuan: buka Pengaturan → <b>Impor</b>, atau
+      taruh berkasnya di folder aplikasi dengan nama <code>kunci_impor.json</code> sebelum aplikasi dibuka pertama kali
+      (berkas itu diimpor lalu dihapus otomatis). Login Claude dan login YouTube tidak ikut: itu dilakukan di tiap PC.</p>
+    <p>⚠️ Berkas ekspor berisi kunci <b>asli</b> tanpa sandi. Siapa pun yang memegangnya bisa memakai saldo akunmu:
+      kirim lewat jalur tertutup dan hapus setelah diimpor.</p>
+  </section>
+{% if youtube %}
+  <section class="panel" id="channel-harian">
+    <h2>Channel Harian</h2>
+    <p>Setiap hari program mengambil daftar peristiwa pada tanggal itu dari Wikipedia. Claude memilih yang paling
+      menarik dan menulis naskah dari artikelnya, lalu videonya dibuat (bawaan: <b>animasi 3D</b>, sama dengan ruang
+      Film 3D) dan diupload ke YouTube pada jam tayang yang kamu atur.</p>
+    <ul>
+      <li><b>Jam tayang</b>: video yang diupload sebelum jam tayang dijadwalkan tayang tepat di jam itu (komputer boleh
+        mati). Lewat dari jam tayang, video langsung tayang. Animasi 3D satu menit dibuat ±1 jam, jadi atur jam proses
+        cukup jauh sebelum jam tayang.</li>
+      <li><b>Isian animasi 3D</b> sama dengan formulir Film 3D. Film 3D selalu memakai suara ElevenLabs dan punya
+        isian backsound sendiri, jadi sumber suara lain, kecepatan bicara, dan musik latar 2D hanya muncul kalau jenis
+        videonya 2D. <b>Nama akun / brand</b> pada film 3D hanya mengisi kode <code>{brand}</code> di format judul dan
+        deskripsi.</li>
+      <li><b>Backsound</b> dipilih di pengaturan video; musiknya diunggah lewat formulir Film 3D (atau taruh berkasnya
+        di folder <code>assets</code>). Volume 50 = otomatis.</li>
+      <li><b>Aset dari pustaka</b> yang dicentang dipakai di tiap film harian.</li>
+      <li>Filmnya juga muncul di ruang Film 3D: pada mode <i>tunggu persetujuan</i> kamu bisa menatanya ulang dulu
+        sebelum klik Upload.</li>
+      <li><b>Pakai film 3D yang sudah jadi</b>: tombol <b>Upload / jadwalkan</b> membuka film itu tepat di bagian
+        Upload ke YouTube; judul, deskripsi, dan tag sudah terisi. Isi <b>Jadwal tayang</b> kalau videonya mau tayang
+        pada jam tertentu.</li>
+    </ul>
+  </section>
+
+  <section class="panel" id="youtube-hubungkan">
+    <h2>Menghubungkan YouTube</h2>
+    <p>Cukup <b>Client ID</b> dan <b>Client secret</b> (dari Google Cloud → Clients → client bertipe <b>Desktop app</b>).
+      Setelah disimpan, halaman login Google terbuka; begitu kamu klik Izinkan, aplikasi mengambil dan menyimpan
+      refresh token-nya sendiri. Tiap channel yang pernah login tersimpan di daftar, jadi bisa berganti channel tanpa
+      login ulang. Client secret dan berkas token hanya disimpan di komputer ini (folder <code>channel</code>) dan
+      isinya tidak pernah ditampilkan.</p>
+    <ol class="steps">
+
+            <li>Buka <b>console.cloud.google.com</b>, lalu buat proyek baru (mis. "Studio Video AI").</li>
+
+            <li><b>APIs &amp; Services → Library</b>, cari <b>YouTube Data API v3</b>, lalu klik <b>Enable</b>.</li>
+
+            <li><b>Google Auth Platform / OAuth consent screen</b>: pilih tipe <b>External</b> dan isi nama aplikasi serta email.
+
+              Setelah itu klik <b>Publish app</b> (status <i>In production</i>) supaya login tidak kedaluwarsa tiap 7 hari.</li>
+
+            <li><b>Clients → Create client</b>, pilih tipe <b>Desktop app</b>, lalu salin <b>Client ID</b> dan <b>Client secret</b>.</li>
+
+            <li>Ketik <b>Client ID</b> dan <b>Client secret</b>-nya di kartu YouTube halaman Channel Harian (🔑), lalu klik
+
+              <b>Simpan &amp; hubungkan</b>: refresh token diambil dan disimpan aplikasi sendiri.</li>
+
+            <li>Cara lama (masih bisa): isi di file <code>.env</code>: <code>YOUTUBE_CLIENT_ID=...</code> dan <code>YOUTUBE_CLIENT_SECRET=...</code>,
+
+              lalu jalankan ulang <code>start.bat</code>.</li>
+
+            <li>Atau, tanpa mengedit <code>.env</code>: unggah berkas JSON client secret-nya lewat
+
+              <b>📂 Sudah punya client secret / token?</b> di kartu YouTube. Kalau kamu sudah punya <b>berkas token</b>
+
+              (daftar channel + refresh token dari alat lain), unggah berkas itu, pilih channel-nya, lalu klik
+
+              <b>Pakai channel ini</b>: tidak perlu login lagi.</li>
+
+            <li>Klik <b>Hubungkan YouTube</b> dan login dengan akun pemilik channel. Kalau muncul "Google hasn't verified this app",
+
+              klik <b>Advanced → Go to … (unsafe)</b>, lalu <b>Allow</b>. Peringatan ini normal untuk aplikasi pribadi.</li>
+
+            <li>Supaya video bisa langsung <b>publik</b>, ajukan audit lewat formulir
+
+              <a href="https://support.google.com/youtube/contact/yt_api_form" target="_blank" rel="noopener">YouTube API Services</a>.
+
+              Sebelum lolos audit, video yang diupload lewat API dikunci privat oleh YouTube. Selama itu pakai mode
+
+              <b>"Hanya siapkan"</b> dan upload sendiri lewat YouTube Studio.</li>
+
+          </ol>
+  </section>
+{% endif %}
+</div>
+</div>
 </div>
 {% endblock %}

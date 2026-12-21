@@ -1,287 +1,224 @@
 {% extends "base.html" %}
 {% block title %}Film 3D · Studio Video AI{% endblock %}
-{% block content %}
+{% block crumb %}<a href="{{ url_for('film3d_page') }}">Film 3D</a><span class="sep">/</span><b>Film baru</b>{% endblock %}
 {# Keterangan tiap isian ada di halaman Panduan (templates/panduan.html), bukan di formulir ini: isian baru cukup
    diberi tanda ? yang menuju bagiannya di sana. #}
-{% macro tanya(bagian) %}<a class="tanya" href="/panduan#{{ bagian }}" target="_blank" rel="noopener" title="Penjelasan di Panduan (terbuka di jendela baru)">?</a>{% endmacro %}
-<div class="layout">
-  <section class="panel">
-    <h1>🧊 Film 3D baru</h1>
-    <p class="hint">Tulis ceritanya, atur pilihannya, lalu klik <b>Buat film 3D</b>. Penjelasan tiap isian: klik
-      tanda <b>?</b> di sampingnya atau buka <a href="/panduan" target="_blank" rel="noopener">📖 Panduan</a>.</p>
-    {% if not blender %}
-    <div class="notice">Blender belum ada. Unduh Blender portable (zip) dan ekstrak ke folder <code>blender</code> di
-      proyek ini (lihat README), lalu muat ulang halaman ini.</div>
-    {% endif %}
-    {% if busy %}
-    <div class="notice">Film <b>{{ busy }}</b> masih diproses. Film baru tetap bisa disimpan sekarang, tapi baru bisa
-      dimulai setelah film itu selesai (klik <b>Lanjutkan</b> di halaman filmnya).</div>
-    {% endif %}
-    {% if errors %}
-    <div class="notice">Film belum dibuat karena berkas ini bermasalah:
-      <ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
-      Pilih ulang gambar, video, dan asetnya (isian lain masih ada di bawah), lalu klik Buat film 3D lagi.</div>
-    {% endif %}
-    <form method="post" action="{{ url_for('film3d_create') }}" class="grid" enctype="multipart/form-data">
-      <label class="full"><span>Cerita / topik / bahan * {{ tanya('cerita') }}</span>
-        <textarea name="cerita" rows="9" required placeholder="Ceritanya, atau topik dan fakta-fakta pentingnya">{{ form.get('cerita', '') }}</textarea>
-      </label>
-      <label>Nama film (opsional)
-        <input name="nama" maxlength="60" placeholder="otomatis dari baris pertama" value="{{ form.get('nama', '') }}">
-      </label>
-      <label>Jenis video
-        <select name="jenis" id="f3d-jenis">
-          {% for key, label in kinds.items() %}<option value="{{ key }}" {{ 'selected' if form.get('jenis', '') == key }}>{{ label }}</option>{% endfor %}
-        </select>
-      </label>
-      <label id="f3d-efek-promosi" {{ 'hidden' if form.get('jenis', '') != 'promosi' }}><span>Efek promosi {{ tanya('efek-promosi') }}</span>
-        <select name="efek_promosi">
-          <option value="1" {{ 'selected' if form.get('efek_promosi', '1') == '1' }}>Ya — kilau, lampu sorot, konfeti, peralihan</option>
-          <option value="0" {{ 'selected' if form.get('efek_promosi', '1') != '1' }}>Tidak — tanpa efek tambahan</option>
-        </select>
-      </label>
-      {# Isian dari "Gaya gambar" sampai "Model ElevenLabs" juga ada di Channel Harian (templates/channel.html, bagian
-         "Video & suara") dengan label dan urutan yang sama: kalau menambah atau mengubah isian di sini, samakan di sana. #}
-      <label><span>Gaya gambar {{ tanya('gaya') }}</span>
-        <select name="gaya">
-          {% for key, label in styles.items() %}<option value="{{ key }}" {{ 'selected' if form.get('gaya', '') == key }}>{{ label }}</option>{% endfor %}
-        </select>
-      </label>
-      <label><span>Teks di layar {{ tanya('teks-layar') }}</span>
-        <span class="radio"><input type="checkbox" name="teks_layar" id="f3d-teks" value="1" {{ 'checked' if form.get('teks_layar') == '1' }}>
-          Tampilkan teks di atas gambar</span>
-      </label>
-      <label class="full"><span>Gambar produk / bahan promosi (opsional, paling banyak {{ images_max }}) {{ tanya('gambar') }}</span>
-        <input type="file" name="gambar" id="f3d-gambar" accept="image/png,image/jpeg,image/webp" multiple>
-        <span id="f3d-catatan"></span>
-      </label>
-      {% if not videos_max %}{# halaman baru di server yang belum dijalankan ulang: server itu belum mengenal unggahan video #}
-      <div class="full notice">Aplikasi baru saja diperbarui. Tutup aplikasinya lalu buka lagi supaya isian
-        <b>Video asli</b> muncul di sini.</div>
-      {% else %}
-      <div class="full">
-        <label><span>Video asli / rekaman sendiri (opsional, paling banyak {{ videos_max }}) {{ tanya('video-asli') }}</span>
-          <input type="file" name="video" id="f3d-video" multiple
-                 accept="video/mp4,video/quicktime,video/webm,video/x-matroska,.mp4,.mov,.m4v,.webm,.mkv,.avi">
-        </label>
-        <div id="f3d-klip"></div>
-      </div>
-      {% endif %}
-      {% if blends_max %}
-      <div class="full">
-        <label><span>Aset 3D buatan sendiri: berkas .blend atau .glb (opsional, paling banyak {{ blends_max }}) {{ tanya('aset') }}</span>
-          <input type="file" name="aset" id="f3d-aset" multiple accept=".blend,.glb">
-        </label>
-        <div id="f3d-blend"></div>
-      </div>
-      {% endif %}
-      {% if library is defined %}{# server yang belum dijalankan ulang belum mengenal halaman Aset #}
-      <div class="full">
-        <span class="group-label">Aset dari pustaka (opsional) {{ tanya('pustaka-aset') }}</span>
-        {% if library %}
-        <div class="pustaka-pilih">
-          {% for a in library %}
-          <label class="pustaka-item"><input type="checkbox" name="pustaka" value="{{ a.kunci }}" {{ 'checked' if a.kunci in picked }}>
-            {% if a.gambar %}<img src="{{ a.gambar }}" alt="" loading="lazy">{% else %}<span class="pustaka-kosong">{{ '🧍' if a.jenis == 'tokoh' else '📦' }}</span>{% endif %}
-            <span><b>{{ a.nama }}</b><span class="muted small">{{ 'tokoh' if a.jenis == 'tokoh' else ('benda diam' if a.gerak == 'diam' else 'benda bergerak') }}</span></span></label>
-          {% endfor %}
-        </div>
-        {% else %}
-        <span class="hint small">Belum ada aset. Buat di halaman <a href="/aset" target="_blank" rel="noopener">🧱 Aset</a>.</span>
-        {% endif %}
-      </div>
-      {% endif %}
-      <label>Bentuk video
-        <select name="format">
-          {% for key, label in formats.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
-        </select>
-      </label>
-      <label>Durasi target
-        <select name="detik">
-          {% for d, label in seconds %}<option value="{{ d }}" {{ 'selected' if d == 40 }}>{{ label }}{{ ' (video panjang)' if d >= 120 }}</option>{% endfor %}
-        </select>
-      </label>
-      <label><span>Jumlah latar minimal {{ tanya('latar') }}</span>
-        <input type="number" name="latar_min" min="2" max="{{ sets_max }}" step="1" placeholder="otomatis" value="{{ form.get('latar_min', '') }}">
-      </label>
-      <label>Kualitas render
-        <select name="kualitas">
-          {% for key, label in qualities.items() %}<option value="{{ key }}" {{ 'selected' if key == 'standar' }}>{{ label }}</option>{% endfor %}
-        </select>
-      </label>
-      <label>Bahasa narasi
-        <select name="bahasa">
-          {% for l in languages %}<option>{{ l }}</option>{% endfor %}
-        </select>
-      </label>
-      <label>Suara ElevenLabs
-        {% if el_voices %}
-        <select name="suara">
-          {% for v in el_voices %}<option value="{{ v.voice_id }}">{{ '🇮🇩 ' if v.indo }}{{ v.name }} ({{ v.tag }}){{ ' — ' ~ v.desc if v.desc }}</option>{% endfor %}
-        </select>
-        {% else %}
-        <input name="suara" placeholder="tempel voice ID di sini (kosong = suara default)">
-        <span class="hint small">{% if el_voices_error %}⚠️ {{ el_voices_error }}{% elif not keys.elevenlabs %}Isi API key ElevenLabs di ⚙️ Pengaturan API dulu.{% endif %}</span>
-        {% endif %}
-      </label>
-      <label>Model ElevenLabs
-        <select name="model">
-          {% for key, label in el_models.items() %}<option value="{{ key }}" {{ 'selected' if default_el_model == key }}>{{ label }}</option>{% endfor %}
-        </select>
-      </label>
-      {% if motions is defined %}
-      <label><span>Gerak tokoh {{ tanya('gerak-tokoh') }}</span>
-        <select name="gerak_tokoh">
-          {% for key, label in motions.items() %}<option value="{{ key }}" {{ 'selected' if form.get('gerak_tokoh', '') == key }}>{{ label }}</option>{% endfor %}
-        </select>
-      </label>
-      {% endif %}
-      {% if sounds %}{# halaman baru di server yang belum dijalankan ulang belum mengenal isian ini #}
-      <label><span>Efek suara {{ tanya('efek-suara') }}</span>
-        <select name="efek_suara">
-          {% for key, label in sounds.items() %}<option value="{{ key }}" {{ 'selected' if form.get('efek_suara', 'sedang') == key }}>{{ label }}</option>{% endfor %}
-        </select>
-      </label>
-      {% endif %}
-      {% if musics is defined %}{# sama: server yang belum dijalankan ulang belum mengenal backsound #}
-      <label><span>Backsound (musik di belakang) {{ tanya('backsound') }}</span>
-        <select name="musik" id="f3d-musik">
-          <option value="">Tanpa backsound</option>
-          {% for m in musics %}<option value="{{ m }}" {{ 'selected' if form.get('musik') == m }}>{{ m }}</option>{% endfor %}
-        </select>
-        <audio id="f3d-musik-dengar" class="musik-dengar" controls preload="none" hidden></audio>
-      </label>
-      <label>Unggah musik baru (paling besar {{ music_max }} MB)
-        <input type="file" name="musik_baru" id="f3d-musik-baru" accept="{{ music_ext|join(',') }},audio/*">
-      </label>
-      <label class="full"><span>Volume backsound: <output id="f3d-musik-angka"></output></span>
-        <input type="range" name="musik_volume" id="f3d-musik-volume" class="musik-volume" min="0" max="100" step="5"
-               value="{{ form.get('musik_volume', 50) }}">
-      </label>
-      {% endif %}
-      {% if queue is defined %}
-      <label class="full"><span>Lanjut otomatis {{ tanya('lanjut-otomatis') }}</span>
-        <span class="radio"><input type="checkbox" name="otomatis" value="1" {{ 'checked' if form.get('otomatis', '1') == '1' }}>
-          Izinkan film ini diteruskan sendiri</span>
-      </label>
-      {% endif %}
-      <div class="actions full">
-        <button class="btn primary">🎬 Buat film 3D</button>
-      </div>
-    </form>
-    <details class="contoh-gaya"><summary>🖼 Lihat contoh tiap gaya gambar</summary>
-      <img src="{{ url_for('static', filename='gaya_contoh.jpg', v=app_version) }}" loading="lazy"
-           alt="Adegan yang sama digambar dengan tiap gaya: realistis, flat, clay, sinematik, anime, cat air, isometrik, komik, kertas potong">
-    </details>
-  </section>
+{% macro tanya(bagian) %}<a class="tanya" href="/panduan#{{ bagian }}" title="Penjelasan di Panduan">?</a>{% endmacro %}
+{% block content %}
+<div class="ws">
+  {% set aktif = '' %}{% include "_daftar_film.html" %}
 
-  <section class="panel">
-    <h2>Film</h2>
-    {% if queue is defined %}
-    <div class="antrean" id="antrean">
-      <label class="radio"><input type="checkbox" id="antrean-aktif" {{ 'checked' if queue.aktif }}>
-        <span><b>🔁 Lanjut otomatis</b> {{ tanya('lanjut-otomatis') }}</span></label>
-      <div id="antrean-isi" class="hint small"></div>
-      <button type="button" class="btn small" id="antrean-mulai" hidden>▶ Mulai antrean sekarang</button>
-    </div>
-    {% endif %}
-    {% if not films %}<p class="hint">Belum ada film.</p>{% endif %}
-    <ul class="projects">
-      {% for f in films %}
-      <li>
-        <a href="{{ url_for('film3d_film', fid=f.id) }}">
-          <strong>{{ f.judul }}</strong>
-          <span class="muted">{{ f.id }}</span>
-        </a>
-        {% if queue is defined and (f.otomatis or not f.has_video) %}
-        <label class="auto-izin" title="Izinkan film ini diteruskan sendiri oleh mode Lanjut otomatis"><input type="checkbox" data-auto="{{ f.id }}" {{ 'checked' if f.otomatis }}> otomatis</label>
+  <form method="post" action="{{ url_for('film3d_create') }}" enctype="multipart/form-data" id="film-form">
+    <section class="pnl">
+      <div class="pnl-kepala">
+        <span class="judul"><svg><use href="#i-kilau"/></svg>Prompt</span>{{ tanya('cerita') }}
+        <span class="spacer"></span>
+        <span class="kaki-teks">Claude menulis naskah · ElevenLabs bersuara · Blender merender</span>
+      </div>
+      <div class="pnl-isi">
+        <div class="prompt-wadah">
+          {% if not blender %}
+          <div class="notice">Blender belum ada, jadi film belum bisa dirender. Lihat <a href="/panduan#cara-kerja" class="tanya-teks">Panduan</a>.</div>
+          {% endif %}
+          {% if busy %}
+          <div class="notice">Film <b>{{ busy }}</b> masih diproses. Film baru tetap bisa disimpan sekarang dan dimulai
+            setelah film itu selesai.</div>
+          {% endif %}
+          {% if errors %}
+          <div class="notice">Film belum dibuat karena berkas ini bermasalah:
+            <ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+            Pilih ulang gambar, video, dan asetnya (isian lain masih ada), lalu klik Buat film 3D lagi.</div>
+          {% endif %}
+          <label class="prompt-label" for="f3d-cerita"><svg><use href="#i-kilau"/></svg>Cerita, topik, atau bahan film *</label>
+          <textarea class="prompt" id="f3d-cerita" name="cerita" required data-kirim="f3d-buat"
+                    placeholder="Tulis ceritanya, atau topik dan fakta-fakta pentingnya. Contoh: Asal-usul candi Borobudur untuk anak SD: siapa yang membangun, berapa lama, dan kenapa sempat tertimbun abu gunung.">{{ form.get('cerita', '') }}</textarea>
+
+          <div class="lampiran">
+            <div class="lamp">
+              <label><span>Gambar produk / bahan (maks. {{ images_max }}) {{ tanya('gambar') }}</span>
+                <input type="file" name="gambar" id="f3d-gambar" accept="image/png,image/jpeg,image/webp" multiple>
+              </label>
+              <div id="f3d-catatan"></div>
+            </div>
+            {% if not videos_max %}{# halaman baru di server yang belum dijalankan ulang #}
+            <div class="lamp notice">Tutup aplikasinya lalu buka lagi supaya isian <b>Video asli</b> muncul di sini.</div>
+            {% else %}
+            <div class="lamp">
+              <label><span>Video asli / rekaman sendiri (maks. {{ videos_max }}) {{ tanya('video-asli') }}</span>
+                <input type="file" name="video" id="f3d-video" multiple
+                       accept="video/mp4,video/quicktime,video/webm,video/x-matroska,.mp4,.mov,.m4v,.webm,.mkv,.avi">
+              </label>
+              <div id="f3d-klip"></div>
+            </div>
+            {% endif %}
+            {% if blends_max %}
+            <div class="lamp">
+              <label><span>Aset 3D sendiri: .blend / .glb (maks. {{ blends_max }}) {{ tanya('aset') }}</span>
+                <input type="file" name="aset" id="f3d-aset" multiple accept=".blend,.glb">
+              </label>
+              <div id="f3d-blend"></div>
+            </div>
+            {% endif %}
+            {% if library is defined %}{# server yang belum dijalankan ulang belum mengenal halaman Aset #}
+            <div class="lamp lamp-penuh">
+              <span class="group-label" style="color:var(--text);font-weight:600">Aset dari pustaka {{ tanya('pustaka-aset') }}</span>
+              {% if library %}
+              <div class="pustaka-pilih">
+                {% for a in library %}
+                <label class="pustaka-item"><input type="checkbox" name="pustaka" value="{{ a.kunci }}" {{ 'checked' if a.kunci in picked }}>
+                  {% if a.gambar %}<img src="{{ a.gambar }}" alt="" loading="lazy">{% else %}<span class="pustaka-kosong">{{ '🧍' if a.jenis == 'tokoh' else '📦' }}</span>{% endif %}
+                  <span><b>{{ a.nama }}</b><span class="muted">{{ 'tokoh' if a.jenis == 'tokoh' else ('benda diam' if a.gerak == 'diam' else 'benda bergerak') }}</span></span></label>
+                {% endfor %}
+              </div>
+              {% else %}
+              <span class="ket">Belum ada aset. Buat di ruang kerja <a href="/aset">Aset</a>.</span>
+              {% endif %}
+            </div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+      <div class="pnl-kaki">
+        <span class="kaki-teks">Ctrl+Enter untuk membuat · pengaturan film ada di panel kanan</span>
+        <span class="spacer"></span>
+        <button class="btn primary besar" id="f3d-buat"><svg><use href="#i-film"/></svg>Buat film 3D</button>
+      </div>
+    </section>
+
+    <aside class="pnl">
+      <div class="pnl-kepala"><span class="judul"><svg><use href="#i-atur"/></svg>Pengaturan film</span></div>
+      <div class="pnl-isi sec-wadah">
+        <details class="sec" open data-ingat="film">
+          <summary>Film</summary>
+          <div class="sec-isi">
+            <label>Nama film
+              <input name="nama" maxlength="60" placeholder="otomatis dari baris pertama" value="{{ form.get('nama', '') }}">
+            </label>
+            <label>Jenis video
+              <select name="jenis" id="f3d-jenis">
+                {% for key, label in kinds.items() %}<option value="{{ key }}" {{ 'selected' if form.get('jenis', '') == key }}>{{ label }}</option>{% endfor %}
+              </select>
+            </label>
+            <label id="f3d-efek-promosi" {{ 'hidden' if form.get('jenis', '') != 'promosi' }}><span>Efek promosi {{ tanya('efek-promosi') }}</span>
+              <select name="efek_promosi">
+                <option value="1" {{ 'selected' if form.get('efek_promosi', '1') == '1' }}>Ya: kilau, lampu sorot, konfeti, peralihan</option>
+                <option value="0" {{ 'selected' if form.get('efek_promosi', '1') != '1' }}>Tidak</option>
+              </select>
+            </label>
+            <div class="sec-isi dua" style="padding:0">
+              <label>Bentuk
+                <select name="format">
+                  {% for key, label in formats.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+                </select>
+              </label>
+              <label>Durasi
+                <select name="detik">
+                  {% for d, label in seconds %}<option value="{{ d }}" {{ 'selected' if d == 40 }}>{{ label }}{{ ' (panjang)' if d >= 120 }}</option>{% endfor %}
+                </select>
+              </label>
+            </div>
+            <label><span>Jumlah latar minimal {{ tanya('latar') }}</span>
+              <input type="number" name="latar_min" min="2" max="{{ sets_max }}" step="1" placeholder="otomatis" value="{{ form.get('latar_min', '') }}">
+            </label>
+          </div>
+        </details>
+
+        <details class="sec" open data-ingat="gambar">
+          <summary>Gambar</summary>
+          <div class="sec-isi">
+            {# Isian dari "Gaya gambar" sampai "Model ElevenLabs" juga ada di Channel Harian (templates/channel.html, bagian
+               "Video & suara") dengan label dan urutan yang sama: kalau menambah atau mengubah isian di sini, samakan di sana. #}
+            <label><span>Gaya gambar {{ tanya('gaya') }} <span class="spacer"></span>
+              <a class="ket" href="{{ url_for('static', filename='gaya_contoh.jpg', v=app_version) }}" data-lihat>lihat contoh</a></span>
+              <select name="gaya">
+                {% for key, label in styles.items() %}<option value="{{ key }}" {{ 'selected' if form.get('gaya', '') == key }}>{{ label }}</option>{% endfor %}
+              </select>
+            </label>
+            <label class="cek"><input type="checkbox" name="teks_layar" id="f3d-teks" value="1" {{ 'checked' if form.get('teks_layar') == '1' }}>
+              <span>Teks di layar {{ tanya('teks-layar') }}</span></label>
+            {% if motions is defined %}
+            <label><span>Gerak tokoh {{ tanya('gerak-tokoh') }}</span>
+              <select name="gerak_tokoh">
+                {% for key, label in motions.items() %}<option value="{{ key }}" {{ 'selected' if form.get('gerak_tokoh', '') == key }}>{{ label }}</option>{% endfor %}
+              </select>
+            </label>
+            {% endif %}
+            <label>Kualitas render
+              <select name="kualitas">
+                {% for key, label in qualities.items() %}<option value="{{ key }}" {{ 'selected' if key == 'standar' }}>{{ label }}</option>{% endfor %}
+              </select>
+            </label>
+          </div>
+        </details>
+
+        <details class="sec" open data-ingat="suara">
+          <summary>Suara</summary>
+          <div class="sec-isi">
+            <label>Bahasa narasi
+              <select name="bahasa">
+                {% for l in languages %}<option>{{ l }}</option>{% endfor %}
+              </select>
+            </label>
+            <label>Suara ElevenLabs
+              {% if el_voices %}
+              <select name="suara">
+                {% for v in el_voices %}<option value="{{ v.voice_id }}">{{ '🇮🇩 ' if v.indo }}{{ v.name }} ({{ v.tag }}){{ ' — ' ~ v.desc if v.desc }}</option>{% endfor %}
+              </select>
+              {% else %}
+              <input name="suara" placeholder="tempel voice ID (kosong = suara bawaan)">
+              <span class="ket">{% if el_voices_error %}⚠️ {{ el_voices_error }}{% elif not keys.elevenlabs %}Isi kunci ElevenLabs di Pengaturan dulu.{% endif %}</span>
+              {% endif %}
+            </label>
+            <label>Model ElevenLabs
+              <select name="model">
+                {% for key, label in el_models.items() %}<option value="{{ key }}" {{ 'selected' if default_el_model == key }}>{{ label }}</option>{% endfor %}
+              </select>
+            </label>
+            {% if sounds %}{# halaman baru di server yang belum dijalankan ulang belum mengenal isian ini #}
+            <label><span>Efek suara {{ tanya('efek-suara') }}</span>
+              <select name="efek_suara">
+                {% for key, label in sounds.items() %}<option value="{{ key }}" {{ 'selected' if form.get('efek_suara', 'sedang') == key }}>{{ label }}</option>{% endfor %}
+              </select>
+            </label>
+            {% endif %}
+          </div>
+        </details>
+
+        {% if musics is defined %}{# sama: server yang belum dijalankan ulang belum mengenal backsound #}
+        <details class="sec" data-ingat="musik" {{ 'open' if form.get('musik') }}>
+          <summary>Backsound <span class="muted" id="f3d-musik-ringkas"></span></summary>
+          <div class="sec-isi">
+            <label><span>Musik di belakang narasi {{ tanya('backsound') }}</span>
+              <select name="musik" id="f3d-musik">
+                <option value="">Tanpa backsound</option>
+                {% for m in musics %}<option value="{{ m }}" {{ 'selected' if form.get('musik') == m }}>{{ m }}</option>{% endfor %}
+              </select>
+            </label>
+            <audio id="f3d-musik-dengar" class="musik-dengar" controls preload="none" hidden></audio>
+            <label>Unggah musik baru (maks. {{ music_max }} MB)
+              <input type="file" name="musik_baru" id="f3d-musik-baru" accept="{{ music_ext|join(',') }},audio/*">
+            </label>
+            <label><span>Volume: <output id="f3d-musik-angka"></output></span>
+              <input type="range" name="musik_volume" id="f3d-musik-volume" class="musik-volume" min="0" max="100" step="5"
+                     value="{{ form.get('musik_volume', 50) }}">
+            </label>
+          </div>
+        </details>
         {% endif %}
-        {% if f.running %}<span class="chip run">{{ 'menjeda…' if f.menjeda else 'berjalan…' }}</span>
-        {% if f.bisa_jeda %}<button type="button" class="btn small" data-jeda="{{ f.id }}" data-batal="{{ '1' if f.menjeda }}" title="Menghentikan film ini dulu. Yang sudah jadi tersimpan; teruskan dengan Lanjutkan di halaman filmnya">{{ '↩ Batalkan jeda' if f.menjeda else '⏸ Jeda' }}</button>{% endif %}
-        {% elif f.jeda %}<span class="chip">dijeda</span>
-        {% elif f.has_video %}<span class="chip ok">video ✓</span>
-        {% else %}<span class="chip">belum jadi</span>{% endif %}
-      </li>
-      {% endfor %}
-    </ul>
-  </section>
+
+        {% if queue is defined %}
+        <details class="sec" open data-ingat="otomatis">
+          <summary>Lanjut otomatis</summary>
+          <div class="sec-isi">
+            <label class="cek"><input type="checkbox" name="otomatis" value="1" {{ 'checked' if form.get('otomatis', '1') == '1' }}>
+              <span>Izinkan film ini diteruskan sendiri {{ tanya('lanjut-otomatis') }}</span></label>
+          </div>
+        </details>
+        {% endif %}
+      </div>
+    </aside>
+  </form>
 </div>
-{% if queue is defined %}
-<script>
-(function () {   // mode Lanjut otomatis: saklar, daftar yang menunggu, izin tiap film
-  var aktif = document.getElementById('antrean-aktif'), isi = document.getElementById('antrean-isi');
-  var mulai = document.getElementById('antrean-mulai');
-  if (!aktif) return;
-  function kirim(url, body) {
-    return fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Studio': '1'},
-                       body: JSON.stringify(body || {})}).then(function (r) {
-      return r.json().catch(function () { return {}; }).then(function (d) {
-        if (!r.ok || d.ok === false) throw new Error(d.error || ('HTTP ' + r.status));
-        return d;
-      });
-    });
-  }
-  function nama(list) { return list.map(function (f) { return f.judul; }).join(', '); }
-  function tampil(q) {
-    aktif.checked = !!q.aktif;
-    var semua = q.menunggu || [];
-    var siap = semua.filter(function (f) { return !f.gagal && !f.running && !f.jeda; });
-    var gagal = semua.filter(function (f) { return f.gagal && !f.jeda; });
-    var jeda = semua.filter(function (f) { return f.jeda; });
-    var teks = [];
-    if (q.pesan) teks.push('⚠️ ' + q.pesan);
-    if (!q.aktif) {
-      teks.push(semua.length ? 'Mati. ' + semua.length + ' film belum selesai dan diizinkan.' : 'Mati.');
-    } else {
-      teks.push(q.sibuk ? 'Aktif. Sedang diproses: ' + q.sibuk + '.' : 'Aktif.');
-      teks.push(siap.length ? 'Menunggu giliran (' + siap.length + '): ' + nama(siap) + '.' : 'Tidak ada film yang menunggu.');
-      if (gagal.length) teks.push('Dilewati karena gagal (' + gagal.length + '): ' + nama(gagal) +
-                                  '. Buka filmnya dan klik Lanjutkan setelah masalahnya beres.');
-      if (jeda.length) teks.push('Dijeda (' + jeda.length + '): ' + nama(jeda) + '. Diteruskan setelah kamu klik Lanjutkan di filmnya.');
-    }
-    isi.textContent = teks.join(' ');
-    mulai.hidden = !(q.aktif && !q.sibuk && siap.length);
-  }
-  function segar() {
-    fetch('/api/antrean').then(function (r) { return r.json(); }).then(tampil).catch(function () {});
-  }
-  aktif.addEventListener('change', function () {
-    if (aktif.checked && !confirm('Nyalakan Lanjut otomatis?\n\nFilm yang belum selesai dan dicentang "otomatis" akan ' +
-        'dikerjakan satu per satu tanpa menunggu kamu klik Lanjutkan (memakai Claude dan kredit ElevenLabs seperti biasa).')) {
-      aktif.checked = false;
-      return;
-    }
-    kirim('/api/antrean', {aktif: aktif.checked}).then(function (d) {
-      tampil(d);
-      if (d.mulai) location.reload();
-    }).catch(function (e) { aktif.checked = !aktif.checked; alert(e.message); });
-  });
-  mulai.addEventListener('click', function () {
-    kirim('/api/antrean', {mulai: true}).then(function (d) {
-      tampil(d);
-      if (d.mulai) location.reload();
-    }).catch(function (e) { alert(e.message); });
-  });
-  Array.prototype.forEach.call(document.querySelectorAll('input[data-auto]'), function (c) {
-    c.addEventListener('change', function () {
-      kirim('/api/film3d/' + c.dataset.auto + '/otomatis', {izin: c.checked}).then(function (d) {
-        if (d.mulai) location.reload(); else segar();
-      }).catch(function (e) { c.checked = !c.checked; alert(e.message); });
-    });
-  });
-  Array.prototype.forEach.call(document.querySelectorAll('button[data-jeda]'), function (b) {   // jeda dari daftar film
-    b.addEventListener('click', function () {
-      b.disabled = true;
-      kirim('/api/film3d/' + b.dataset.jeda + '/jeda', {batal: b.dataset.batal === '1'})
-        .then(function () { setTimeout(function () { location.reload(); }, 1200); })
-        .catch(function (e) { b.disabled = false; alert(e.message); });
-    });
-  });
-  tampil({{ queue|tojson }});
-  setInterval(segar, 15000);
-})();
-</script>
-{% endif %}
 <script>
 (function () {
   var pick = document.getElementById('f3d-gambar'), box = document.getElementById('f3d-catatan');
@@ -294,8 +231,7 @@
       var row = document.createElement('input');
       row.name = 'catatan_gambar';
       row.maxLength = 300;
-      row.placeholder = 'Keterangan ' + file.name + ': nama produk / apa yang tampak di gambar ini';
-      row.style.marginTop = '6px';
+      row.placeholder = 'Keterangan ' + file.name + ': nama produk / apa yang tampak';
       box.appendChild(row);
     });
   });
@@ -326,7 +262,7 @@
       name.textContent = '🎥 ' + file.name + ' (' + (file.size / 1048576).toFixed(0) + ' MB)';
       note.name = 'catatan_video';
       note.maxLength = 400;
-      note.placeholder = 'Keterangan: apa yang tampak di video ini / apa yang dikatakan orangnya';
+      note.placeholder = 'Keterangan: apa yang tampak / dikatakan di video ini';
       row.appendChild(name);
       row.appendChild(note);
       row.appendChild(choice('suara_video', sounds));
@@ -425,13 +361,13 @@
       name.textContent = '🧊 ' + file.name + ' (' + (file.size / 1048576).toFixed(1) + ' MB)';
       note.name = 'catatan_aset';
       note.maxLength = 400;
-      note.placeholder = 'Keterangan: ini apa (nama produk / nama tokoh) dan dipakai untuk apa di video';
+      note.placeholder = 'Keterangan: ini apa dan dipakai untuk apa di video';
       tall.name = 'tinggi_aset';
       tall.type = 'number';
       tall.min = '1';
       tall.max = '10000';
       tall.step = 'any';
-      tall.placeholder = 'Tinggi asli (cm) — opsional';
+      tall.placeholder = 'Tinggi asli (cm), opsional';
       tall.style.gridColumn = 'auto';
       row.appendChild(name);
       row.appendChild(note);
@@ -445,14 +381,14 @@
       lihat3d(file, lihat, putaran);
     });
   });
-  var form3d = (vpick && vpick.form) || (apick && apick.form) || (pick && pick.form);
+  var form3d = document.getElementById('film-form');
   if (form3d) form3d.addEventListener('submit', function () {
-    var btn = form3d.querySelector('button.primary');   // unggahan besar & pemeriksaan butuh waktu: beri tanda sedang bekerja
+    var btn = document.getElementById('f3d-buat');   // unggahan besar & pemeriksaan butuh waktu: beri tanda sedang bekerja
     var lagu = document.getElementById('f3d-musik-baru');
     if (btn && ((vpick && vpick.files.length) || (apick && apick.files.length) || (pick && pick.files.length)
                 || (lagu && lagu.files.length))) {
       btn.disabled = true;
-      btn.textContent = '⏳ Mengunggah & memeriksa berkas… jangan tutup halaman ini';
+      btn.textContent = '⏳ Mengunggah & memeriksa berkas…';
     }
   });
   if (kind && text) kind.addEventListener('change', function () {
@@ -461,8 +397,8 @@
   // backsound: angka volume di samping penggeser + dengarkan dulu musik yang dipilih / yang baru diunggah
   var mpick = document.getElementById('f3d-musik'), mbaru = document.getElementById('f3d-musik-baru');
   var mvol = document.getElementById('f3d-musik-volume'), mangka = document.getElementById('f3d-musik-angka');
-  var mdengar = document.getElementById('f3d-musik-dengar'), blob = null;
-  function angka() {
+  var mdengar = document.getElementById('f3d-musik-dengar'), ringkas = document.getElementById('f3d-musik-ringkas'), blob = null;
+  function angkaVolume() {
     var v = +mvol.value;
     mangka.textContent = v === 50 ? '50 (otomatis, disarankan)' : v === 0 ? '0 (tanpa musik)' : v + (v < 50 ? ' (lebih pelan)' : ' (lebih keras)');
   }
@@ -474,8 +410,9 @@
     mdengar.pause();
     mdengar.hidden = !src;
     if (src) mdengar.src = src; else mdengar.removeAttribute('src');
+    if (ringkas) ringkas.textContent = file ? file.name : (mpick && mpick.value) || 'tanpa';
   }
-  if (mvol && mangka) { mvol.addEventListener('input', angka); angka(); }
+  if (mvol && mangka) { mvol.addEventListener('input', angkaVolume); angkaVolume(); }
   if (mdengar) {
     if (mpick) mpick.addEventListener('change', dengar);
     if (mbaru) mbaru.addEventListener('change', dengar);

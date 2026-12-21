@@ -1,115 +1,113 @@
 {% extends "base.html" %}
-{% block title %}Pengaturan API · Studio Video AI{% endblock %}
+{% block title %}Pengaturan · Studio Video AI{% endblock %}
+{% block crumb %}<b>Pengaturan</b>{% endblock %}
+{% macro tanya(bagian) %}<a class="tanya" href="/panduan#{{ bagian }}" title="Penjelasan di Panduan">?</a>{% endmacro %}
 {% block content %}
-<div class="pg">
-  <section class="panel">
-    <h1>⚙️ Pengaturan API <span class="muted small">kunci semua layanan AI di satu tempat</span></h1>
-    <p class="hint">Tiap layanan boleh punya <b>lebih dari satu kunci</b>. Yang paling atas dipakai dulu; kalau kuotanya habis
-      atau kuncinya ditolak, aplikasi otomatis pindah ke kunci di bawahnya, lalu mencoba lagi yang atas satu jam kemudian.
-      Kunci disimpan hanya di komputer ini (folder <code>pengaturan</code>) dan tidak pernah ditampilkan utuh lagi.</p>
-    <div id="pg-error" class="notice" hidden></div>
-    <div id="pg-info" class="notice ok" hidden></div>
-  </section>
+<div class="halaman">
+<div class="halaman-isi">
+<div class="atur">
+  <nav class="atur-nav">
+    <a href="#pg-claude">Claude</a>
+    <a href="#pg-eleven">ElevenLabs</a>
+    <a href="#pg-openai">OpenAI</a>
+    {% if youtube %}<a href="#pg-yt">YouTube</a>{% endif %}
+    <a href="#pg-pindah">Pindahkan kunci</a>
+    <a href="#pg-pc">Komponen PC</a>
+  </nav>
+  <div class="pg">
+    <section class="panel">
+      <h1>Pengaturan API {{ tanya('pengaturan-api') }}</h1>
+      <p class="hint">Tiap layanan boleh punya beberapa kunci: yang paling atas dipakai dulu, lalu otomatis pindah ke kunci
+        di bawahnya kalau kuotanya habis.</p>
+      <div id="pg-error" class="notice" hidden></div>
+      <div id="pg-info" class="notice ok" hidden></div>
+    </section>
 
-  <section class="panel pg-service" id="pg-claude">
-    <div class="row-between">
-      <h2>🧠 Claude <span class="muted small">naskah, sutradara 3D, perancang benda</span></h2>
-      <span class="chip" id="pg-claude-cli">…</span>
-    </div>
-    <div class="pg-list" data-layanan="claude"></div>
-    <div class="pg-add">
-      <form class="pg-form" data-layanan="claude" data-jenis="api" autocomplete="off">
-        <span class="group-label">＋ Tambah API key Anthropic <span class="muted">(bayar per pemakaian; buat di platform.claude.com → API keys)</span></span>
+    <section class="panel pg-service" id="pg-claude">
+      <div class="row-between">
+        <h2>Claude <span class="muted small">naskah, sutradara 3D, perancang aset</span></h2>
+        <span class="chip" id="pg-claude-cli">…</span>
+      </div>
+      <div class="pg-list" data-layanan="claude"></div>
+      <div class="pg-add">
+        <form class="pg-form" data-layanan="claude" data-jenis="api" autocomplete="off">
+          <span class="group-label">Tambah API key Anthropic <span class="muted">(platform.claude.com → API keys)</span></span>
+          <div class="row-gap">
+            <input type="text" name="nama" placeholder="nama (bebas), mis. Kunci tim konten" maxlength="60">
+            <input type="password" name="nilai" placeholder="sk-ant-…" autocomplete="new-password" spellcheck="false" required>
+            <button class="btn small primary" type="submit">Simpan</button>
+          </div>
+        </form>
         <div class="row-gap">
-          <input type="text" name="nama" placeholder="nama (bebas), mis. Kunci tim konten" maxlength="60">
-          <input type="password" name="nilai" placeholder="sk-ant-…" autocomplete="new-password" spellcheck="false" required>
+          <button class="btn small" type="button" id="pg-add-login" title="Akun Claude lain di PC ini, dengan login tersendiri">＋ Tambah login Claude (akun lain)</button>
+          <button class="btn small" type="button" id="pg-install-claude" hidden>⬇ Pasang Claude Code</button>
+          <button class="btn small" type="button" id="pg-reload">↻ Muat ulang</button>
+          {{ tanya('pengaturan-langganan') }}
+        </div>
+      </div>
+      <form class="pg-opsi row-gap" id="pg-opsi">
+        <label>Model
+          <select name="claude_model"></select>
+        </label>
+        <label><span>Ketelitian <span class="muted">(makin tinggi makin teliti, makin lama)</span></span>
+          <select name="claude_effort"></select>
+        </label>
+        <button class="btn small" type="submit">Simpan pilihan</button>
+      </form>
+    </section>
+
+    <section class="panel pg-service" id="pg-eleven">
+      <h2>ElevenLabs <span class="muted small">suara narasi dan efek suara</span></h2>
+      <div class="pg-list" data-layanan="elevenlabs"></div>
+      <form class="pg-form pg-add" data-layanan="elevenlabs" data-jenis="api" autocomplete="off">
+        <span class="group-label">Tambah API key ElevenLabs <span class="muted">(elevenlabs.io → Developers → API Keys)</span> {{ tanya('pengaturan-api') }}</span>
+        <div class="row-gap">
+          <input type="text" name="nama" placeholder="nama (bebas), mis. Akun kedua" maxlength="60">
+          <input type="password" name="nilai" placeholder="sk_…" autocomplete="new-password" spellcheck="false" required>
           <button class="btn small primary" type="submit">Simpan</button>
         </div>
       </form>
+    </section>
+
+    <section class="panel pg-service" id="pg-openai">
+      <h2>OpenAI <span class="muted small">hanya untuk video 2D; Film 3D tidak memakainya</span></h2>
+      <div class="pg-list" data-layanan="openai"></div>
+      <form class="pg-form pg-add" data-layanan="openai" data-jenis="api" autocomplete="off">
+        <span class="group-label">Tambah API key OpenAI <span class="muted">(platform.openai.com → API keys)</span></span>
+        <div class="row-gap">
+          <input type="text" name="nama" placeholder="nama (bebas)" maxlength="60">
+          <input type="password" name="nilai" placeholder="sk-…" autocomplete="new-password" spellcheck="false" required>
+          <button class="btn small primary" type="submit">Simpan</button>
+        </div>
+      </form>
+    </section>
+
+    {% if youtube %}
+    <section class="panel pg-service" id="pg-yt">
+      <h2>YouTube <span class="muted small">upload video</span></h2>
+      <p id="pg-youtube" class="hint">…</p>
+      <p class="hint small">Sambungan YouTube diatur di halaman <a href="{{ url_for('channel_page') }}">Channel Harian</a>.</p>
+    </section>
+    {% endif %}
+
+    <section class="panel pg-service" id="pg-pindah">
+      <h2>Pindahkan kunci ke PC lain {{ tanya('pengaturan-pindah') }}</h2>
       <div class="row-gap">
-        <button class="btn small" type="button" id="pg-add-login" title="Akun Claude lain di PC ini, dengan login tersendiri">＋ Tambah login Claude (akun lain)</button>
-        <button class="btn small" type="button" id="pg-install-claude" hidden>⬇ Pasang Claude Code</button>
-        <button class="btn small" type="button" id="pg-reload">↻ Muat ulang</button>
+        <button class="btn small" type="button" id="pg-export">⬇ Ekspor API key ke berkas</button>
+        <label class="btn small pg-file">⬆ Impor berkas kunci<input type="file" id="pg-import" accept=".json,application/json" hidden></label>
       </div>
-    </div>
-    <form class="pg-opsi row-gap" id="pg-opsi">
-      <label>Model
-        <select name="claude_model"></select>
-      </label>
-      <label><span>Ketelitian <span class="muted">(makin tinggi makin teliti, makin lama)</span></span>
-        <select name="claude_effort"></select>
-      </label>
-      <button class="btn small" type="submit">Simpan pilihan</button>
-    </form>
-    <details class="pg-note">
-      <summary class="small">ℹ️ Aturan pemakaian langganan Claude untuk tim (penting)</summary>
-      <p class="hint small">Akun bertipe <b>login</b> memakai Claude Code yang sudah login di PC ini dengan langganan Claude
-        (Pro, Max, atau kursi paket Team). Login dilakukan pemilik akun sendiri di halaman resmi Claude; aplikasi ini tidak
-        pernah melihat atau menyimpan kata sandi maupun token-nya.</p>
-      <p class="hint small">Menurut ketentuan Anthropic, <b>satu langganan Pro/Max untuk pemakaian satu orang</b>, dan
-        kredensial langganan tidak boleh dibagikan atau diteruskan lewat aplikasi lain. Untuk tim ada dua jalan yang sah:
-        (1) tiap anggota login dengan akun Claude-nya sendiri di PC masing-masing (paket Team menyediakan kursi per orang
-        dengan tagihan terpusat), atau (2) pakai <b>API key</b> dari platform.claude.com: bayar per pemakaian, boleh lebih
-        dari satu, dan bisa dipindahkan ke PC tim lewat Ekspor/Impor di bawah.</p>
-    </details>
-  </section>
+      <p class="hint small">⚠️ Berkas ekspor berisi kunci asli tanpa sandi: kirim lewat jalur tertutup dan hapus setelah diimpor.</p>
+    </section>
 
-  <section class="panel pg-service">
-    <h2>🔊 ElevenLabs <span class="muted small">suara narasi</span></h2>
-    <div class="pg-list" data-layanan="elevenlabs"></div>
-    <form class="pg-form pg-add" data-layanan="elevenlabs" data-jenis="api" autocomplete="off">
-      <span class="group-label">＋ Tambah API key ElevenLabs <span class="muted">(elevenlabs.io → Developers → API Keys)</span></span>
-      <div class="row-gap">
-        <input type="text" name="nama" placeholder="nama (bebas), mis. Akun kedua" maxlength="60">
-        <input type="password" name="nilai" placeholder="sk_…" autocomplete="new-password" spellcheck="false" required>
-        <button class="btn small primary" type="submit">Simpan</button>
-      </div>
-    </form>
-    <p class="hint small">Suara buatan sendiri (Voice Design / kloning) hanya ada di akun pembuatnya. Kalau kunci berpindah
-      ke akun lain di tengah film, suara itu tidak ditemukan di sana; suara bawaan ElevenLabs ada di semua akun.</p>
-  </section>
-
-  <section class="panel pg-service">
-    <h2>🖼️ OpenAI <span class="muted small">ilustrasi dan suara cadangan video 2D (Film 3D tidak memakainya)</span></h2>
-    <div class="pg-list" data-layanan="openai"></div>
-    <form class="pg-form pg-add" data-layanan="openai" data-jenis="api" autocomplete="off">
-      <span class="group-label">＋ Tambah API key OpenAI <span class="muted">(platform.openai.com → API keys)</span></span>
-      <div class="row-gap">
-        <input type="text" name="nama" placeholder="nama (bebas)" maxlength="60">
-        <input type="password" name="nilai" placeholder="sk-…" autocomplete="new-password" spellcheck="false" required>
-        <button class="btn small primary" type="submit">Simpan</button>
-      </div>
-    </form>
-  </section>
-
-  {% if youtube %}
-  <section class="panel pg-service">
-    <h2>📺 YouTube <span class="muted small">upload video</span></h2>
-    <p id="pg-youtube" class="hint">…</p>
-    <p class="hint small">Sambungan YouTube (Client ID, login channel, banyak channel) diatur di halaman
-      <a href="{{ url_for('channel_page') }}">📅 Channel Harian</a>. Login YouTube tidak ikut diekspor.</p>
-  </section>
-  {% endif %}
-
-  <section class="panel pg-service">
-    <h2>📦 Pindahkan kunci ke PC lain</h2>
-    <p class="hint">Ekspor membuat satu berkas berisi semua <b>API key</b> di atas. Di PC tujuan: buka halaman ini → Impor,
-      atau taruh berkasnya di folder aplikasi dengan nama <code>kunci_impor.json</code> sebelum aplikasi dibuka pertama kali
-      (berkas itu diimpor lalu dihapus otomatis). Login Claude{{ ' dan login YouTube' if youtube }} tidak ikut: itu dilakukan di tiap PC.</p>
-    <div class="row-gap">
-      <button class="btn small" type="button" id="pg-export">⬇ Ekspor API key ke berkas</button>
-      <label class="btn small pg-file">⬆ Impor berkas kunci<input type="file" id="pg-import" accept=".json,application/json" hidden></label>
-    </div>
-    <p class="hint small">⚠️ Berkas ekspor berisi kunci ASLI tanpa sandi. Siapa pun yang memegangnya bisa memakai saldo
-      akunmu: kirim lewat jalur tertutup dan hapus setelah diimpor.</p>
-  </section>
-
-  <section class="panel pg-service">
-    <h2>🧩 Komponen di PC ini</h2>
-    <div id="pg-komponen" class="pg-komponen"></div>
-    <h3>🕘 Perpindahan kunci terakhir</h3>
-    <div id="pg-peristiwa" class="hint small">…</div>
-  </section>
+    <section class="panel pg-service" id="pg-pc">
+      <h2>Komponen di PC ini</h2>
+      <div id="pg-komponen" class="pg-komponen"></div>
+      <h3>Perpindahan kunci terakhir</h3>
+      <div id="pg-peristiwa" class="hint small">…</div>
+    </section>
+  </div>
+</div>
+</div>
 </div>
 {% endblock %}
 {% block scripts %}

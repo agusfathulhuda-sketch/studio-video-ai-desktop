@@ -1,0 +1,25 @@
+{# Panel kiri ruang kerja Video Produk. Variabel: videos, aktif (id video yang dibuka, atau kosong). #}
+<aside class="pnl pustaka-pnl">
+  <div class="pnl-kepala">
+    <span class="judul"><svg><use href="#i-produk"/></svg>Video produk</span>
+    <span class="spacer"></span>
+    <a class="btn small {{ 'primary' if not aktif }}" href="/promosi" title="Tulis arahan video baru"><svg><use href="#i-tambah"/></svg>Video baru</a>
+  </div>
+  <div class="pnl-isi rapat">
+    {% if not videos %}<p class="pustaka-kosong-teks">Belum ada video produk.</p>{% endif %}
+    <ul class="pustaka-daftar">
+      {% for v in videos %}
+      <li>
+        <a class="baris {{ 'aktif' if v.id == aktif }}" href="/promosi/{{ v.id }}" title="{{ v.nama }}">
+          <span class="gb tegak">{% if v.sampul %}<img src="{{ v.sampul.url }}?v={{ v.sampul.v }}" alt="" loading="lazy">{% else %}<svg><use href="#i-produk"/></svg>{% endif %}</span>
+          <span class="tx"><b>{{ v.nama }}</b>
+            <span>{% if v.running %}<span class="chip run">dikerjakan…</span>
+              {% elif not v.jadi %}<span class="chip {{ 'bad' if v.gagal }}">{{ 'gagal' if v.gagal else 'belum jadi' }}</span>
+              {% else %}<span class="chip ok">jadi</span>{% endif %}
+              {{ v.durasi }} dtk · {{ {'tegak': '9:16', 'kotak': '1:1', 'datar': '16:9'}.get(v.bentuk, v.bentuk) }}</span></span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</aside>

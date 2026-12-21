@@ -115,8 +115,11 @@ terpusat), atau pakai API key dari platform.claude.com.
 ## 🖥️ Aplikasi desktop dan paket untuk tim
 
 - **Di PC ini:** klik dua kali `Studio Video AI.exe` (dibuat oleh `buat_paket.py`) atau jalankan
-  `.venv\Scripts\pythonw desktop.py`. Aplikasi tampil di jendelanya sendiri (Microsoft Edge mode aplikasi) dengan
-  server tersembunyi di port 5610 ke atas. Menutup jendela menghentikan aplikasi; kalau masih ada yang diproses,
+  `.venv\Scripts\pythonw desktop.py`. Aplikasi tampil di jendela Windows asli (pywebview + WebView2, proses anak
+  `desktop.py --jendela <url>`; kalau gagal, kode keluar 3 dan dipakai jendela Microsoft Edge mode aplikasi;
+  `STUDIO_JENDELA=edge` memaksa Edge) dengan server tersembunyi di port 5610 ke atas. Membuka aplikasi lagi menulis
+  tanda `pengaturan/jendela_baru` dan proses utama membuka jendela tambahan; aplikasi berhenti setelah semua jendela
+  asli tertutup. Menutup jendela menghentikan aplikasi; kalau masih ada yang diproses,
   muncul pilihan untuk menyelesaikannya di latar belakang. `start.bat` (mode pengembangan, port 5000) tetap ada.
 - **Membuat paket untuk tim:**
 
@@ -312,6 +315,177 @@ dari pustaka**) serta di pengaturan video Channel Harian.
   (`pustaka` di `naskah.json`), jadi film lama tidak berubah kalau asetnya diubah.
 - Kode: `pustaka.py` (penyimpanan, versi, pekerjaan latar), `agents/aset_studio.py` (perancang + pemeriksaan
   visual), `templates/aset*.html`, `static/aset.js`.
+
+#### Aset realistis + foto studio (versi 2.27)
+
+Untuk **Benda**, isian **Tampilan → Realistis (foto studio)** membuat aset sedetail foto produk dan memotretnya di
+studio. Bisa disertai **gambar acuan** (foto/poster produk); dengan gambar acuan bisa memilih **Seluruh isi gambar**.
+
+- **Perancang** (`aset_studio.REALIS_SYSTEM` = aturan benda biasa + aturan realisme): ukuran asli, bentuk tak
+  sempurna, warna berlapis, dan bahan baru di `BAHAN` (`build.py`): `karton`, `plastik_kilap`, `emas_kilap`,
+  `logam_sikat`, `kristal`, `air_jernih`, `gel`, `daun_segar`, `buah_segar`, `buah_basah`, `kulit_kering`, `kelopak`
+  (lapisan bening, tembus cahaya, hamburan bawah permukaan). Batas 250.000 titik per aset. Claude melihat render
+  studionya dua kali dan memperbaikinya.
+- **Gambar pengguna ditempel apa adanya**: `K.gambar(lebar, tinggi, potong)` di `pahat.py` membuat lembar bergambar
+  dari potongan gambar acuan (empat pojok muka kemasan diluruskan); lembar itu tidak bisa dicerminkan atau dilebur.
+  Berkas gambarnya disalin tanpa diubah ke `studio3d/props/gambar/<id>.<ext>` dan dicatat di berkas benda
+  (`"gambar": {"acuan": "<berkas>"}`). Claude menerima gambar itu + salinan berkisi koordinat
+  (`studio3d/out/acuan/`) supaya bisa menyebut pojok-pojoknya.
+- **Aset di dalam aset**: `K.pakai(id, x, y, z, putar, skala)` menempatkan benda pustaka lain di dalam sebuah benda
+  (satu tingkat; tampil persis seperti aslinya). Dipakai **Seluruh isi gambar**: `rencana_susunan` (Claude mendaftar
+  benda di gambar) → tiap benda dibuat sebagai aset sendiri → perancang susunan menata semuanya dengan `K.pakai` dan
+  membuat alasnya. Kemajuannya di `studio3d/out/aset_benda_<id>/susunan.json` (yang sudah jadi tidak diulang).
+- **Studio** (`"lokasi": {"tanah": "studio", "latar": "#hex"}` di adegan): latar polos menyatu dengan lantai, lampu
+  studio mengikuti ukuran benda (lampu aksen hanya menyinari bendanya), tanpa cuaca/hiasan. `"mesin": "cycles"` =
+  pelacak cahaya di CPU (`sampel_cycles`). Klip pratinjau memakai EEVEE; `foto.jpg` memakai Cycles.
+- Berkas benda realistis membawa `"realis": true`, `"latar"`, dan untuk susunan `"rasio"` (bentuk gambar acuan).
+  Benda tanpa kunci-kunci ini dan adegan tanpa lokasi studio dibangun persis seperti sebelumnya.
+
+#### Foto sisi lain produk + halaman 🎬 Video Produk (versi 2.28)
+
+- **Foto sisi lain** (formulir Aset, tampilan Realistis): selain gambar acuan (= depan), pengguna bisa mengunggah foto
+  `belakang`, `kiri`, `kanan`, `atas`, `bawah` (`aset_studio.SISI`; isian `sisi_<nama>`). Berkasnya disalin tanpa
+  diubah ke `studio3d/props/gambar/<id>__<sisi>.<ext>` dan dicatat di berkas benda (`"gambar": {"acuan": ...,
+  "belakang": ...}`). `K.gambar(..., nama="belakang", hadap="belakang")` di `pahat.py` membuat lembar bergambar yang
+  sudah **diputar** menghadap sisi itu (tidak pernah dicerminkan). Claude menerima tiap foto polos + berkisi, dan
+  pemeriksaannya melihat render dari depan, kanan, belakang, kiri (+ atas kalau ada foto atasnya).
+- **🎬 Video Produk** (`/promosi`; `promosi.py`, `agents/promosi_studio.py`, `templates/promosi*.html`,
+  `static/promosi.js`): video promosi tanpa narasi dari aset realistis. Alurnya: mesin mengukur "pemain" asetnya
+  (tiap benda `K.pakai` = satu pemain; `pemain.json`) → **satu panggilan Claude** menulis koreografi
+  (`KOREO_SCHEMA`: bidikan `kamera`, `gerak` benda, `efek` cahaya, `latar`, `buka`/`tutup`) → `rapikan_koreo`
+  membatasi semua angka → Blender merender (EEVEE, studio yang sama dengan foto studio) → kilat/gelap/buka/tutup
+  dicampurkan pada gambar hasil render → `video.mp4` + `sampul.jpg` di `studio3d/out/promosi_<id>/`.
+- **Mesin** (`build.py`): mode koreografi hanya aktif kalau adegannya studio DAN membawa kunci `koreo`
+  (`KOREO`); tanpa itu tidak ada kode baru yang berjalan. Gerak: `jatuh`, `terbang`, `muncul`, `putar`, `ayun`,
+  `melayang`, `pecah`, `denyut`, `hilang`. Efek: `kilau`, `sinar`, `sorot`, `redup`, `konfeti`, `kerlip`, `cincin`.
+  Peralihan bidikan: `potong`, `sapu`, `kilat`, `gelap`. Produk tidak pernah diubah atau dihilangkan; produk tanpa
+  foto belakang tidak diputar penuh (`putar` → `ayun`) dan kamera dibatasi ke sisi depannya.
+- "Render ulang" memakai `koreo.json` yang tersimpan (tanpa Claude). Satu video dalam satu waktu; ikut dihitung di
+  `busy_jobs()`.
+
+#### Aset realistis dari video produk (versi 2.30)
+
+- Formulir Aset (Benda, Realistis): isian `video` = video produk berkeliling. Disalin ke folder kerja aset
+  (`video_produk.<ext>`, `minta["video"]`). Saat asetnya dibuat, `pustaka._dari_video` menjalankan
+  `agents/video_sisi.dari_video`: 36 gambar calon dari seluruh video (ffmpeg; tiap calon = yang paling tajam dari 3
+  gambar berurutan) -> lembar kontak bernomor -> Claude 1 (`PILIH_SYSTEM`) memilih gambar untuk depan, belakang,
+  kiri, kanan, atas, bawah -> Claude 2 (`SUDUT_SYSTEM`) menandai keempat sudut tiap sisi (atau kotak + putaran untuk
+  sisi lengkung) -> `luruskan` (transformasi perspektif PIL; tidak pernah dicerminkan, warna tidak diubah) -> gambar
+  acuan + foto sisi (`S.siapkan_acuan`), lalu jalur foto multi-sisi 2.28 seperti biasa. Foto unggahan pengguna
+  diutamakan; video hanya mengisi sisi yang kosong. Hasil langkah ini dicatat di `minta["video_sisi"]` (tidak diulang
+  kalau pekerjaan diulang) dan `dari_video.jpg` (ditampilkan di halaman aset).
+- Arah sisi atas/bawah yang diluruskan cocok dengan `K.gambar(hadap=...)`: atas = tepi yang menyentuh sisi belakang
+  di atas gambar; bawah = tepi yang menyentuh sisi depan di atas gambar.
+
+#### Warna aset realistis (versi 2.34)
+
+- `studio3d/pahat.py`: `.gradasi([c1, c2, ...])` banyak warna (boleh `(posisi, warna)`), `.melingkar(tengah, tepi,
+  sumbu=...)` gradasi dari tengah ke tepi melintang sumbu (dinormalkan elips), `.lekuk(warna)` / `.tonjol(warna)` warna
+  di cekungan / tonjolan (kelengkungan setempat per titik dikurangi lengkung bentuk keseluruhan, dihitung sebelum
+  pemadatan, disimpan di lapisan titik sementara `lk`), `K.campur`, `K.atur_warna`, dan pipet `K.warna_acuan(x, y,
+  r, nama, ambil)` yang membaca gambar acuan (`build.pipet_gambar`: `gambar` benda, `lihat_acuan`, atau gambar
+  acuan susunan induknya; diperkecil ke 360 piksel, sRGB -> linear, latar tembus = putih). Bacaan pipet dilaporkan
+  ("INFO PIPET ...") dan diteruskan ke Claude saat memeriksa.
+- Rancangan baru ber-`warna_v: 2` (`blender_agent._clean_kode`): campuran warna gradasi/noda/sisi di OKLab, dan bidang
+  lebar dipadatkan (`_padatkan`: poke n-gon > 5 sisi, bagi sisi > 3,5 % diagonal, maks. +6000 titik; sebelum `.halus()` 7 % dan +1500) supaya gradasi
+  tampak. Rancangan lama (tanpa `warna_v`) dibakar persis seperti dulu; benda di dalam benda (`K.pakai`) memakai
+  versinya sendiri.
+- `build.rinci`: Subsurface Radius bahan ber-SSS mengikuti warna bendanya (dicampur 30 % putih), bukan merah kulit
+  untuk semua benda.
+- Bagian susunan menyimpan `lihat_acuan`; "Ubah dengan Claude" memakai gambar acuan yang hanya dilihat itu (atau
+  gambar induk susunan untuk aset lama). `REALIS_ATURAN`, `ACUAN_LIHAT`, `REALIS_LIHAT`, dan `PROP2_SYSTEM`
+  menjelaskan alat warna baru dan pemeriksaan warna terhadap gambar.
+
+#### Tampilan editor (versi 2.33)
+
+- Semua halaman memakai kerangka `templates/base.html`: lajur ikon kiri (`nav.rail`), bilah atas (jejak halaman +
+  status layanan), bilah status bawah (`/api/_aktivitas` tiap 6 detik), laci Panduan (`/panduan?embed=1` di iframe;
+  `X-Frame-Options: SAMEORIGIN`), dan penampil gambar. Perilaku bersama ada di `static/kerangka.js` (tanda `?`, F1,
+  Esc, `data-kirim` = Ctrl+Enter, `details.sec[data-ingat]` diingat di localStorage, tautan `target=_blank` ke halaman
+  sendiri dibuka di jendela yang sama).
+- Ruang kerja Film 3D / Video Produk / Aset: `.ws` tiga kolom = daftar (`_daftar_film.html`, `_daftar_promosi.html`,
+  `_daftar_aset.html`), tengah (kotak prompt `textarea.prompt` saat membuat; pratinjau + kemajuan saat membuka), kanan
+  (pengaturan saat membuat; panel **Perubahan** saat membuka). Nama isian formulir dan id yang dipakai skrip tidak
+  berubah. Keterangan panjang dipindah ke halaman Panduan (bagian baru: tata-letak, tata-ulang, render-ulang,
+  pengaturan-api, pengaturan-langganan, pengaturan-pindah, channel-harian, youtube-hubungkan).
+- Video Produk: "Buat versi lain" diganti formulir **Buat versi baru** di panel Perubahan (arahan, lama, mutu; aset dan
+  bentuk ikut video yang dibuka), POST ke `/promosi` seperti formulir baru.
+- `buat_paket.py`: `PUSTAKA_BARU` (pywebview, pythonnet, clr_loader, proxy_tools, bottle) disalin ke runtime paket dan
+  ikut di zip pembaruan `--kode`.
+
+#### Panggung bebas Video Produk (versi 2.32)
+
+- **Tidak ada pilihan panggung lagi.** Panggung, gerak kamera dan gaya gambar video baru berasal dari arahan
+  pengguna (`minta["catatan"]`, sampai 3000 huruf; `minta["panggung"] = "bebas"`). Program hanya menyediakan
+  kemampuannya; Claude yang merancang.
+- **Kode panggung** (`koreo["panggung_kode"]`, penanda mesin `BEBAS`): program pendek tulisan Claude yang memanggil
+  kotak alat `P` (`build.py`, kelas `Panggung`) dan pemahat `K` (`pahat.py`), dijalankan lewat
+  `kode_aman.jalankan(..., tambahan={"P": P}, nama="<panggung>")` dengan pembatasan yang sama seperti kode benda.
+  `P`: `latar` (gradasi dunia + warna pudar lantai), `kabut` (volume di dunia), `matahari`, `tampilan` (AgX
+  kuat/netral/lembut/datar/tajam, Filmic, Standard, hitam putih; eksposur, pendar, vinyet, saturasi), `lantai`,
+  `air` (bidang air 2.31 yang kini bisa diatur: `_air_bidang`), `podium` (bertingkat, bulat/kotak/segi6/segi8),
+  `benda` (bentuk K apa pun, boleh bercahaya), `pakai` (aset pustaka berkode sebagai hiasan), `gelembung`
+  (`air_gelembung` dengan jumlah/besar/warna), `lampu` (area, bulat, garis, sorot, titik, matahari; kuat 1 = lampu
+  utama di jarak berapa pun), `lampu_studio` (lembut, iklan, dramatis, atas, jendela), `gerak` / `goyang` /
+  `putar_terus` (benda panggung dan lampu). Perintah dicatat lalu dijalankan berurutan (latar & warna dulu). Kesalahan
+  ditulis sebagai `PANGGUNG_GALAT baris N: ...`; perintah lain tetap dibangun. Tanpa lampu dari kode: susunan lampu
+  iklan 2.31. Bahan baru: marmer, marmer_kusam, cermin, krom, satin, beludru, beton, pasir, akrilik, kaca_buram.
+  Produknya tidak terjangkau kode panggung.
+- **Kamera & gerak bebas**: bidikan boleh punya `jalur` (titik kunci posisi/arah pandang/lensa/fokus, lengkung
+  Catmull-Rom); gerak benda boleh `jalur` (titik kunci geseran/putaran/skala satu angka positif). `rapikan_koreo`
+  dengan kode panggung hanya membatasi angka yang mustahil; tanpa kode panggung (video lama) aturannya persis 2.31.
+- **Sebelum render panjang** (`promosi._siapkan_panggung`): mesin menyusun adegan tanpa render
+  (`galat_panggung`); kode yang melanggar pembatas atau gagal dijalankan dikirim balik ke Claude
+  (`perbaiki_aturan`, `perbaiki_panggung`, masing-masing paling banyak 2 kali); lalu 2-3 gambar uji cepat dilihat
+  Claude (`tinjau_panggung`), yang boleh mengganti kode panggungnya. Biasanya 2 panggilan Claude per video.
+- **Vinyet** dipasang aplikasi pada frame hasil render (`tampilan.json` dari mesin, `_vinyet`), sama di semua versi
+  Blender.
+- Video 2.31 ke bawah: `adegan_promosi` dan `rapikan_koreo` menghasilkan adegan yang sama persis (diuji, juga gambar
+  hasil render identik per piksel untuk panggung air dan studio polos). Render ulang tidak lagi bisa mengganti
+  panggung.
+
+#### Panggung "air & gelembung" Video Produk (versi 2.31)
+
+- **Pilihan panggung** (`promosi_studio.PANGGUNG`, disimpan di `minta["panggung"]`): `air` (bawaan video baru) atau
+  `polos` (studio 2.28-2.30). Video tanpa kunci itu = `polos`, jadi video lama tidak berubah. Render ulang boleh
+  mengganti panggung tanpa Claude (`cincin`/`konfeti` dibuang di panggung air oleh `adegan_promosi`).
+- **Mesin** (`build.py`, hanya bila `koreo["panggung"] == "air"`, penanda `AIR`): `air_palet` (semua warna set dari
+  satu `latar`, dibuat sedikit lebih berwarna bila pucat/kusam), `build_air_world` (gradasi yang dilihat kamera DAN
+  dipantulkan/dibiaskan), `air_panggung` (podium dua tingkat di bawah susunan, air = bidang luas "Tanah" dengan
+  riak di shader: riak tetap + paket gelombang tiap pendaratan dari `KOREO_S["guncang"]`, waktu = simpul Value yang
+  dianimasikan), `air_lampu` (kotak cahaya utama, dua lampu tepi, satu lampu atas; nama berawalan Depan/Tepi/Atas
+  supaya ikut `redup`), `air_gelembung` (±20 bola air bening yang diletakkan di tempat yang terlihat kamera; bola
+  yang menutupi produk dibuang: di bidikan penutup tidak boleh menyentuh persegi produk di layar, di bidikan lain
+  tidak boleh menutupi tengahnya; kamera tidak pernah menembus bola), efek baru `gelembung` (`kx_gelembung`).
+  Kamera tidak turun di bawah air. Warna: AgX "Punchy" (`tampilan: agx_kuat`); "Standard" membuat putih kemasan
+  terbakar.
+- **Sutradara**: `rancang_koreo(..., panggung="air")` menambahkan `AIR_TEKS` (warna latar nada sedang dari palet
+  produk, bidikan lebar 1,6-2,4 pada produk, bidikan penutup rendah dan lebar, tanpa cincin/konfeti).
+- **Perbaikan kamera** (semua video produk, juga studio polos): kamera dan datanya kini ber-Action sendiri
+  (`build_camera`, hanya bila `KOREO`). Sejak Blender 4.4 keduanya berbagi satu Action dan `_fcurves(cd)` hanya
+  melihat kurva objek, jadi lensa/fokus tidak ditahan di potongan bidikan: gambar terakhir sebelum potongan buram
+  oleh zoom ke lensa bidikan baru, dan peralihan `larut` memakai gambar buram itu setengah detik. Film biasa tidak
+  diubah.
+- Cycles diukur ±4x lebih lama daripada EEVEE di komputer tanpa kartu grafis dengan rupa hampir sama, jadi tidak
+  dipakai.
+
+#### Efek Video Produk yang lebih halus (versi 2.29)
+
+- **Bentuk efek** (`build.py`, hanya kode koreografi): `kx_mat` = bahan efek yang bentuk cahayanya dihitung per piksel
+  pada cakram datar (`_kx_cakram`), jadi tidak ada tepi tajam: `cincin` (pita melingkar yang memudar), `sinar`
+  (berkas yang memudar ke ujung dan ke samping), `titik` dan `bintang` (butir cahaya, selalu menghadap kamera lewat
+  `_kx_hadap`). `kilau` = pita cahaya miring yang menyapu produk (bukan bulatan). Sorot bertepi lembut; semua efek
+  menyala dan padam lebih landai. Guncangan kamera saat benda mendarat lebih pelan, sapuan kamera lebih lembut.
+- **Pendar** (`pasca_koreo`): cahaya yang lebih terang daripada putih kertas berpendar (compositor Glare/Bloom);
+  cetakan produk tidak diolah.
+- **Mutu** (`promosi_studio.MUTU_ATUR`): `halus` (bawaan: 1080p penuh, 30 gambar/detik, 12 sampel, buram gerak 2
+  langkah), `cepat` (720p diperbesar, 24 gambar/detik, seperti 2.28), `tinggi` (label "Tertinggi": mutu mesin
+  `tinggi`, 30 gambar/detik, 24 sampel). Mesin membaca kunci adegan `_skala` (ukuran render) selain `sampel` dan
+  `_blur_langkah`.
+- **Peralihan**: `larut` (gambar terakhir bidikan lama memudar setengah detik di atas bidikan baru; `_larut`), dan
+  kilat / gelap / buka / tutup dihitung dalam detik dengan naik-turun landai (`_kedip(koreo, durasi, fps)`).
+  `rapikan_koreo`: `sapu` dan `kilat` masing-masing paling banyak sekali (sisanya `larut`), efek cahaya paling
+  singkat 2 detik (`EFEK_MINIMAL`). Arahan sutradaranya (`KOREO_SYSTEM`) meminta tempo yang tenang.
 
 ### Gerak tokoh lebih halus
 

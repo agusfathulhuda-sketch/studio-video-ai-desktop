@@ -4,9 +4,12 @@ Dipanggil oleh "Studio Video AI.exe" (peluncur kecil) atau langsung:  pythonw de
 
 Cara kerjanya:
 - Server Flask yang sama dengan `app.py` berjalan di proses ini pada port lokal tersendiri (127.0.0.1 saja).
-- Jendelanya adalah jendela aplikasi Microsoft Edge (mode --app: tanpa bilah alamat, profil tersendiri). Edge ada di
-  semua Windows 10/11; kalau tidak ada dipakai Chrome, lalu browser bawaan.
-- Membuka aplikasi untuk kedua kalinya hanya membuka jendela baru ke server yang sudah berjalan.
+- Jendelanya adalah jendela Windows asli (pywebview + WebView2, mesin tampilan yang sudah ada di Windows 10/11),
+  dijalankan sebagai proses anak: `pythonw desktop.py --jendela <url>`. Kalau pywebview atau WebView2 tidak bisa
+  dipakai, proses anak keluar dengan kode 3 dan aplikasi memakai jendela aplikasi Microsoft Edge (mode --app), lalu
+  Chrome, lalu browser bawaan.
+- Membuka aplikasi untuk kedua kalinya hanya membuka jendela baru ke server yang sudah berjalan (lewat berkas tanda
+  pengaturan/jendela_baru, supaya proses utama mengawasi semua jendelanya).
 - Menutup jendela: kalau tidak ada yang sedang diproses, aplikasi berhenti. Kalau ada film/video yang masih diproses,
   pengguna ditanya: biarkan selesai di latar belakang (aplikasi berhenti sendiri sesudahnya) atau hentikan sekarang.
 
@@ -38,10 +41,11 @@ TITLE = "Studio Video AI"
 DATA = BASE / "pengaturan"
 LOCK = DATA / "desktop.lock"
 LOG = DATA / "desktop.log"
+MINTA = DATA / "jendela_baru"      # tanda dari pembukaan kedua: "buka satu jendela lagi"
 PORTS = range(5610, 5640)          # port lokal milik aplikasi desktop (server pengembangan `app.py` memakai 5000)
 FOLDER_ID = hashlib.sha1(str(BASE).lower().encode("utf-8")).hexdigest()[:16]     # sama dengan FOLDER_ID di app.py
 HEADLESS = os.environ.get("STUDIO_TANPA_JENDELA") == "1"
-STATE = {"proc": None}             # proses jendela (ditutup kalau aplikasi gagal dimuat)
+STATE = {"proc": None, "jendela": [], "edge": False}   # proses jendela asli yang diawasi; edge = pernah memakai Edge
 GRACE = float(os.environ.get("STUDIO_MASA_TUNGGU") or 60)   # detik menunggu kabar pertama dari jendela (diperpendek saat uji)
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 MB_OK, MB_YESNO, MB_ICONERROR, MB_ICONQUESTION, MB_TOPMOST, MB_SETFOREGROUND, IDYES = 0x0, 0x4, 0x10, 0x20, 0x40000, 0x10000, 6
@@ -131,11 +135,38 @@ def find_browser() -> str | None:
     return None
 
 
-def open_window(port: int) -> subprocess.Popen | None:
+def window_exe() -> str:
+    """Python tanpa konsol untuk proses jendela (pythonw.exe di sebelah python.exe kalau ada)."""
+    exe = Path(sys.executable)
+    w = exe.with_name("pythonw.exe")
+    return str(w if w.exists() else exe)
+
+
+def native_window(url: str) -> subprocess.Popen | None:
+    """Jendela Windows asli (pywebview) sebagai proses anak. None kalau pywebview tidak terpasang."""
+    import importlib.util
+    if importlib.util.find_spec("webview") is None:
+        return None
+    try:
+        proc = subprocess.Popen([window_exe(), str(BASE / "desktop.py"), "--jendela", url], cwd=str(BASE),
+                                creationflags=NO_WINDOW)
+    except OSError as e:
+        log(f"Jendela asli tidak bisa dijalankan: {e}")
+        return None
+    STATE["jendela"].append(proc)
+    return proc
+
+
+def open_window(port: int, asli: bool = True) -> subprocess.Popen | None:
     """Buka jendela aplikasi ke server di port ini. -> proses jendelanya (None kalau memakai browser bawaan)."""
     if HEADLESS:
         return None
     url = f"http://127.0.0.1:{port}/"
+    if asli and os.environ.get("STUDIO_JENDELA") != "edge":
+        proc = native_window(url)
+        if proc is not None:
+            return proc
+    STATE["edge"] = True
     exe = find_browser()
     if not exe:
         webbrowser.open(url)
@@ -192,15 +223,46 @@ def splash_server(port: int):
     return srv
 
 
+def window_main(url: str) -> int:
+    """Proses jendela: satu jendela Windows asli (WebView2) yang menampilkan aplikasinya. Kode 3 = tidak bisa,
+    proses utama lalu memakai jendela Edge."""
+    try:
+        import webview
+    except Exception:  # noqa: BLE001
+        traceback.print_exc()
+        return 3
+    try:
+        webview.settings["ALLOW_DOWNLOADS"] = True          # tombol Unduh MP4 dan ekspor kunci
+        webview.settings["ALLOW_FILE_URLS"] = False
+        webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True   # tautan ke situs lain dibuka di browser biasa
+        if (os.environ.get("STUDIO_UJI_CDP") or "").isdigit():     # hanya untuk uji otomatis (127.0.0.1)
+            webview.settings["REMOTE_DEBUGGING_PORT"] = int(os.environ["STUDIO_UJI_CDP"])
+        # penyimpanan jendela (pilihan bagian yang dilipat, dsb.) di folder pengguna Windows, bukan di folder aplikasi
+        simpan = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "StudioVideoAI" / "jendela-asli"
+        simpan.mkdir(parents=True, exist_ok=True)
+        webview.create_window(TITLE, url, width=1440, height=920, min_size=(1100, 700), maximized=True,
+                              background_color="#111214", text_select=True)
+        ikon = BASE / "static" / "ikon.ico"
+        webview.start(gui="edgechromium", private_mode=False, storage_path=str(simpan),
+                      icon=str(ikon) if ikon.exists() else None)
+    except Exception:  # noqa: BLE001 - WebView2 tidak ada / rusak
+        traceback.print_exc()
+        return 3
+    return 0
+
+
 def main() -> int:
     setup_log()
-    # ---- sudah berjalan (atau sedang dibuka)? cukup buka jendela baru ke server itu
+    # ---- sudah berjalan (atau sedang dibuka)? cukup minta proses utama membuka jendela baru
     if not only_one():
         for _ in range(40):
             port = running()
             if port:
                 log(f"Aplikasi sudah berjalan di port {port}: membuka jendela baru.")
-                open_window(port)
+                try:
+                    MINTA.write_text(str(time.time()), encoding="utf-8")
+                except OSError:
+                    open_window(port)
                 return 0
             time.sleep(1)
         message("Studio Video AI sedang dibuka tetapi belum siap. Tunggu sebentar lalu coba lagi.")
@@ -213,6 +275,7 @@ def main() -> int:
         open_window(dev)
         return 0
 
+    MINTA.unlink(missing_ok=True)       # tanda lama dari sesi sebelumnya
     port = free_port()
     log(f"Memulai {TITLE} (folder {BASE}, port {port}, python {sys.version.split()[0]}) ...")
     splash = splash_server(port)         # jendela langsung muncul dengan layar tunggu
@@ -232,7 +295,27 @@ def main() -> int:
     grace = time.time() + GRACE         # masa tunggu: jendela baru dibuka / komputer baru bangun dari tidur
 
     def window_open(now: float) -> bool:
-        if HEADLESS or now < grace:
+        nonlocal grace
+        if HEADLESS:
+            return True
+        # jendela asli: terbuka selama salah satu proses jendelanya masih hidup
+        hidup = []
+        for p in STATE["jendela"]:
+            code = p.poll()
+            if code is None:
+                hidup.append(p)
+            elif code == 3:
+                log("Jendela asli (WebView2) tidak bisa dipakai: memakai jendela Edge.")
+                open_window(port, asli=False)
+                grace = now + GRACE                 # beri waktu jendela Edge untuk terhubung
+            else:
+                log(f"Jendela ditutup (kode {code}).")
+        STATE["jendela"] = hidup
+        if hidup:
+            return True
+        if not STATE["edge"]:
+            return False
+        if now < grace:
             return True
         ping, bye = ws["ping"], ws["bye"]
         left = bool(ping) and bye >= ping           # halaman pamit dan belum ada kabar lagi sesudahnya
@@ -255,6 +338,9 @@ def main() -> int:
             if now - tick > 20:                     # jam melompat = komputer baru bangun dari tidur
                 grace = now + 90
             tick = now
+            if MINTA.exists():                      # aplikasi dibuka lagi: satu jendela baru
+                MINTA.unlink(missing_ok=True)
+                open_window(port)
             if window_open(now):
                 background = False
                 continue
@@ -289,12 +375,16 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    if len(sys.argv) >= 3 and sys.argv[1] == "--jendela":
+        setup_log()
+        os._exit(window_main(sys.argv[2]))
     try:
         code = main()
     except Exception as e:  # noqa: BLE001
         traceback.print_exc()
-        if STATE["proc"] is not None and STATE["proc"].poll() is None:
-            STATE["proc"].terminate()           # jangan tinggalkan jendela layar tunggu yang tidak akan pernah selesai
+        for p in [STATE["proc"], *STATE["jendela"]]:
+            if p is not None and p.poll() is None:
+                p.terminate()                   # jangan tinggalkan jendela layar tunggu yang tidak akan pernah selesai
         message(f"{TITLE} tidak bisa dibuka:\n\n{e}\n\nRincian ada di:\n{LOG}", MB_OK | MB_ICONERROR)
         code = 1
     os._exit(code)      # thread server (daemon) tidak perlu ditunggu

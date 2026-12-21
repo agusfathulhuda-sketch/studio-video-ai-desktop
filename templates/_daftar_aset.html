@@ -1,0 +1,59 @@
+{# Panel kiri ruang kerja Aset. Variabel: assets, others (boleh tidak ada), aktif ("jenis/id" yang dibuka, atau kosong). #}
+<aside class="pnl pustaka-pnl">
+  <div class="pnl-kepala">
+    <span class="judul"><svg><use href="#i-aset"/></svg>Aset</span>
+    <span class="spacer"></span>
+    <a class="btn small {{ 'primary' if not aktif }}" href="/aset" title="Tulis prompt aset baru"><svg><use href="#i-tambah"/></svg>Aset baru</a>
+  </div>
+  <div class="pnl-isi rapat">
+    {% if not assets %}<p class="pustaka-kosong-teks">Belum ada aset.</p>{% endif %}
+    <ul class="pustaka-daftar">
+      {% for a in assets %}
+      <li>
+        <a class="baris {{ 'aktif' if (a.jenis ~ '/' ~ a.id) == aktif }}" href="/aset/{{ a.jenis }}/{{ a.id }}" title="{{ a.nama }}">
+          <span class="gb tegak">{% if a.gambar %}<img src="{{ a.gambar }}" alt="" loading="lazy">{% else %}{{ '🧍' if a.jenis == 'tokoh' else '📦' }}{% endif %}</span>
+          <span class="tx"><b>{{ a.nama }}</b>
+            <span>{% if a.running %}<span class="chip run">dikerjakan…</span>
+              {% elif not a.jadi %}<span class="chip {{ 'bad' if a.gagal }}">{{ 'gagal' if a.gagal else 'belum jadi' }}</span>{% endif %}
+              {{ 'tokoh' if a.jenis == 'tokoh' else ('benda diam' if a.gerak == 'diam' else 'benda bergerak') }}{{ ' · realistis' if a.realis }}</span></span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% if others is defined and others %}
+    <div class="kelompok">Dari film sebelumnya ({{ others|length }})</div>
+    <input type="search" id="lain-cari" placeholder="cari nama…" class="aset-cari">
+    <ul class="lain-daftar" id="lain-daftar">
+      {% for o in others %}
+      <li data-cari="{{ (o.nama ~ ' ' ~ o.id ~ ' ' ~ o.deskripsi)|lower }}">
+        <span class="aset-lain-teks"><strong>{{ '🧍' if o.jenis == 'tokoh' else '📦' }} {{ o.nama }}</strong>
+          <span>{{ o.deskripsi }}</span></span>
+        <button type="button" class="btn small" data-ambil="{{ o.jenis }}:{{ o.id }}" title="Ambil ke pustaka supaya bisa diubah dan dipilih di film">Ambil</button>
+      </li>
+      {% endfor %}
+    </ul>
+    <script>
+    (function () {
+      var cari = document.getElementById('lain-cari');
+      if (cari) cari.addEventListener('input', function () {
+        var q = cari.value.trim().toLowerCase();
+        Array.prototype.forEach.call(document.querySelectorAll('#lain-daftar li'), function (li) {
+          li.hidden = !!q && li.dataset.cari.indexOf(q) < 0;
+        });
+      });
+      Array.prototype.forEach.call(document.querySelectorAll('button[data-ambil]'), function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.ambil.split(':');
+          btn.disabled = true;
+          fetch('/api/aset/ambil', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Studio': '1'},
+                                    body: JSON.stringify({jenis: p[0], id: p[1]})})
+            .then(function (r) { return r.json().then(function (d) { if (!r.ok || !d.ok) throw new Error(d.error || ('HTTP ' + r.status)); return d; }); })
+            .then(function (d) { location.href = d.url; })
+            .catch(function (e) { btn.disabled = false; alert(e.message); });
+        });
+      });
+    })();
+    </script>
+    {% endif %}
+  </div>
+</aside>

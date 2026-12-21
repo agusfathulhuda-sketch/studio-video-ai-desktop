@@ -1,6 +1,6 @@
 // Halaman satu aset (🧱 Aset): status pekerjaan, klip pratinjau, ubah dengan Claude, pengaturan langsung, versi.
 // Harus sama dengan APP_VERSION di app.py.
-const APP_VERSION = '2.26';
+const APP_VERSION = '2.34';
 const root = document.querySelector('.aset-hal');
 const jenis = root.dataset.jenis;
 const aid = root.dataset.id;
@@ -83,6 +83,50 @@ function renderMedia() {
     $('#no-video').textContent = aset.status.running ? 'Pratinjau sedang dibuat…' : 'Pratinjau belum ada.';
   }
   $('#usang').hidden = !aset.usang || !!aset.status.running;
+  const fp = $('#foto-panel');
+  if (fp) {      // aset realistis: foto studio + bagian-bagian susunannya
+    fp.hidden = !aset.realis;
+    const ada = !!aset.foto;
+    $('#foto-link').hidden = !ada;
+    $('#no-foto').hidden = ada;
+    if (ada) {
+      const src = `${aset.foto.url}?v=${aset.foto.v}`;
+      if ($('#foto').getAttribute('src') !== src) {
+        $('#foto').src = src;
+        $('#foto-link').href = src;
+      }
+    } else {
+      $('#no-foto').textContent = aset.status.running ? 'Foto studio dibuat setelah rancangannya selesai…' : 'Foto studio belum ada. Klik "Buat pratinjau lagi".';
+    }
+    const si = $('#sisi-info');
+    si.hidden = !(aset.sisi || []).length;
+    if (!si.hidden) si.textContent = `Dibuat dari foto depan dan foto sisi: ${aset.sisi.join(', ').toLowerCase()}.`;
+    const dv = aset.dari_video;
+    if (dv && dv.sisi && dv.sisi.length) {      // aset dari video produk: sebutkan sisi mana dari video, mana dari foto
+      const foto = [...(aset.acuan ? ['Depan'] : []), ...(aset.sisi || [])].filter(x => !dv.sisi.includes(x));
+      si.hidden = false;
+      si.textContent = `Sisi dari video: ${dv.sisi.join(', ').toLowerCase()}.` +
+        (foto.length ? ` Dari foto unggahan: ${foto.join(', ').toLowerCase()}.` : '');
+    }
+    $('#video-sisi-box').hidden = !(dv && dv.url);
+    if (dv && dv.url) {
+      const src = `${dv.url}?v=${dv.v}`;
+      if ($('#video-sisi').getAttribute('src') !== src) {
+        $('#video-sisi').src = src;
+        $('#video-sisi-link').href = src;
+      }
+    }
+    const kotak = $('#bagian');
+    kotak.replaceChildren();
+    for (const b of aset.bagian || []) {
+      const a = document.createElement('a');
+      a.className = 'chip';
+      a.href = `/aset/benda/${b.id}`;
+      a.textContent = b.nama;
+      kotak.append(a, ' ');
+    }
+    $('#bagian-box').hidden = !(aset.bagian || []).length;
+  }
   $('#title').textContent = aset.nama;
   $('#info-deskripsi').textContent = aset.deskripsi || '';
   if (jenis === 'benda') {

@@ -100,7 +100,8 @@ RESTART = ("Kode aplikasi sudah diperbarui setelah server ini dijalankan ({name}
 def stale_code() -> str | None:
     """Nama berkas kode (server, sutradara, katalog) yang berubah SETELAH proses ini mulai; None kalau tidak ada.
     studio3d/build.py tidak dihitung: mesin 3D dimuat baru oleh setiap proses Blender."""
-    files = [_ROOT / n for n in ("app.py", "films.py", "channel.py", "jobs.py", "config.py", "pustaka.py")]
+    files = [_ROOT / n for n in ("app.py", "films.py", "channel.py", "jobs.py", "config.py", "pustaka.py",
+                                   "promosi.py")]
     files += sorted((_ROOT / "agents").glob("*.py")) + [_ROOT / "studio3d" / "catalog.py"]
     for f in files:
         try:
@@ -610,8 +611,10 @@ def list_films() -> list[dict]:
         if not script and not info:
             continue
         final = _final(d, script)
+        pst = d / "adegan_01" / "poster.jpg"     # gambar kecil di daftar film (adegan pertama)
         out.append({"id": fid, "judul": (script or {}).get("judul") or info.get("nama") or fid,
                     "has_video": bool(final), **_run_state(fid),
+                    "poster": f"/film3d/{fid}/file/adegan_01/poster.jpg?v={int(pst.stat().st_mtime)}" if pst.exists() else "",
                     "otomatis": bool(info.get("otomatis")),
                     "waktu": final.stat().st_mtime if final else info.get("dibuat") or d.stat().st_mtime})
     return sorted(out, key=lambda f: f["waktu"], reverse=True)

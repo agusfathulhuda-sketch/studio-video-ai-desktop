@@ -1,0 +1,118 @@
+{# Panel kiri ruang kerja Film 3D: daftar film + saklar Lanjut otomatis. Dipakai film3d.html dan film3d_film.html.
+   Variabel: films, queue (boleh tidak ada), aktif (id film yang sedang dibuka, atau kosong). #}
+<aside class="pnl pustaka-pnl">
+  <div class="pnl-kepala">
+    <span class="judul"><svg><use href="#i-film"/></svg>Film</span>
+    <span class="spacer"></span>
+    <a class="btn small {{ 'primary' if not aktif }}" href="{{ url_for('film3d_page') }}" title="Tulis prompt film baru"><svg><use href="#i-tambah"/></svg>Film baru</a>
+  </div>
+  <div class="pnl-isi rapat">
+    {% if queue is defined and queue %}
+    <div class="antrean" id="antrean">
+      <label class="radio"><input type="checkbox" id="antrean-aktif" {{ 'checked' if queue.aktif }}>
+        <span><b>Lanjut otomatis</b> <a class="tanya" href="/panduan#lanjut-otomatis" title="Penjelasan di Panduan">?</a></span></label>
+      <div id="antrean-isi" class="ket"></div>
+      <button type="button" class="btn small" id="antrean-mulai" hidden>▶ Mulai antrean sekarang</button>
+    </div>
+    {% endif %}
+    {% if not films %}<p class="pustaka-kosong-teks">Belum ada film.<br>Tulis prompt di tengah untuk membuat yang pertama.</p>{% endif %}
+    <ul class="pustaka-daftar">
+      {% for f in films %}
+      <li>
+        <a class="baris {{ 'aktif' if f.id == aktif }}" href="{{ url_for('film3d_film', fid=f.id) }}" title="{{ f.judul }}">
+          <span class="gb tegak">{% if f.poster is defined and f.poster %}<img src="{{ f.poster }}" alt="" loading="lazy">{% else %}<svg><use href="#i-film"/></svg>{% endif %}</span>
+          <span class="tx"><b>{{ f.judul }}</b>
+            <span>{% if f.running %}<span class="chip run">{{ 'menjeda…' if f.menjeda else 'berjalan…' }}</span>
+              {% elif f.jeda %}<span class="chip">dijeda</span>
+              {% elif f.has_video %}<span class="chip ok">jadi</span>
+              {% else %}<span class="chip">belum jadi</span>{% endif %}
+              {{ f.id }}</span></span>
+        </a>
+        {% if (queue is defined and queue and (f.otomatis or not f.has_video)) or (f.running and f.bisa_jeda) %}
+        <div class="baris-aksi">
+          {% if queue is defined and queue and (f.otomatis or not f.has_video) %}
+          <label class="auto-izin" title="Izinkan film ini diteruskan sendiri oleh Lanjut otomatis"><input type="checkbox" data-auto="{{ f.id }}" {{ 'checked' if f.otomatis }}> otomatis</label>
+          {% endif %}
+          {% if f.running and f.bisa_jeda %}<button type="button" class="btn small" data-jeda="{{ f.id }}" data-batal="{{ '1' if f.menjeda }}" title="Hentikan dulu. Yang sudah jadi tersimpan; teruskan dengan Lanjutkan">{{ '↩ Batalkan jeda' if f.menjeda else '⏸ Jeda' }}</button>{% endif %}
+        </div>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</aside>
+{% if queue is defined and queue %}
+<script>
+(function () {   // Lanjut otomatis: saklar, daftar yang menunggu, izin tiap film, jeda dari daftar
+  var aktif = document.getElementById('antrean-aktif'), isi = document.getElementById('antrean-isi');
+  var mulai = document.getElementById('antrean-mulai');
+  if (!aktif) return;
+  function kirim(url, body) {
+    return fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Studio': '1'},
+                       body: JSON.stringify(body || {})}).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) {
+        if (!r.ok || d.ok === false) throw new Error(d.error || ('HTTP ' + r.status));
+        return d;
+      });
+    });
+  }
+  function nama(list) { return list.map(function (f) { return f.judul; }).join(', '); }
+  function tampil(q) {
+    aktif.checked = !!q.aktif;
+    var semua = q.menunggu || [];
+    var siap = semua.filter(function (f) { return !f.gagal && !f.running && !f.jeda; });
+    var gagal = semua.filter(function (f) { return f.gagal && !f.jeda; });
+    var jeda = semua.filter(function (f) { return f.jeda; });
+    var teks = [];
+    if (q.pesan) teks.push('⚠️ ' + q.pesan);
+    if (!q.aktif) {
+      teks.push(semua.length ? 'Mati. ' + semua.length + ' film belum selesai dan diizinkan.' : 'Mati.');
+    } else {
+      teks.push(q.sibuk ? 'Aktif. Sedang diproses: ' + q.sibuk + '.' : 'Aktif.');
+      teks.push(siap.length ? 'Menunggu (' + siap.length + '): ' + nama(siap) + '.' : 'Tidak ada film yang menunggu.');
+      if (gagal.length) teks.push('Dilewati karena gagal: ' + nama(gagal) + '.');
+      if (jeda.length) teks.push('Dijeda: ' + nama(jeda) + '.');
+    }
+    isi.textContent = teks.join(' ');
+    mulai.hidden = !(q.aktif && !q.sibuk && siap.length);
+  }
+  function segar() {
+    fetch('/api/antrean').then(function (r) { return r.json(); }).then(tampil).catch(function () {});
+  }
+  aktif.addEventListener('change', function () {
+    if (aktif.checked && !confirm('Nyalakan Lanjut otomatis?\n\nFilm yang belum selesai dan dicentang "otomatis" akan ' +
+        'dikerjakan satu per satu tanpa menunggu kamu klik Lanjutkan (memakai Claude dan kredit ElevenLabs seperti biasa).')) {
+      aktif.checked = false;
+      return;
+    }
+    kirim('/api/antrean', {aktif: aktif.checked}).then(function (d) {
+      tampil(d);
+      if (d.mulai) location.reload();
+    }).catch(function (e) { aktif.checked = !aktif.checked; alert(e.message); });
+  });
+  mulai.addEventListener('click', function () {
+    kirim('/api/antrean', {mulai: true}).then(function (d) {
+      tampil(d);
+      if (d.mulai) location.reload();
+    }).catch(function (e) { alert(e.message); });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('input[data-auto]'), function (c) {
+    c.addEventListener('change', function () {
+      kirim('/api/film3d/' + c.dataset.auto + '/otomatis', {izin: c.checked}).then(function (d) {
+        if (d.mulai) location.reload(); else segar();
+      }).catch(function (e) { c.checked = !c.checked; alert(e.message); });
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('button[data-jeda]'), function (b) {
+    b.addEventListener('click', function () {
+      b.disabled = true;
+      kirim('/api/film3d/' + b.dataset.jeda + '/jeda', {batal: b.dataset.batal === '1'})
+        .then(function () { setTimeout(function () { location.reload(); }, 1200); })
+        .catch(function (e) { b.disabled = false; alert(e.message); });
+    });
+  });
+  tampil({{ queue|tojson }});
+  setInterval(segar, 15000);
+})();
+</script>
+{% endif %}

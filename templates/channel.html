@@ -1,13 +1,12 @@
 {% extends "base.html" %}
 {% from "_settings.html" import settings_fields with context %}
 {% block title %}Channel Harian · Studio Video AI{% endblock %}
+{% block crumb %}<b>Channel Harian</b>{% endblock %}
 {% block content %}
+<div class="halaman"><div class="halaman-isi">
 <div class="channel">
   <section class="panel">
-    <h1>📅 Channel Harian <span class="muted small">Peristiwa masa lampau yang terjadi pada tanggal ini</span></h1>
-    <p class="hint">Setiap hari program mengambil daftar peristiwa pada tanggal itu dari Wikipedia. Claude memilih yang paling menarik
-      dan menulis naskah dari artikelnya, lalu videonya dibuat (bawaan: <b>animasi 3D</b>, sama dengan menu 🧊 Film 3D) dan
-      diupload ke YouTube pada jam tayang yang kamu atur.</p>
+    <h1>Channel Harian <span class="muted small">peristiwa masa lampau pada tanggal ini</span> <a class="tanya" href="/panduan#channel-harian" title="Penjelasan di Panduan">?</a></h1>
     <div class="ch-cards">
       <div class="ch-card">
         <span class="group-label">⏰ Jadwal otomatis (Windows)</span>
@@ -29,7 +28,7 @@
         </div>
         <div id="yt-hint" class="hint small"></div>
         <details class="yt-files" id="yt-client-box">
-          <summary class="small">🔑 Client ID &amp; Client secret <span id="yt-client-hint" class="hint"></span></summary>
+          <summary class="small">🔑 Client ID &amp; Client secret <span id="yt-client-hint" class="hint"></span> <a class="tanya" href="/panduan#youtube-hubungkan" title="Cara menghubungkan YouTube">?</a></summary>
           <form id="yt-client-form" autocomplete="off">
             <label class="small">Client ID
               <input type="text" id="yt-client-id" autocomplete="off" spellcheck="false"
@@ -39,10 +38,6 @@
             <div class="row-gap"><button class="btn small" type="submit">Simpan &amp; hubungkan</button></div>
             <div id="yt-client-msg" class="hint small"></div>
           </form>
-          <p class="hint small">Cukup dua isian ini (dari Google Cloud → Clients → client bertipe <b>Desktop app</b>).
-            Setelah disimpan, halaman login Google terbuka; begitu kamu klik Izinkan, aplikasi mengambil dan menyimpan
-            refresh token-nya sendiri. Tiap channel yang pernah login tersimpan di daftar, jadi bisa berganti channel
-            tanpa login ulang. Client secret tidak pernah ditampilkan lagi.</p>
         </details>
         <details class="yt-files">
           <summary class="small">📂 Punya berkas token / client secret? Unggah di sini</summary>
@@ -51,8 +46,6 @@
           <label class="small">Client secret dari Google Cloud (untuk login lewat tombol Hubungkan)
             <input type="file" id="yt-file-client" accept=".json,application/json"></label>
           <div id="yt-file-msg" class="hint small"></div>
-          <p class="hint small">Berkas disimpan hanya di komputer ini (folder <code>channel</code>) dan isinya tidak pernah
-            ditampilkan.</p>
         </details>
       </div>
       <div class="ch-card">
@@ -121,8 +114,6 @@
             </div>
             {% endfor %}
           </div>
-          <p class="hint small">Tombolnya membuka film itu tepat di bagian <b>Upload ke YouTube</b>: judul, deskripsi, dan tag
-            sudah terisi; isi <b>Jadwal tayang</b> kalau videonya mau tayang pada jam tertentu.</p>
           {% else %}
           <p class="hint">Belum ada film 3D yang selesai. Buat dulu di menu 🧊 Film 3D.</p>
           {% endif %}
@@ -156,8 +147,6 @@
             <label>Mode
               <select name="mode">{% for k, v in modes.items() %}<option value="{{ k }}" {{ 'selected' if ch.mode == k }}>{{ v }}</option>{% endfor %}</select>
             </label>
-            <p class="hint small">Video yang diupload sebelum jam tayang dijadwalkan tayang tepat di jam itu (komputer boleh mati).
-              Lewat dari jam tayang, video langsung tayang.</p>
 
             <h3>Format YouTube</h3>
             <label>Format judul (maks. 100 karakter)<input name="title_template" value="{{ ch.title_template }}"></label>
@@ -193,7 +182,6 @@
                Isian yang hanya dipakai salah satu jenis video disembunyikan oleh applyEngine() di static/channel.js. #}
             <label>Gaya gambar
               <select name="film_gaya">{% for k, v in (film_styles or {}).items() %}<option value="{{ k }}" {{ 'selected' if (ch.video.film_gaya or '') == k }}>{{ v }}</option>{% endfor %}</select>
-              <span class="hint small">Contoh tiap gaya: buka 🖼 di bawah formulir.</span>
             </label>
             <label>Teks di layar
               <span class="radio"><input type="checkbox" name="film_teks_layar" value="1" {{ 'checked' if ch.video.film_teks_layar }}>
@@ -207,7 +195,6 @@
             </label>
             <label>Jumlah latar minimal
               <input type="number" name="film_latar_min" min="2" max="{{ sets_max }}" step="1" placeholder="otomatis" value="{{ ch.video.film_latar_min or '' }}">
-              <span class="hint small">Paling sedikit berapa tempat berbeda yang tampil di video. Kosongkan kalau terserah Claude.</span>
             </label>
             <label>Kualitas render
               <select name="film_kualitas">{% for k, v in film_qualities.items() %}<option value="{{ k }}" {{ 'selected' if (ch.video.film_kualitas or 'standar') == k }}>{{ v }}</option>{% endfor %}</select>
@@ -216,7 +203,6 @@
             {% if film_motions is defined %}
             <label>Gerak tokoh
               <select name="film_gerak_tokoh">{% for k, v in film_motions.items() %}<option value="{{ k }}" {{ 'selected' if (ch.video.film_gerak_tokoh or '') == k }}>{{ v }}</option>{% endfor %}</select>
-              <span class="hint small">Halus = gerak orang lebih mengalir dan tidak patah-patah (render sedikit lebih lama).</span>
             </label>
             <div class="full" id="ch-pustaka">
               <span class="group-label">Aset dari pustaka (opsional)</span>
@@ -229,15 +215,12 @@
                 {% endfor %}
               </div>
               {% endif %}
-              <span class="hint small">Tokoh dan benda buatanmu di halaman <a href="/aset" target="_blank" rel="noopener">🧱 Aset</a>.
-                Yang dicentang dipakai di tiap film harian{% if not film_library %} (belum ada aset: buat dulu di halaman itu){% endif %}.</span>
+              <span class="hint small">Yang dicentang dipakai di tiap film harian{% if not film_library %} (belum ada aset: buat dulu di halaman <a href="/aset">Aset</a>){% endif %}.</span>
             </div>
             {% endif %}
             {% if film_sounds %}
             <label>Efek suara
               <select name="film_efek_suara">{% for k, v in film_sounds.items() %}<option value="{{ k }}" {{ 'selected' if (ch.video.film_efek_suara if ch.video.film_efek_suara is defined else 'sedang') == k }}>{{ v }}</option>{% endfor %}</select>
-              <span class="hint small">Suasana tempat dan bunyi kejadian (hujan, mesin, ledakan, sorak) di bawah narasi,
-                dibuat ElevenLabs. Bisa diubah lagi di halaman filmnya tanpa merender ulang.</span>
             </label>
             {% endif %}
             {% if film_musics is defined %}
@@ -246,21 +229,14 @@
                 <option value="">Tanpa backsound</option>
                 {% for m in film_musics %}<option value="{{ m }}" {{ 'selected' if ch.video.film_musik == m }}>{{ m }}</option>{% endfor %}
               </select>
-              <span class="hint small">Musik milikmu sendiri di belakang narasi tiap film harian. Musiknya diunggah
-                lewat formulir 🧊 Film 3D (atau taruh berkasnya di folder <code>assets</code>).</span>
             </label>
             <label>Volume backsound (0–100)
               <input type="number" name="film_musik_volume" min="0" max="100" step="5" value="{{ ch.video.film_musik_volume if ch.video.film_musik_volume is defined else 50 }}">
-              <span class="hint small">50 = takaran otomatis yang disarankan: musik mengecil sendiri selama narator
-                bicara. Lebih kecil = lebih pelan, lebih besar = lebih keras.</span>
+              <span class="hint small">50 = otomatis</span>
             </label>
             {% endif %}
-            <p class="hint small" id="ch-hint-3d">Isian <b>animasi 3D</b> di atas sama dengan formulir di halaman 🧊 Film 3D.
-              Film 3D selalu memakai suara ElevenLabs dan punya isian backsound sendiri, jadi sumber suara lain,
-              kecepatan bicara, dan musik latar 2D hanya muncul kalau jenis videonya 2D. <b>Nama akun / brand</b> pada film 3D hanya mengisi
-              kode <code>{brand}</code> di format judul dan deskripsi. Animasi 3D satu menit dibuat ±1 jam, jadi atur jam
-              proses cukup jauh sebelum jam tayang. Filmnya juga muncul di menu 🧊 Film 3D: pada mode
-              <i>tunggu persetujuan</i> kamu bisa menatanya ulang dulu sebelum klik Upload.</p>
+            <p class="hint small" id="ch-hint-3d">Isian animasi 3D sama dengan formulir Film 3D.
+              <a class="tanya" href="/panduan#channel-harian" title="Penjelasan di Panduan">?</a></p>
             <details class="contoh-gaya" id="ch-contoh-gaya"><summary>🖼 Lihat contoh tiap gaya gambar</summary>
               <img src="{{ url_for('static', filename='gaya_contoh.jpg', v=app_version) }}" loading="lazy"
                    alt="Adegan yang sama digambar dengan tiap gaya: realistis, flat, clay, sinematik, anime, cat air, isometrik, komik, kertas potong">
@@ -271,34 +247,9 @@
         </details>
       </section>
 
-      <section class="panel">
-        <details>
-          <summary><h2 class="inline">🔑 Cara menghubungkan YouTube</h2></summary>
-          <ol class="steps">
-            <li>Buka <b>console.cloud.google.com</b>, lalu buat proyek baru (mis. "Studio Video AI").</li>
-            <li><b>APIs &amp; Services → Library</b>, cari <b>YouTube Data API v3</b>, lalu klik <b>Enable</b>.</li>
-            <li><b>Google Auth Platform / OAuth consent screen</b>: pilih tipe <b>External</b> dan isi nama aplikasi serta email.
-              Setelah itu klik <b>Publish app</b> (status <i>In production</i>) supaya login tidak kedaluwarsa tiap 7 hari.</li>
-            <li><b>Clients → Create client</b>, pilih tipe <b>Desktop app</b>, lalu salin <b>Client ID</b> dan <b>Client secret</b>.</li>
-            <li>Ketik <b>Client ID</b> dan <b>Client secret</b>-nya di kartu YouTube (🔑), lalu klik
-              <b>Simpan &amp; hubungkan</b>: refresh token diambil dan disimpan aplikasi sendiri.</li>
-            <li>Cara lama (masih bisa): isi di file <code>.env</code>: <code>YOUTUBE_CLIENT_ID=...</code> dan <code>YOUTUBE_CLIENT_SECRET=...</code>,
-              lalu jalankan ulang <code>start.bat</code>.</li>
-            <li>Atau, tanpa mengedit <code>.env</code>: unggah berkas JSON client secret-nya lewat
-              <b>📂 Sudah punya client secret / token?</b> di kartu YouTube. Kalau kamu sudah punya <b>berkas token</b>
-              (daftar channel + refresh token dari alat lain), unggah berkas itu, pilih channel-nya, lalu klik
-              <b>Pakai channel ini</b>: tidak perlu login lagi.</li>
-            <li>Klik <b>Hubungkan YouTube</b> dan login dengan akun pemilik channel. Kalau muncul "Google hasn't verified this app",
-              klik <b>Advanced → Go to … (unsafe)</b>, lalu <b>Allow</b>. Peringatan ini normal untuk aplikasi pribadi.</li>
-            <li>Supaya video bisa langsung <b>publik</b>, ajukan audit lewat formulir
-              <a href="https://support.google.com/youtube/contact/yt_api_form" target="_blank" rel="noopener">YouTube API Services</a>.
-              Sebelum lolos audit, video yang diupload lewat API dikunci privat oleh YouTube. Selama itu pakai mode
-              <b>"Hanya siapkan"</b> dan upload sendiri lewat YouTube Studio.</li>
-          </ol>
-        </details>
-      </section>
     </aside>
   </div>
 </div>
+</div></div>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='channel.js', v=app_version) }}"></script>{% endblock %}

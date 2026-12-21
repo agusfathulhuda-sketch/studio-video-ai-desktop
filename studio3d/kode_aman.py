@@ -85,9 +85,12 @@ def lingkungan(K, benih=0) -> dict:
     return env
 
 
-def jalankan(kode: str, K, benih=0) -> None:
-    """Jalankan kode perancang benda dalam lingkungan terbatas. Melempar ValueError kalau kodenya melanggar aturan."""
+def jalankan(kode: str, K, benih=0, tambahan=None, nama="<benda>") -> None:
+    """Jalankan kode perancang benda dalam lingkungan terbatas. Melempar ValueError kalau kodenya melanggar aturan.
+    tambahan = nama lain yang boleh dipakai kodenya (kode panggung video produk: kotak alat panggung `P`)."""
     bad = periksa(kode)
     if bad:
         raise ValueError("kode perancang ditolak: " + "; ".join(bad))
-    exec(compile(kode, "<benda>", "exec"), lingkungan(K, benih))   # noqa: S102 - sudah dibatasi periksa() + lingkungan()
+    env = lingkungan(K, benih)
+    env.update(tambahan or {})
+    exec(compile(kode, nama, "exec"), env)   # noqa: S102 - sudah dibatasi periksa() + lingkungan()

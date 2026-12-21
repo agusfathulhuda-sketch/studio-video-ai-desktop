@@ -26,6 +26,7 @@ import config
 import films
 import jobs
 import kunci
+import promosi
 import pustaka
 from agents import assets as assets_store
 from agents import blender_agent, elevenlabs, image_agent, renderer, script_agent, youtube_agent
@@ -37,7 +38,7 @@ from projects_store import list_projects, new_project, project_dir, read_json, w
 
 # Naikkan setiap kali UI/JS berubah (samakan dengan APP_VERSION di static/project.js),
 # supaya halaman bisa mendeteksi kalau yang menjawab masih server versi lama.
-APP_VERSION = "2.26"
+APP_VERSION = "2.34"
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 ** 3  # total upload per request (klip video asli untuk Film 3D bisa besar)
@@ -168,7 +169,7 @@ def _local_only():
 @app.after_request
 def _own_frame_only(resp):
     """Halaman dan berkas aplikasi tidak boleh ditampilkan di dalam situs lain (bingkai, gambar, video sisipan)."""
-    resp.headers.setdefault("X-Frame-Options", "DENY")
+    resp.headers.setdefault("X-Frame-Options", "SAMEORIGIN")   # hanya laci Panduan milik aplikasi ini sendiri
     resp.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
     resp.headers.setdefault("Referrer-Policy", "same-origin")
     return resp
@@ -202,6 +203,7 @@ def inject_globals():
         "default_voice": DEFAULT_VOICE,
         "claude_model": kunci.opsi()["claude_model"],
         "desktop": bool(app.config.get("DESKTOP")),
+        "embed": request.args.get("embed") == "1",     # halaman Panduan di dalam laci: tanpa kerangka aplikasi
         "tts_model": OPENAI_TTS_MODEL,
         "image_model": OPENAI_IMAGE_MODEL,
         "app_version": APP_VERSION,
@@ -225,6 +227,12 @@ def api_version():
 window_state = {"ping": 0.0, "bye": 0.0}
 
 
+@app.get("/api/_aktivitas")
+def api_activity():
+    """Bilah status aplikasi: pekerjaan yang sedang berjalan di server ini."""
+    return jsonify({"aktif": busy_jobs()})
+
+
 @app.post("/api/_hidup")
 def api_alive():
     window_state["ping"] = time.time()
@@ -244,6 +252,8 @@ def busy_jobs() -> list[str]:
         out.append("Film 3D")
     if pustaka.busy():
         out.append("pembuatan aset")
+    if promosi.busy():
+        out.append("video produk")
     if jobs.running_any():
         out.append("video 2D")
     ch = channel.running()
@@ -1087,7 +1097,7 @@ def _aset(jenis: str, aid: str) -> dict:
 def _aset_form(errors=None, form=None):
     return render_template("aset.html", assets=pustaka.daftar(), others=pustaka.lainnya(), kinds=pustaka.JENIS,
                            motions=pustaka.GERAK, blender=bool(blender_agent.find_blender()), busy=pustaka.busy(),
-                           errors=errors or [], form=form or {})
+                           errors=errors or [], form=form or {}, sides=pustaka.S.SISI)
 
 
 @app.get("/aset")
@@ -1099,11 +1109,47 @@ def aset_page():
 def aset_create():
     f = request.form
     jenis = f.get("jenis") or ""
+    realis = jenis == "benda" and f.get("tampilan") == "realis"
+    up, tmp = (request.files.get("acuan") if realis else None), None
+    sisi: dict = {}
+    vid_up, vid_tmp = (request.files.get("video") if realis else None), None
+
+    def sementara(berkas, label):
+        """Gambar unggahan disimpan sementara (isinya diperiksa pustaka)."""
+        ext = Path(berkas.filename).suffix.lower()
+        if ext not in (".png", ".jpg", ".jpeg", ".webp"):
+            raise ValueError(f"{label} harus berkas PNG, JPG atau WebP.")
+        fd, nama_tmp = tempfile.mkstemp(suffix=ext, prefix="acuan_")
+        os.close(fd)
+        p = Path(nama_tmp)
+        berkas.save(p)
+        return p
+
     try:
+        if up is not None and up.filename:      # gambar acuan aset realistis
+            tmp = sementara(up, "Gambar acuan")
+        for k, label in (pustaka.S.SISI.items() if realis else ()):      # foto sisi lain produknya (2.28)
+            s_up = request.files.get(f"sisi_{k}")
+            if s_up is not None and s_up.filename:
+                sisi[k] = sementara(s_up, f"Foto sisi {label.lower()}")
+        if vid_up is not None and vid_up.filename:      # video produk berkeliling (2.30)
+            ext = Path(vid_up.filename).suffix.lower()
+            if ext not in pustaka.VS.VIDEO_EKSTENSI:
+                raise ValueError("Video produk harus berkas MP4, MOV, M4V, WebM, MKV, AVI atau 3GP.")
+            fd, nama_tmp = tempfile.mkstemp(suffix=ext, prefix="video_produk_")
+            os.close(fd)
+            vid_tmp = Path(nama_tmp)
+            vid_up.save(vid_tmp)
         aid = pustaka.buat(jenis, f.get("prompt", ""), f.get("nama", ""), f.get("gerak") or "bergerak",
-                           f.get("gerakan", ""))
+                           f.get("gerakan", ""), realis=realis, acuan=tmp,
+                           susunan=realis and f.get("lingkup") == "susunan", **({"sisi": sisi} if sisi else {}),
+                           **({"video": vid_tmp} if vid_tmp else {}))
     except ValueError as e:
         return _aset_form([str(e)], f), 400
+    finally:
+        for p in [tmp, vid_tmp, *sisi.values()]:
+            if p is not None:
+                p.unlink(missing_ok=True)
     err = pustaka.mulai(jenis, aid, "buat")
     if err:
         pustaka.catat(jenis, aid, f"Belum dimulai: {err}")
@@ -1113,7 +1159,7 @@ def aset_create():
 @app.get("/aset/<jenis>/<aid>")
 def aset_satu(jenis, aid):
     from studio3d import catalog
-    return render_template("aset_satu.html", a=_aset(jenis, aid), kat=catalog, motions=pustaka.GERAK)
+    return render_template("aset_satu.html", a=_aset(jenis, aid), kat=catalog, motions=pustaka.GERAK, assets=pustaka.daftar())
 
 
 @app.get("/api/aset/<jenis>/<aid>")
@@ -1184,6 +1230,99 @@ def aset_file(jenis, aid, name):
     return send_from_directory(pustaka.kerja(jenis, aid), name, max_age=0)
 
 
+# ----------------------------------------------------------------------------- Video Produk (aset realistis -> video)
+def _promosi(vid: str) -> dict:
+    try:
+        view = promosi.lihat(vid)
+    except ValueError:
+        abort(404)
+    if view is None:
+        abort(404)
+    return view
+
+
+def _promosi_form(errors=None, form=None):
+    from agents import promosi_studio
+    return render_template("promosi.html", assets=promosi.aset_pilihan(), videos=promosi.daftar(),
+                           shapes=promosi_studio.BENTUK, qualities=promosi_studio.MUTU,
+                           durations=promosi_studio.DURASI, blender=bool(blender_agent.find_blender()),
+                           busy=promosi.busy(), errors=errors or [], form=form or {})
+
+
+@app.get("/promosi")
+def promosi_page():
+    form = {}
+    dari = request.args.get("dari") or ""
+    if promosi.ID_RE.match(dari):          # "Buat versi lain": isian video itu dipakai lagi
+        m = promosi.read_json(promosi.kerja(dari) / "minta.json") or {}
+        form = {k: str(m.get(k) or "") for k in ("aset", "durasi", "bentuk", "catatan")}   # mutu: bawaan (Halus)
+    if request.args.get("aset"):
+        form["aset"] = request.args["aset"]
+    return _promosi_form(form=form)
+
+
+@app.post("/promosi")
+def promosi_create():
+    f = request.form
+    try:
+        vid = promosi.buat(f.get("aset", ""), f.get("durasi"), f.get("bentuk") or "tegak", f.get("mutu") or promosi.P.MUTU_BAWAAN,
+                           f.get("catatan", ""))
+    except ValueError as e:
+        return _promosi_form([str(e)], f), 400
+    err = promosi.mulai(vid, "buat")
+    if err:
+        promosi.catat(vid, f"Belum dimulai: {err}")
+    return redirect(f"/promosi/{vid}")
+
+
+@app.get("/promosi/<vid>")
+def promosi_satu(vid):
+    from agents import promosi_studio
+    return render_template("promosi_satu.html", v=_promosi(vid), qualities=promosi_studio.MUTU, videos=promosi.daftar(),
+                           durations=promosi_studio.DURASI, shapes=promosi_studio.BENTUK)
+
+
+@app.get("/api/promosi/<vid>")
+def api_promosi(vid):
+    return jsonify(_promosi(vid))
+
+
+@app.post("/api/promosi/<vid>/<aksi>")
+def api_promosi_do(vid, aksi):
+    _own_page()
+    _promosi(vid)
+    body = request.get_json(silent=True) or {}
+    err = None
+    try:
+        if aksi == "buat":            # coba lagi (Claude menulis koreografinya kalau belum ada, lalu render)
+            err = promosi.mulai(vid, "buat" if not promosi.lihat(vid)["koreo"] else "render")
+        elif aksi == "render":        # render ulang koreografi yang sama (tanpa Claude), boleh dengan mutu lain
+            err = promosi.mulai(vid, "render", mutu=str(body.get("mutu") or ""))
+        elif aksi == "batal":
+            promosi.batal(vid)
+        elif aksi == "hapus":
+            promosi.hapus(vid)
+            return jsonify({"ok": True, "hapus": True})
+        else:
+            abort(404)
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    if err:
+        return jsonify({"ok": False, "error": err, "video": promosi.lihat(vid)}), 409
+    return jsonify({"ok": True, "video": promosi.lihat(vid)})
+
+
+@app.get("/promosi/<vid>/file/<name>")
+def promosi_file(vid, name):
+    try:
+        ok = promosi.servable(vid, name)
+    except ValueError:
+        abort(404)
+    if not ok:
+        abort(404)
+    return send_from_directory(promosi.kerja(vid), name, max_age=0)
+
+
 @app.post("/api/aset3d/pratinjau")
 def aset3d_pratinjau():
     """Pratinjau satu aset 3D (.blend / .glb) di formulir Film 3D, sebelum film dibuat: gambarnya dari semua sisi,
@@ -1208,7 +1347,7 @@ def film3d_film(fid):
         films.posters(d)   # film buatan terminal: gambar kecil adegan dibuat saat pertama dibuka
     return render_template("film3d_film.html", fid=fid, film=films.view(fid), qualities=films.QUALITIES,
                            sounds=films.EFEK_SUARA, musics=films.music_files(), music_ext=films.MUSIK_EKSTENSI,
-                           music_max=films.MUSIK_MAKS_MB)
+                           music_max=films.MUSIK_MAKS_MB, films=films.list_films(), queue=films.queue_view())
 
 
 @app.get("/musik/<path:name>")

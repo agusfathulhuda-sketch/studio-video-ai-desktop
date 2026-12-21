@@ -636,6 +636,14 @@ COLOUR is painted per point of a shape. Paint BEFORE placing (gradients follow t
                                                                ripeness); skala = patches per meter; tajam > 3 = crisp
   .sisi(colour, arah=(x, y, z), kuat=0.6, tajam=1.5)          a blush on the side facing `arah` (red cheek of a fruit,
                                                                dark back and pale belly of an animal)
+  .gradasi([c1, c2, c3, ...], sumbu="z")                       several stops along the axis; [(0.0, c1), (0.7, c2), ...]
+                                                               places them (ripe fruit, a leaf dark at the base)
+  .melingkar(c_centre, c_rim, sumbu="z", dari=0, sampai=1)    centre-to-rim change across `sumbu` (a cut fruit's
+                                                               flesh, a tree ring, a flower's eye); a list of colours
+                                                               in place of c_centre = several rings
+  .lekuk(colour, kuat=0.5)   colour in creases, pits, wrinkles    .tonjol(colour, kuat=0.4)   colour on ridges, edges
+  K.campur(a, b, t=0.5)  a colour between two colours      K.atur_warna(c, terang=1.0, jenuh=1.0)  lighter/darker,
+                                                           more/less saturated (both return "#rrggbb")
 REGISTER every shape that should appear (nothing shows until registered):
   K.bagian(shape, colour, bahan="cat", sendi=None, kilap=None, bintik=None, skala_bintik=40)
     colour = base colour of the points you did not paint. bahan = the surface: __BAHAN__.
@@ -728,7 +736,8 @@ def _clean_kode(spec: dict, pid: str | None) -> dict:
         raise ValueError("; ".join(bad))
     out = {"id": _slug(pid or spec.get("id") or spec.get("nama") or "benda"),
            "nama": str(spec.get("nama") or "").strip()[:80], "deskripsi": str(spec.get("deskripsi") or "").strip()[:600],
-           "versi": 2, "kode": kode + "\n"}
+           "versi": 2, "kode": kode + "\n",
+           "warna_v": 2}      # 2.34: warna dicampur seperti yang dilihat mata (OKLab), titik dipadatkan untuk gradasi
     for key in ("lebar", "tinggi"):
         try:
             out[key] = round(min(400.0, max(0.02, float(spec.get(key) or 0.5))), 3)

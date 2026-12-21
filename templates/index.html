@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% from "_settings.html" import settings_fields with context %}
+{% block crumb %}<b>Video 2D</b><span class="sep">/</span><b>Video baru</b>{% endblock %}
 {% block content %}
+<div class="halaman"><div class="halaman-isi">
 <div class="layout">
   <section class="panel">
     <h1>Video baru</h1>
@@ -41,6 +43,7 @@
     </ul>
   </section>
 </div>
+</div></div>
 {% endblock %}
 {% block scripts %}
 <script>

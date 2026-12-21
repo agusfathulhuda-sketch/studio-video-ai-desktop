@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ a.nama }} · Aset{% endblock %}
+{% block crumb %}<a href="/aset">Aset</a><span class="sep">/</span><b>{{ a.nama }}</b>{% endblock %}
+{% macro tanya(bagian) %}<a class="tanya" href="/panduan#{{ bagian }}" title="Penjelasan di Panduan">?</a>{% endmacro %}
 {% macro geser(kunci, label, lo, hi, nilai, langkah=0.01) %}
-<label class="aset-geser">{{ label }} <output></output>
+<label class="aset-geser"><span>{{ label }} <output></output></span>
   <input type="range" data-k="{{ kunci }}" min="{{ lo }}" max="{{ hi }}" step="{{ langkah }}" value="{{ nilai }}">
 </label>
 {% endmacro %}
@@ -11,156 +13,165 @@
 </label>
 {% endmacro %}
 {% block content %}
-<div class="film aset-hal" data-jenis="{{ a.jenis }}" data-id="{{ a.id }}">
-  <section class="panel status-panel">
-    <div class="status-head">
+<div class="ws aset-hal" data-jenis="{{ a.jenis }}" data-id="{{ a.id }}">
+  {% set aktif = a.jenis ~ '/' ~ a.id %}{% include "_daftar_aset.html" %}
+
+  <section class="pnl penampil">
+    <div class="pnl-kepala penampil-kepala">
       <h1 id="title">{{ a.nama }}</h1>
-      <div class="pipeline">
-        <a class="btn" href="/aset">← Semua aset</a>
-        <button class="btn primary" id="coba-lagi" hidden>▶ Coba lagi</button>
-      </div>
+      <span class="chip" id="info-jenis">{{ a.jenis_label }}</span>
+      <span class="spacer"></span>
+      <button class="btn small primary" id="coba-lagi" hidden>▶ Coba lagi</button>
+    </div>
+    <div class="layar"><video id="video" controls loop muted playsinline hidden></video>
+      <div id="no-video" class="hint">Pratinjau belum ada.</div></div>
+    <div class="penampil-alat">
+      {% if a.jenis == 'tokoh' %}
+      <label>Aksi di akhir klip
+        <select id="coba">{% for k in a.aksi_coba %}<option value="{{ k }}" {{ 'selected' if k == 'tepuk_tangan' }}>{{ k|replace('_', ' ') }}</option>{% endfor %}</select>
+      </label>
+      {% endif %}
+      <button class="btn small" id="pratinjau">🎞 Buat pratinjau lagi</button>
+      <span class="ket">tanpa Claude · {{ '±2–3 menit' if a.jenis == 'tokoh' else '±1–2 menit' }}</span>
+      <span class="ket" id="usang" hidden style="color:var(--warn)">⚠️ Pratinjau ini dibuat sebelum perubahan terakhir.</span>
+    </div>
+    <div class="kerjabar">
+      <div class="baris-status"><span id="state" class="chip">siap</span><span id="message"></span>
+        <span id="elapsed" class="muted small"></span></div>
+      <div class="progress"><div id="bar"></div></div>
+      <details class="log"><summary>Log</summary><pre id="log"></pre></details>
     </div>
     <div id="aset-error" class="notice" hidden></div>
-    <div class="progress"><div id="bar"></div></div>
-    <div class="status-line"><span id="state" class="chip">siap</span> <span id="message"></span>
-      <span id="elapsed" class="muted small"></span></div>
-    <details class="log"><summary>Log</summary><pre id="log"></pre></details>
   </section>
 
-  <div class="layout wide">
-    <div class="main-col">
-      <section class="panel" id="ubah-panel">
-        <h2>✏️ Ubah dengan Claude <span class="muted small">(bentuk, warna, bagian, gerakan)</span></h2>
-        <p class="hint">Tulis apa yang ingin diubah; yang tidak kamu sebut tetap seperti sekarang. Claude melihat aset
-          saat ini, mengubah rancangannya, lalu Blender membuat pratinjau baru (±4–8 menit). Rancangan sebelumnya
-          tersimpan sebagai versi dan bisa dikembalikan.</p>
-        <label><span>Yang ingin diubah</span>
-          <textarea id="catatan" rows="3" maxlength="3000" placeholder="{{ 'contoh: kepalanya lebih besar dan lebih bulat, telinganya lebih panjang, tambahkan jubah merah yang berkibar, sepatunya jadi bot cokelat' if a.jenis == 'tokoh' else 'contoh: rodanya lebih besar, catnya jadi hijau tua dengan karat di tepinya, tambahkan cerobong yang lebih tinggi, pintunya bisa berayun' }}"></textarea>
+  <aside class="pnl">
+    <div class="pnl-kepala"><span class="judul"><svg><use href="#i-kilau"/></svg>Perubahan</span>{{ tanya('pustaka-aset') }}</div>
+    <div class="pnl-isi sec-wadah">
+      <div class="sec-isi ubah-kotak" id="ubah-panel" style="padding-top:12px">
+        <label><span>Ubah dengan Claude <span class="muted">(bentuk, warna, bagian, gerakan)</span></span>
+          <textarea id="catatan" rows="5" maxlength="3000" data-kirim="ubah" placeholder="{{ 'contoh: kepalanya lebih besar dan lebih bulat, tambahkan jubah merah yang berkibar, sepatunya jadi bot cokelat' if a.jenis == 'tokoh' else 'contoh: rodanya lebih besar, catnya jadi hijau tua dengan karat di tepinya, pintunya bisa berayun' }}"></textarea>
         </label>
         {% if a.jenis == 'benda' %}
-        <div class="aset-jenis" id="ubah-gerak">
+        <div class="seg" id="ubah-gerak">
           {% for key, label in motions.items()|reverse %}
-          <label class="radio"><input type="radio" name="ubah_gerak" value="{{ key }}" {{ 'checked' if (a.gerak or 'bergerak') == key }}> {{ label }}</label>
+          <label><input type="radio" name="ubah_gerak" value="{{ key }}" {{ 'checked' if (a.gerak or 'bergerak') == key }}>{{ label }}</label>
           {% endfor %}
         </div>
-        <label id="ubah-gerakan-box"><span>Gerakan yang kamu mau <span class="muted small">(opsional)</span></span>
-          <input id="ubah-gerakan" maxlength="1000" value="{{ a.gerakan }}" placeholder="contoh: baling-balingnya berputar pelan, benderanya berkibar">
+        <label id="ubah-gerakan-box"><span>Gerakan yang kamu mau <span class="muted">(opsional)</span></span>
+          <input id="ubah-gerakan" maxlength="1000" value="{{ a.gerakan }}" placeholder="contoh: baling-balingnya berputar pelan">
         </label>
         {% endif %}
-        <div class="actions"><button class="btn primary" id="ubah">✏️ Ubah aset</button></div>
-      </section>
+        <button class="btn primary besar" id="ubah"><svg><use href="#i-kilau"/></svg>Ubah aset</button>
+        <span class="ket">Yang tidak disebut tetap seperti sekarang. Versi sebelumnya tersimpan dan bisa dikembalikan.</span>
+      </div>
 
       {% if a.jenis == 'benda' %}
-      <section class="panel" id="gerak-panel" hidden>
-        <h2>🎛️ Gerakan <span class="muted small">(langsung, tanpa Claude)</span></h2>
-        <div class="aset-jenis">
-          <label class="radio"><input type="radio" name="atur_diam" value="0"> Benda bergerak</label>
-          <label class="radio"><input type="radio" name="atur_diam" value="1"> Benda diam</label>
+      <details class="sec" id="foto-panel" hidden open data-ingat="foto">
+        <summary>Foto studio {{ tanya('aset-realistis') }}</summary>
+        <div class="sec-isi">
+          <a id="foto-link" target="_blank" rel="noopener" hidden title="Klik untuk memperbesar"><img id="foto" class="foto-studio" alt="Foto studio aset ini"></a>
+          <div id="no-foto" class="ket"></div>
+          <p class="ket" id="sisi-info" hidden></p>
+          <div id="video-sisi-box" hidden>
+            <span class="group-label">Sisi yang diambil dari video {{ tanya('aset-video') }}</span>
+            <a id="video-sisi-link" target="_blank" rel="noopener"><img id="video-sisi" class="foto-studio" alt="Sisi produk yang diambil dari video"></a>
+          </div>
+          <div id="bagian-box" hidden><span class="group-label">Benda di dalam susunan ini</span><div id="bagian"></div></div>
+          <a class="btn block" href="/promosi?aset={{ a.id }}"><svg><use href="#i-produk"/></svg>Buat video produk dari aset ini</a>
         </div>
-        <div id="gerak-isi">
-          <label class="aset-geser">Kecepatan semua gerakan <output></output>
-            <input type="range" id="atur-cepat" min="0.2" max="3" step="0.05" value="1">
-          </label>
-          <div id="sendi-daftar" class="sendi-daftar"></div>
+      </details>
+
+      <details class="sec" id="gerak-panel" hidden data-ingat="gerak">
+        <summary>Atur gerakan <span class="muted">tanpa Claude</span></summary>
+        <div class="sec-isi">
+          <div class="seg">
+            <label><input type="radio" name="atur_diam" value="0">Bergerak</label>
+            <label><input type="radio" name="atur_diam" value="1">Diam</label>
+          </div>
+          <div id="gerak-isi">
+            <label class="aset-geser"><span>Kecepatan semua gerakan <output></output></span>
+              <input type="range" id="atur-cepat" min="0.2" max="3" step="0.05" value="1">
+            </label>
+            <div id="sendi-daftar" class="sendi-daftar"></div>
+          </div>
+          <p class="ket" id="gerak-kosong" hidden>Belum ada bagian yang bisa bergerak. Minta gerakannya lewat kotak
+            Ubah dengan Claude (pilih Benda bergerak).</p>
+          <button class="btn primary" id="atur-simpan">💾 Simpan &amp; lihat</button>
+          <span class="ket">Besar gerak 1 = seperti rancangan Claude; 0 = tidak bergerak; 2 = dua kali lebih lebar.</span>
         </div>
-        <p class="hint small" id="gerak-kosong" hidden>Rancangan benda ini belum punya bagian yang bisa bergerak. Tulis
-          gerakan yang kamu mau di kotak <b>Ubah dengan Claude</b> di atas (pilih <i>Benda bergerak</i>) supaya Claude
-          menambahkannya.</p>
-        <div class="actions"><button class="btn primary" id="atur-simpan">💾 Simpan &amp; lihat</button></div>
-        <p class="hint small">Besar gerak 1 = seperti rancangan Claude; 0 = bagian itu tidak bergerak; 2 = dua kali
-          lebih lebar. Pratinjau dibuat ulang setelah disimpan (±1–2 menit).</p>
-      </section>
+      </details>
       {% endif %}
 
       {% if a.jenis == 'tokoh' and a.tokoh is defined %}
-      <section class="panel" id="tokoh-panel">
-        <h2>🎛️ Bentuk &amp; gerak <span class="muted small">(langsung, tanpa Claude)</span></h2>
-        <div class="grid" id="tokoh-isian">
-          <label>Nama<input data-k="nama" maxlength="80" value="{{ a.nama }}"></label>
-          {{ pilih('usia', 'Usia', kat.USIA, a.tokoh.usia) }}
-          {{ pilih('badan', 'Badan', kat.BADAN, a.tokoh.badan) }}
-          {{ geser('tinggi', 'Tinggi badan', 0.8, 1.2, a.tokoh.tinggi) }}
-          <h3 class="full">Kepala &amp; wajah</h3>
-          {{ pilih('bentuk.kepala', 'Bentuk kepala', kat.KEPALA_BENTUK, a.tokoh.bentuk.kepala) }}
-          {{ geser('bentuk.kepala_ukuran', 'Ukuran kepala', 0.7, 1.7, a.tokoh.bentuk.kepala_ukuran) }}
-          {{ pilih('mata.gaya', 'Mata', kat.MATA_GAYA, a.tokoh.mata.gaya) }}
-          {{ geser('mata.ukuran', 'Ukuran mata', 0.6, 1.7, a.tokoh.mata.ukuran) }}
-          {{ pilih('hidung', 'Hidung', kat.HIDUNG_BENTUK, a.tokoh.hidung) }}
-          {{ pilih('telinga', 'Telinga', kat.TELINGA_BENTUK, a.tokoh.telinga) }}
-          {{ pilih('rambut.model', 'Rambut', kat.RAMBUT, a.tokoh.rambut.model) }}
-          <div class="aset-warna">
-            <label>Kulit<input type="color" data-k="kulit" value="{{ a.tokoh.kulit }}"></label>
-            <label>Rambut<input type="color" data-k="rambut.warna" value="{{ a.tokoh.rambut.warna }}"></label>
-            <label>Mata<input type="color" data-k="mata.warna" value="{{ a.tokoh.mata.warna }}"></label>
+      <details class="sec" id="tokoh-panel" data-ingat="tokoh">
+        <summary>Atur bentuk &amp; gerak <span class="muted">tanpa Claude</span></summary>
+        <div class="sec-isi">
+          <div class="tokoh-grid" id="tokoh-isian">
+            <label class="full">Nama<input data-k="nama" maxlength="80" value="{{ a.nama }}"></label>
+            {{ pilih('usia', 'Usia', kat.USIA, a.tokoh.usia) }}
+            {{ pilih('badan', 'Badan', kat.BADAN, a.tokoh.badan) }}
+            <div class="full">{{ geser('tinggi', 'Tinggi badan', 0.8, 1.2, a.tokoh.tinggi) }}</div>
+            <h3>Kepala &amp; wajah</h3>
+            {{ pilih('bentuk.kepala', 'Bentuk kepala', kat.KEPALA_BENTUK, a.tokoh.bentuk.kepala) }}
+            {{ geser('bentuk.kepala_ukuran', 'Ukuran kepala', 0.7, 1.7, a.tokoh.bentuk.kepala_ukuran) }}
+            {{ pilih('mata.gaya', 'Mata', kat.MATA_GAYA, a.tokoh.mata.gaya) }}
+            {{ geser('mata.ukuran', 'Ukuran mata', 0.6, 1.7, a.tokoh.mata.ukuran) }}
+            {{ pilih('hidung', 'Hidung', kat.HIDUNG_BENTUK, a.tokoh.hidung) }}
+            {{ pilih('telinga', 'Telinga', kat.TELINGA_BENTUK, a.tokoh.telinga) }}
+            {{ pilih('rambut.model', 'Rambut', kat.RAMBUT, a.tokoh.rambut.model) }}
+            <div class="aset-warna full">
+              <label>Kulit<input type="color" data-k="kulit" value="{{ a.tokoh.kulit }}"></label>
+              <label>Rambut<input type="color" data-k="rambut.warna" value="{{ a.tokoh.rambut.warna }}"></label>
+              <label>Mata<input type="color" data-k="mata.warna" value="{{ a.tokoh.mata.warna }}"></label>
+            </div>
+            <h3>Badan</h3>
+            {% for k, v in kat.BENTUK_ANGKA.items() %}{% if k != 'kepala_ukuran' %}
+            {{ geser('bentuk.' ~ k, v[2]|capitalize, v[0], v[1], a.tokoh.bentuk[k]) }}
+            {% endif %}{% endfor %}
+            {{ pilih('bawahan.model', 'Bawahan', kat.BAWAHAN, a.tokoh.bawahan.model) }}
+            <div class="aset-warna full">
+              <label>Baju<input type="color" data-k="baju.warna" value="{{ a.tokoh.baju.warna }}"></label>
+              <label>Bawahan<input type="color" data-k="bawahan.warna" value="{{ a.tokoh.bawahan.warna }}"></label>
+              <label>Sepatu<input type="color" data-k="sepatu" value="{{ a.tokoh.sepatu }}"></label>
+            </div>
+            <h3>Gerak</h3>
+            <div class="full">{{ geser('gerak.halus', 'Kehalusan gerak (0 sigap · 1 sangat lembut)', 0, 1, a.tokoh.gerak.halus) }}</div>
+            {{ geser('gerak.tempo', 'Tempo isyarat', 0.6, 1.5, a.tokoh.gerak.tempo) }}
+            {{ geser('gerak.ayun', 'Ayunan lengan', 0, 2, a.tokoh.gerak.ayun) }}
+            {{ geser('gerak.langkah', 'Panjang langkah', 0.5, 1.4, a.tokoh.gerak.langkah) }}
           </div>
-          <h3 class="full">Badan</h3>
-          {% for k, v in kat.BENTUK_ANGKA.items() %}{% if k != 'kepala_ukuran' %}
-          {{ geser('bentuk.' ~ k, v[2]|capitalize, v[0], v[1], a.tokoh.bentuk[k]) }}
-          {% endif %}{% endfor %}
-          {{ pilih('bawahan.model', 'Bawahan', kat.BAWAHAN, a.tokoh.bawahan.model) }}
-          <div class="aset-warna">
-            <label>Baju<input type="color" data-k="baju.warna" value="{{ a.tokoh.baju.warna }}"></label>
-            <label>Bawahan<input type="color" data-k="bawahan.warna" value="{{ a.tokoh.bawahan.warna }}"></label>
-            <label>Sepatu<input type="color" data-k="sepatu" value="{{ a.tokoh.sepatu }}"></label>
-          </div>
-          <h3 class="full">Gerak</h3>
-          {{ geser('gerak.halus', 'Kehalusan gerak (0 sigap · 1 sangat lembut)', 0, 1, a.tokoh.gerak.halus) }}
-          {{ geser('gerak.tempo', 'Tempo isyarat (kecil = lambat)', 0.6, 1.5, a.tokoh.gerak.tempo) }}
-          {{ geser('gerak.ayun', 'Ayunan lengan saat berjalan', 0, 2, a.tokoh.gerak.ayun) }}
-          {{ geser('gerak.langkah', 'Panjang langkah', 0.5, 1.4, a.tokoh.gerak.langkah) }}
+          <button class="btn primary" id="atur-simpan">💾 Simpan &amp; lihat</button>
+          <span class="ket">{% if a.pahatan %}Bagian pahatan (kepala hewan, helm, ekor, jubah) diubah lewat kotak Ubah dengan Claude. {% endif %}Penutup kepala, motif baju, aksesori, kumis dan kacamata juga lewat kotak itu.</span>
         </div>
-        <div class="actions"><button class="btn primary" id="atur-simpan">💾 Simpan &amp; lihat</button></div>
-        <p class="hint small">{% if a.pahatan %}Tokoh ini punya bagian pahatan buatan Claude (misalnya kepala hewan,
-          helm, ekor, jubah): bagian itu diubah lewat kotak <b>Ubah dengan Claude</b>. {% endif %}Penutup kepala, motif
-          baju, aksesori, kumis dan kacamata juga diubah lewat kotak itu. Pratinjau dibuat ulang setelah disimpan
-          (±2–3 menit).</p>
-      </section>
+      </details>
       {% endif %}
 
-      <section class="panel" id="riwayat-panel" hidden>
-        <h2>Riwayat &amp; versi</h2>
-        <div id="riwayat" class="f-history"></div>
-        <div id="versi" class="aset-versi"></div>
-      </section>
-    </div>
+      <details class="sec" id="riwayat-panel" hidden data-ingat="riwayat">
+        <summary>Riwayat &amp; versi</summary>
+        <div class="sec-isi">
+          <div id="riwayat" class="f-history"></div>
+          <div id="versi" class="aset-versi"></div>
+        </div>
+      </details>
 
-    <aside class="side">
-      <section class="panel">
-        <h2>Pratinjau</h2>
-        <div class="phone aset-layar"><video id="video" controls loop muted playsinline hidden></video>
-          <div id="no-video" class="hint">Pratinjau belum ada.</div></div>
-        <p class="hint small" id="usang" hidden>⚠️ Pratinjau ini dibuat sebelum perubahan terakhir. Klik tombol di bawah
-          untuk membuatnya lagi.</p>
-        {% if a.jenis == 'tokoh' %}
-        <label>Aksi yang dicoba di akhir klip
-          <select id="coba">{% for k in a.aksi_coba %}<option value="{{ k }}" {{ 'selected' if k == 'tepuk_tangan' }}>{{ k|replace('_', ' ') }}</option>{% endfor %}</select>
-        </label>
-        {% endif %}
-        <button class="btn block" id="pratinjau">🎞️ Buat pratinjau lagi</button>
-        <p class="hint small">{% if a.jenis == 'tokoh' %}Tokohnya menyapa, berjalan, bicara, lalu melakukan aksi yang
-          kamu pilih, sambil kamera mengitarinya.{% else %}Kamera mengitari bendanya; bagian yang bergerak terlihat
-          bergerak.{% endif %} Tanpa Claude, {{ '±2–3 menit' if a.jenis == 'tokoh' else '±1–2 menit' }}.</p>
-      </section>
-
-      <section class="panel">
-        <details open>
-          <summary><h2 class="inline">ℹ️ Info</h2></summary>
+      <details class="sec" data-ingat="info">
+        <summary>Info aset</summary>
+        <div class="sec-isi">
           <dl class="f-info">
-            <dt>Jenis</dt><dd id="info-jenis">{{ a.jenis_label }}</dd>
             <dt>Id</dt><dd><code>{{ a.id }}</code></dd>
             <dt>Berkas</dt><dd><code>studio3d/{{ 'characters' if a.jenis == 'tokoh' else 'props' }}/{{ a.id }}.json</code></dd>
             <dt>Deskripsi</dt><dd id="info-deskripsi">{{ a.deskripsi }}</dd>
             {% if a.jenis == 'benda' %}<dt>Ukuran</dt><dd id="info-ukuran"></dd>{% endif %}
-            <dt>Prompt awal</dt><dd><div class="f-story f-prompt" id="prompt-awal">{{ a.prompt }}</div>
-              <button type="button" class="btn small" id="prompt-salin">📋 Salin prompt</button></dd>
           </dl>
-          <p class="hint small">Dipakai di film: centang aset ini di isian <b>Aset dari pustaka</b> pada formulir
-            🧊 Film 3D. Film yang sudah jadi tidak ikut berubah kalau aset ini diubah.</p>
-          <button class="btn block" id="hapus">🗑️ Hapus aset ini</button>
-        </details>
-      </section>
-    </aside>
-  </div>
+          <span class="group-label">Prompt awal</span>
+          <div class="f-story f-prompt" id="prompt-awal">{{ a.prompt }}</div>
+          <button type="button" class="btn small" id="prompt-salin">📋 Salin prompt</button>
+          <span class="ket">Pakai di film: centang aset ini di Aset dari pustaka pada formulir Film 3D. Film yang sudah jadi tidak ikut berubah.</span>
+          <button class="btn block bahaya" id="hapus">🗑 Hapus aset ini</button>
+        </div>
+      </details>
+    </div>
+  </aside>
 </div>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='aset.js', v=app_version) }}"></script>{% endblock %}

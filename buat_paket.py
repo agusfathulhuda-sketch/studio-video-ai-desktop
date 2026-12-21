@@ -33,7 +33,7 @@ EXE = f"{NAMA}.exe"
 BAT = f"{NAMA} (cadangan).bat"
 
 KODE_BERKAS = ["app.py", "channel.py", "config.py", "daily.py", "desktop.py", "film3d.py", "films.py", "jobs.py",
-               "kunci.py", "projects_store.py", "pustaka.py", "siapkan_manusia.py", "uji3d.py", "requirements.txt", "README.md",
+               "kunci.py", "projects_store.py", "promosi.py", "pustaka.py", "siapkan_manusia.py", "uji3d.py", "requirements.txt", "README.md",
                "PANDUAN_TIM.md", ".env.example"]
 KODE_FOLDER = ["agents", "templates", "static", "alat"]
 # pengaturan NON-rahasia dari .env yang ikut ke paket (kunci/token tidak pernah)
@@ -43,6 +43,11 @@ ENV_BOLEH = ["SCRIPT_PROVIDER", "CLAUDE_MODEL", "CLAUDE_EFFORT", "ELEVENLABS_MOD
 # folder yang tidak pernah masuk zip (data pribadi / hasil kerja kalau paket sempat dijalankan di PC ini)
 PRIBADI = ("pengaturan/", "projects/", "channel/", "studio3d/out/", "assets/")
 BERAT = ("runtime/", "blender/", "ffmpeg/", "remotion/node_modules/", "studio3d/manusia/")
+# Pustaka Python yang baru dipakai sesudah paket lengkap terakhir dibagikan: ikut juga di zip pembaruan (--kode), supaya
+# PC tim mendapatkannya tanpa mengunduh paket lengkap lagi. 2.33: jendela Windows asli (pywebview + pythonnet).
+PUSTAKA_BARU = ("webview", "pythonnet", "clr.py", "clr_loader", "proxy_tools", "bottle.py",
+                "pywebview-*.dist-info", "pythonnet-*.dist-info", "clr_loader-*.dist-info", "proxy_tools-*.dist-info",
+                "bottle-*.dist-info")
 
 
 def kata(msg: str) -> None:
@@ -264,6 +269,24 @@ def salin_python(out: Path, ulang: bool) -> None:
     (dst / "_lengkap").write_text(sys.version, encoding="utf-8")
 
 
+def salin_pustaka_baru(out: Path) -> list[str]:
+    """Salin PUSTAKA_BARU ke runtime paket (juga saat --kode). -> jalur relatifnya (untuk zip pembaruan)."""
+    sp = Path(sys.prefix) / "Lib" / "site-packages"
+    dst = out / "runtime" / "python" / "Lib" / "site-packages"
+    if not dst.exists():
+        return []
+    hasil = []
+    for pola in PUSTAKA_BARU:
+        for src in sp.glob(pola):
+            tujuan = dst / src.name
+            if src.is_dir():
+                robo(src, tujuan, xd=["__pycache__"])
+            else:
+                shutil.copy2(src, tujuan)
+            hasil.append(tujuan.relative_to(out).as_posix())
+    return hasil
+
+
 def salin_node(out: Path, ulang: bool) -> None:
     dst = out / "runtime" / "node"
     if perlu(dst, "node.exe", ulang):
@@ -395,14 +418,23 @@ def data_pribadi(out: Path) -> list[str]:
     return ada
 
 
-def buat_zip(out: Path, dest: Path, hanya_kode: bool = False) -> None:
+def buat_zip(out: Path, dest: Path, hanya_kode: bool = False, tambahan: tuple = ()) -> None:
     kata(f"  menulis {dest.name} ...")
     tmp = dest.with_suffix(".zip.tmp")
     n = 0
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=5, allowZip64=True) as z:
         for d, dirs, files in os.walk(out):
             rel = Path(d).relative_to(out).as_posix() + "/"
-            if rel != "./" and (rel.startswith(PRIBADI) or (hanya_kode and rel.startswith(BERAT))):
+            ikut = any(rel == t + "/" or rel.startswith(t + "/") for t in tambahan)
+            if not ikut and hanya_kode and rel.startswith(BERAT) and any(t.startswith(rel) for t in tambahan):
+                # folder di atas pustaka baru: hanya berkas yang memang termasuk pustaka baru
+                for f in files:
+                    if (rel + f) in tambahan:
+                        z.write(Path(d) / f, rel + f)
+                        n += 1
+                dirs[:] = [x for x in dirs if any(t == rel + x or t.startswith(rel + x + "/") for t in tambahan)]
+                continue
+            if rel != "./" and not ikut and (rel.startswith(PRIBADI) or (hanya_kode and rel.startswith(BERAT))):
                 dirs[:] = []
                 continue
             dirs[:] = [x for x in dirs if x != "__pycache__"]
@@ -429,6 +461,9 @@ def main() -> None:
     kata(f"Paket {NAMA} versi {v} -> {OUT}")
     salin_kode(OUT)
     kata("  kode aplikasi: selesai")
+    baru = salin_pustaka_baru(OUT)
+    if baru:
+        kata(f"  pustaka Python baru: {len(baru)} bagian")
     if not a.kode:
         salin_python(OUT, a.ulang)
         salin_node(OUT, a.ulang)
@@ -438,7 +473,7 @@ def main() -> None:
             salin_manusia(OUT, a.ulang)
     periksa(OUT)
     if a.kode:
-        buat_zip(OUT, DIST / f"Pembaruan-{v}.zip", hanya_kode=True)
+        buat_zip(OUT, DIST / f"Pembaruan-{v}.zip", hanya_kode=True, tambahan=tuple(baru))
     elif a.zip:
         buat_zip(OUT, DIST / f"Studio-Video-AI-{v}.zip")
     kata(f"Selesai dalam {time.time() - t0:.0f} detik. Ukuran folder: {ukuran(OUT) / 1e3:.2f} GB")

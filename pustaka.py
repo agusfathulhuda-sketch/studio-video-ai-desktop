@@ -11,6 +11,9 @@ Folder kerja tiap aset: studio3d/out/aset_<jenis>_<id>/
   aset.json      permintaan saat aset dibuat (prompt awal, pilihan)
   status.json    status pekerjaan terakhir
   putar.mp4      klip pratinjau (kamera mengitari aset), lihat.jpg = gambar sampulnya
+  foto.jpg       aset REALISTIS: foto studionya (Cycles); susunan.json = rencana + bagian yang sudah jadi
+Aset realistis (benda, 2.27): berkasnya membawa "realis": true, "latar" (warna latar studio) dan, kalau memakai gambar
+acuan pengguna, "gambar": {"acuan": "<berkas>"} (berkasnya di studio3d/props/gambar/, isinya tidak pernah diubah).
   versi/NN.json  rancangan sebelum tiap perubahan (bisa dikembalikan)
 Satu pekerjaan aset dalam satu waktu; boleh berjalan bersamaan dengan film (hanya lebih lambat)."""
 import copy
@@ -25,6 +28,7 @@ from pathlib import Path
 
 from agents import aset_studio as S
 from agents import blender_agent as B
+from agents import video_sisi as VS
 from projects_store import process_alive, read_json, write_json
 from studio3d import catalog
 
@@ -32,7 +36,7 @@ JENIS = {"tokoh": "Tokoh", "benda": "Benda"}
 GERAK = {"diam": "Benda diam", "bergerak": "Benda bergerak"}
 MODES = {"buat": "Membuat aset", "ubah": "Mengubah aset", "pratinjau": "Membuat pratinjau"}
 ID_RE = re.compile(r"^[a-z0-9_]{1,30}$")
-BERKAS = ("putar.mp4", "lihat.jpg")          # berkas folder kerja yang boleh dibuka halaman
+BERKAS = ("putar.mp4", "lihat.jpg", "foto.jpg", "dari_video.jpg")   # berkas folder kerja yang boleh dibuka halaman
 PROMPT_MAKS = 4000
 CATATAN_MAKS = 3000
 VERSI_MAKS = 40
@@ -194,7 +198,7 @@ def _baris(jenis: str, spec: dict) -> dict:
     return {"jenis": jenis, "id": aid, "kunci": _kunci(jenis, aid), "nama": spec.get("nama") or aid,
             "deskripsi": spec.get("deskripsi") or "", "gerak": m.get("gerak") or "", "gambar": _gambar(jenis, aid),
             "waktu": m.get("diubah") or m.get("dibuat") or 0, "jadi": True,
-            "running": status(jenis, aid)["running"]}
+            "running": status(jenis, aid)["running"], "realis": bool(spec.get("realis"))}
 
 
 def _pustaka(jenis: str) -> list[dict]:
@@ -325,6 +329,24 @@ def lihat(jenis: str, aid: str) -> dict | None:
         "status": status(jenis, aid), "sibuk": busy(), "blender": bool(B.find_blender()),
         "aksi_coba": [a for a in S.AKSI_COBA if a in catalog.AKSI],
     }
+    if jenis == "benda" and (spec or minta).get("realis"):
+        foto = d / "foto.jpg"
+        out["realis"] = True
+        out["susunan"] = bool(m.get("bagian") or minta.get("susunan"))
+        out["foto"] = ({"url": f"/aset/{jenis}/{aid}/file/foto.jpg", "v": int(foto.stat().st_mtime)}
+                       if foto.exists() else None)
+        out["acuan"] = bool(((spec or {}).get("gambar") or {}).get("acuan") or minta.get("acuan"))
+        sisi = [S.SISI[k] for k in S.SISI if k in ((spec or {}).get("gambar") or minta.get("sisi") or {})]
+        if sisi:
+            out["sisi"] = sisi
+        dv = d / "dari_video.jpg"
+        if minta.get("video"):       # dibuat dari video produk (2.30)
+            out["dari_video"] = {"url": f"/aset/{jenis}/{aid}/file/dari_video.jpg", "v": int(dv.stat().st_mtime),
+                                 "sisi": [VS.SISI_SEMUA[k] for k in VS.SISI_SEMUA if k in (minta.get("video_sisi") or [])]
+                                 } if dv.exists() else {"url": None, "sisi": []}
+        out["bagian"] = [{"id": b, "nama": (muat("benda", b) or {}).get("nama") or b}
+                         for b in m.get("bagian") or [] if ID_RE.match(str(b)) and berkas("benda", b).exists()]
+        out["induk"] = m.get("induk") if ID_RE.match(str(m.get("induk") or "")) else None
     if spec and jenis == "benda":
         atur = spec.get("atur") if isinstance(spec.get("atur"), dict) else {}
         sendi = _sendi_view(spec)
@@ -362,21 +384,95 @@ def _id_baru(jenis: str, nama: str, prompt: str) -> str:
     return aid
 
 
-def buat(jenis: str, prompt: str, nama: str = "", gerak: str = "bergerak", gerakan: str = "") -> str:
-    """Daftarkan aset baru (folder kerja + aset.json). Mengembalikan id-nya; pekerjaannya dimulai dengan mulai()."""
+def buat(jenis: str, prompt: str, nama: str = "", gerak: str = "bergerak", gerakan: str = "", realis: bool = False,
+         acuan=None, susunan: bool = False, sisi: dict | None = None, video=None) -> str:
+    """Daftarkan aset baru (folder kerja + aset.json). Mengembalikan id-nya; pekerjaannya dimulai dengan mulai().
+    realis = benda REALISTIS untuk foto studio; acuan = berkas gambar acuan pengguna (disalin ke pustaka apa adanya);
+    susunan = seluruh isi gambar acuan dibuat (produk + benda di sekitarnya) lalu disusun jadi satu benda."""
     if jenis not in JENIS:
         raise ValueError("Jenis aset tidak dikenal")
     prompt = (prompt or "").strip()[:PROMPT_MAKS]
-    if not prompt:
+    if not prompt and not (video and realis and jenis == "benda"):
         raise ValueError("Tulis dulu aset apa yang ingin dibuat.")
+    realis = bool(realis) and jenis == "benda"
+    susunan = realis and bool(susunan)
+    sisi = {k: v for k, v in (sisi or {}).items() if k in S.SISI and v} if realis else {}
+    video = Path(video) if (video and realis) else None
+    if video is not None:        # video produk berkeliling (2.30): sisi yang tidak difoto diambil dari videonya
+        if susunan:
+            raise ValueError("Video produk hanya untuk \"Satu benda\", bukan \"Seluruh isi gambar\".")
+        VS.periksa(video)         # ValueError kalau videonya tidak bisa dipakai
+        prompt = prompt or "Produk dari video"
+    if sisi and not acuan and video is None:
+        raise ValueError("Foto sisi lain butuh gambar acuan: isi dulu Gambar acuan dengan foto DEPAN produknya.")
+    if susunan and not acuan:
+        raise ValueError("Pilihan \"Seluruh isi gambar\" butuh gambar acuan. Unggah gambarnya dulu.")
     aid = _id_baru(jenis, nama, prompt)
+    minta = {"id": aid, "jenis": jenis, "nama": (nama or "").strip()[:80], "prompt": prompt,
+             "gerak": (gerak if gerak in GERAK else "bergerak") if jenis == "benda" else "",
+             "gerakan": (gerakan or "").strip()[:1000] if jenis == "benda" else "",
+             "dibuat": time.time()}
+    if realis:
+        minta["realis"] = True
+        if acuan:
+            minta["acuan"] = S.siapkan_acuan(Path(acuan), aid)["nama"]    # ValueError kalau bukan gambar
+        if sisi:          # foto sisi lain produknya (belakang, kiri, kanan, atas, bawah)
+            minta["sisi"] = {}
+            try:
+                for k in S.SISI:
+                    if k in sisi:
+                        minta["sisi"][k] = S.siapkan_acuan(Path(sisi[k]), aid, k)["nama"]
+            except ValueError as e:      # satu foto ditolak: yang sudah tersalin untuk aset ini dibuang lagi
+                for n_ in [minta.get("acuan"), *minta["sisi"].values()]:
+                    _buang_gambar(n_)
+                raise ValueError(f"Foto sisi {S.SISI[k].lower()}: {e}") from e
+        if susunan:
+            minta.update(susunan=True, gerak="diam", gerakan="")
     d = kerja(jenis, aid)
     d.mkdir(parents=True)
-    write_json(d / "aset.json", {"id": aid, "jenis": jenis, "nama": (nama or "").strip()[:80], "prompt": prompt,
-                                 "gerak": (gerak if gerak in GERAK else "bergerak") if jenis == "benda" else "",
-                                 "gerakan": (gerakan or "").strip()[:1000] if jenis == "benda" else "",
-                                 "dibuat": time.time()})
+    if video is not None:
+        minta["video"] = "video_produk" + video.suffix.lower()
+        try:
+            shutil.copy2(video, d / minta["video"])
+        except OSError as e:
+            shutil.rmtree(d, ignore_errors=True)
+            for n_ in [minta.get("acuan"), *(minta.get("sisi") or {}).values()]:
+                _buang_gambar(n_)
+            raise ValueError(f"Video produknya tidak bisa disimpan: {e}") from e
+    write_json(d / "aset.json", minta)
     return aid
+
+
+def _dari_video(aid: str, minta: dict, d: Path, log, tahap) -> None:
+    """Langkah video produk sebelum asetnya dirancang: gambar tiap sisi diambil dari video (2 panggilan Claude),
+    diluruskan, lalu dicatat sebagai gambar acuan (depan) dan foto sisi. Foto unggahan pengguna tetap diutamakan.
+    Sekali berhasil tidak diulang (minta["video_sisi"])."""
+    if not minta.get("video") or "video_sisi" in minta:
+        return
+    video = d / str(minta["video"])
+    if not video.is_file():
+        raise RuntimeError("Video produk aset ini tidak ditemukan lagi. Buat asetnya lagi dari halaman Aset.")
+    punya = set(minta.get("sisi") or {}) | ({"depan"} if minta.get("acuan") else set())
+    hasil = VS.dari_video(video, d / "video", "" if minta.get("prompt") == "Produk dari video" else minta["prompt"],
+                          punya, log, tahap)
+    baru = []
+    try:
+        for k, v in hasil["sisi"].items():
+            if k == "depan":
+                minta["acuan"] = S.siapkan_acuan(v["berkas"], aid)["nama"]
+            else:
+                minta.setdefault("sisi", {})[k] = S.siapkan_acuan(v["berkas"], aid, k)["nama"]
+            baru.append(k)
+    except ValueError as e:
+        raise RuntimeError(f"Gambar sisi dari video tidak bisa dipakai: {e}") from e
+    if hasil.get("lembar"):
+        shutil.copy2(hasil["lembar"], d / "dari_video.jpg")
+    if minta.get("prompt") == "Produk dari video" and hasil.get("deskripsi"):
+        minta["prompt"] = hasil["deskripsi"]
+    if not minta.get("nama") and hasil.get("nama"):
+        minta["nama"] = hasil["nama"]
+    minta["video_sisi"] = baru
+    write_json(d / "aset.json", minta)
 
 
 def mulai(jenis: str, aid: str, mode: str, **params) -> str | None:
@@ -410,6 +506,95 @@ def _meta_baru(jenis: str, minta: dict) -> dict:
     if jenis == "benda":
         m.update(gerak=minta.get("gerak") or "bergerak", gerakan=minta.get("gerakan") or "", sendi=[])
     return m
+
+
+def _acuan_minta(nama: str | None, tempel: bool = True, sisi: dict | None = None) -> dict | None:
+    """Gambar acuan sebuah permintaan aset realistis (None kalau permintaannya tanpa gambar)."""
+    if not nama:
+        return None
+    a = S.acuan_benda({"gambar": {"acuan": nama}})
+    if a is None:
+        raise RuntimeError("Gambar acuan aset ini tidak ditemukan lagi. Buat asetnya lagi dari halaman Aset.")
+    a = dict(a, tempel=tempel)
+    if sisi:
+        a["sisi"] = S.sisi_benda(sisi)
+    return a
+
+
+def _buat_realis(aid: str, minta: dict, d: Path, log, tahap) -> dict:
+    """Aset REALISTIS. Satu benda: langsung dirancang. Susunan (seluruh isi gambar acuan): Claude mendaftar benda di
+    gambar, tiap benda dibuat sebagai aset sendiri (tersimpan di pustaka, bisa dipakai lagi), lalu semuanya disusun
+    menjadi satu benda. Yang sudah jadi tidak dibuat ulang kalau pekerjaan diulang (susunan.json)."""
+    gerak, gerakan = minta.get("gerak") or "bergerak", minta.get("gerakan") or ""
+    if not minta.get("susunan"):
+        return S.rancang_benda(minta["prompt"], aid, gerak, gerakan, d / "periksa", log, tahap, realis=True,
+                               acuan=_acuan_minta(minta.get("acuan"), sisi=minta.get("sisi")))
+    acuan = _acuan_minta(minta.get("acuan"), sisi=minta.get("sisi"))
+    if acuan is None:
+        raise RuntimeError("Susunan butuh gambar acuan.")
+    cat = read_json(d / "susunan.json") or {}
+    if not (isinstance(cat.get("rencana"), dict) and cat["rencana"].get("benda")):
+        tahap(0.01, "Claude mempelajari gambar acuan ...")
+        cat = {"rencana": S.rencana_susunan(minta["prompt"], acuan), "selesai": {}}
+        write_json(d / "susunan.json", cat)
+    rencana = cat["rencana"]
+    daftar = rencana["benda"]
+    log("Benda di gambar: " + ", ".join(it["nama"] for it in daftar))
+    porsi, bagian = 0.72 / len(daftar), []
+    for i, it in enumerate(daftar):
+        sid = (cat.get("selesai") or {}).get(it["id"])
+        sp = muat("benda", sid) if sid and ID_RE.match(str(sid)) else None
+        if not sp:
+            sid = _id_baru("benda", it["nama"], it["prompt"])
+
+            def sub(frac, msg="", awal=0.03 + porsi * i, label=f"[{i + 1}/{len(daftar)} {it['nama']}] "):
+                tahap(awal + porsi * min(max(frac, 0.0), 1.0), (label + msg) if msg else "")
+
+            hasil = S.rancang_benda(it["prompt"], sid, "diam", "", d / "periksa", log, sub, realis=True,
+                                    acuan=dict(acuan, tempel=bool(it.get("cetak")),
+                                               sisi=(acuan.get("sisi") or []) if it.get("cetak") else []))
+            sp = dict(hasil["spec"], id=sid, nama=it["nama"], latar=rencana["latar"])
+            sp["studio"] = dict(_meta_baru("benda", {"prompt": it["prompt"], "gerak": "diam"}), sendi=hasil["sendi"],
+                                induk=aid)
+            if hasil["sendi"]:
+                sp["atur"] = {"diam": True}
+            _simpan("benda", sp)
+            S.buang_calon(sid)
+            cat.setdefault("selesai", {})[it["id"]] = sid
+            write_json(d / "susunan.json", cat)
+            log(f"Bagian '{it['nama']}' tersimpan di pustaka.")
+            try:      # foto studio kecil sebagai sampulnya di halaman Aset
+                kd = kerja("benda", sid)
+                kd.mkdir(parents=True, exist_ok=True)
+                sub(0.97, "Blender memotret hasilnya ...")
+                shutil.copy2(S.foto_studio(sp, kd, log=lambda _m: None, sampel=96), kd / "lihat.jpg")
+            except Exception as e:   # noqa: BLE001 - tanpa sampul pun bagiannya tetap terpakai
+                log(f"WARNING sampul '{it['nama']}' gagal dibuat: {str(e).strip().splitlines()[-1][:160]}")
+        bagian.append(sp)
+    tambahan = S.teks_susunan(rencana, bagian)
+    hasil = S.rancang_benda(minta["prompt"], aid, "diam", "", d / "periksa", log,
+                            lambda frac, msg="": tahap(0.75 + 0.25 * min(max(frac, 0.0), 1.0),
+                                                       ("[susunan] " + msg) if msg else ""),
+                            realis=True, acuan=dict(acuan, sisi=[], rasio=rencana.get("rasio") or 1.0),
+                            tambahan=tambahan)
+    hasil["spec"].update(latar=rencana["latar"], rasio=rencana.get("rasio") or 1.0)
+    hasil.update(tambahan=tambahan, bagian=[sp["id"] for sp in bagian])
+    return hasil
+
+
+def _buang_gambar(nama: str | None) -> None:
+    """Hapus gambar acuan dari pustaka kalau tidak ada benda lain yang masih memakainya."""
+    if not nama or not re.fullmatch(r"[a-z0-9_]{1,40}\.(?:png|jpg|jpeg)", str(nama)):
+        return
+    for f in B.PROP_DIR.glob("*.json"):
+        dd = read_json(f)
+        if isinstance(dd, dict) and isinstance(dd.get("gambar"), dict) and nama in dd["gambar"].values():
+            return
+        if isinstance(dd, dict) and dd.get("lihat_acuan") == nama:      # bagian susunan masih memakainya
+            return
+    (B.PROP_DIR / "gambar" / nama).unlink(missing_ok=True)
+    for ekor in (".lihat.jpg", ".kisi.jpg"):
+        (B.OUT_DIR / "acuan" / (Path(nama).stem + ekor)).unlink(missing_ok=True)
 
 
 def _riwayat(m: dict, catatan: str, ringkasan: list[str], cara: str) -> None:
@@ -465,12 +650,24 @@ def _run(jenis: str, aid: str, mode: str, params: dict) -> None:
                     spec["nama"] = minta["nama"]
                 spec["studio"] = _meta_baru(jenis, minta)
             else:
-                hasil = S.rancang_benda(minta["prompt"], aid, minta.get("gerak") or "bergerak", minta.get("gerakan") or "",
-                                        d / "periksa", log, tahap)
+                if minta.get("realis"):
+                    if minta.get("video") and "video_sisi" not in minta:
+                        _dari_video(aid, minta, d, log,
+                                    lambda frac, msg="": tahap(0.12 * min(max(frac, 0.0), 1.0), msg))
+                        tahap_awal = tahap
+
+                        def tahap(frac, msg="", _t=tahap_awal):   # noqa: F811 - sisa pekerjaan sesudah langkah video
+                            _t(0.12 + 0.88 * min(max(frac, 0.0), 1.0), msg)
+                    hasil = _buat_realis(aid, minta, d, log, tahap)
+                else:
+                    hasil = S.rancang_benda(minta["prompt"], aid, minta.get("gerak") or "bergerak",
+                                            minta.get("gerakan") or "", d / "periksa", log, tahap)
                 spec = hasil["spec"]
                 if minta.get("nama"):
                     spec["nama"] = minta["nama"]
                 spec["studio"] = dict(_meta_baru(jenis, minta), sendi=hasil["sendi"])
+                if hasil.get("bagian"):
+                    spec["studio"].update(tambahan=hasil["tambahan"], bagian=hasil["bagian"])
                 if minta.get("gerak") == "diam" and hasil["sendi"]:
                     spec["atur"] = {"diam": True}   # diminta diam: sendi yang terlanjur dibuat tidak digerakkan
             spec["id"] = aid
@@ -666,11 +863,21 @@ def hapus(jenis: str, aid: str) -> None:
     spec, path = muat(jenis, aid), berkas(jenis, aid)
     if spec and not milik_aset(spec):
         raise ValueError("Tokoh/benda ini dibuat oleh film, bukan halaman Aset, jadi tidak dihapus dari sini.")
+    gambar, sisi = None, []
+    if jenis == "benda":
+        minta = read_json(kerja(jenis, aid) / "aset.json") or {}
+        punya = (spec or {}).get("gambar") if isinstance((spec or {}).get("gambar"), dict) else {}
+        gambar = punya.get("acuan") or minta.get("acuan")
+        sisi = [n for k, n in {**(minta.get("sisi") if isinstance(minta.get("sisi"), dict) else {}), **punya}.items()
+                if k in S.SISI]
     if spec:
         keep = B.OUT_DIR / "aset_terhapus"
         keep.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, keep / f"{jenis}_{aid}_{int(time.time())}.json")
         path.unlink(missing_ok=True)
     shutil.rmtree(kerja(jenis, aid), ignore_errors=True)
+    _buang_gambar(gambar)
+    for n_ in sisi:
+        _buang_gambar(n_)
     with _lock:
         _status.pop(_kunci(jenis, aid), None)

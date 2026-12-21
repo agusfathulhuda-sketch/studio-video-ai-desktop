@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Video Produk · Studio Video AI{% endblock %}
+{% block crumb %}<a href="/promosi">Video Produk</a><span class="sep">/</span><b>Video baru</b>{% endblock %}
+{% macro tanya(bagian) %}<a class="tanya" href="/panduan#{{ bagian }}" title="Penjelasan di Panduan">?</a>{% endmacro %}
+{% block content %}
+<div class="ws">
+  {% set aktif = '' %}{% include "_daftar_promosi.html" %}
+
+  {% if not assets %}
+  <section class="pnl" style="grid-column: span 2">
+    <div class="pnl-kepala"><span class="judul"><svg><use href="#i-kilau"/></svg>Arahan</span></div>
+    <div class="pnl-isi">
+      <div class="kosong-besar"><svg><use href="#i-aset"/></svg><b>Belum ada aset realistis</b>
+        <span>Video produk dibuat dari aset realistis. Buat dulu di ruang kerja Aset: pilih <b>Benda</b>, lalu Tampilan
+          <b>Realistis (foto studio)</b>.</span>
+        <a class="btn primary" href="/aset">Buka ruang kerja Aset</a></div>
+    </div>
+  </section>
+  {% else %}
+  <form method="post" action="/promosi" id="promosi-form">
+    <section class="pnl">
+      <div class="pnl-kepala">
+        <span class="judul"><svg><use href="#i-kilau"/></svg>Arahan</span>{{ tanya('video-produk') }}
+        <span class="spacer"></span>
+        <span class="kaki-teks">video promosi tanpa narasi · Claude menyutradarai, Blender merender</span>
+      </div>
+      <div class="pnl-isi">
+        <div class="prompt-wadah">
+          {% if not blender %}<div class="notice">Blender belum ada, jadi video belum bisa dibuat.</div>{% endif %}
+          {% if busy %}<div class="notice">Satu video produk masih dikerjakan. Video baru tetap bisa disimpan dan dimulai
+            setelah video itu selesai.</div>{% endif %}
+          {% if errors %}<div class="notice">{% for e in errors %}{{ e }}{{ ' ' if not loop.last }}{% endfor %}</div>{% endif %}
+          <div>
+            <span class="prompt-label" style="margin-bottom:8px"><svg><use href="#i-aset"/></svg>Produk *</span>
+            <div class="aset-daftar promosi-pilih">
+              {% for a in assets %}
+              <label class="aset-kartu promosi-kartu">
+                <input type="radio" name="aset" value="{{ a.id }}" required {{ 'checked' if form.get('aset') == a.id or (not form.get('aset') and loop.first) }}>
+                {% if a.gambar %}<img src="{{ a.gambar }}" alt="" loading="lazy">{% else %}<span class="aset-kosong">📦</span>{% endif %}
+                <strong>{{ a.nama }}</strong>
+              </label>
+              {% endfor %}
+            </div>
+          </div>
+          <label class="prompt-label" for="promosi-arahan"><svg><use href="#i-kilau"/></svg>Panggung, kamera, gaya gambar {{ tanya('video-produk-arahan') }}<span class="muted small">(opsional)</span></label>
+          <textarea class="prompt" id="promosi-arahan" name="catatan" maxlength="3000" data-kirim="promosi-buat"
+                    placeholder="contoh: kotaknya berdiri di podium putih di tengah air yang beriak, gelembung air bening melayang, semua bernuansa biru lembut seperti iklan serum. Kamera pelan menembus gelembung lalu mendekat. (Kosongkan kalau ingin Claude yang merancang semuanya.)">{{ form.get('catatan', '') }}</textarea>
+        </div>
+      </div>
+      <div class="pnl-kaki">
+        <span class="kaki-teks">Ctrl+Enter untuk membuat</span>
+        <span class="spacer"></span>
+        <button class="btn primary besar" id="promosi-buat" {{ 'disabled' if not blender }}><svg><use href="#i-produk"/></svg>Buat video</button>
+      </div>
+    </section>
+
+    <aside class="pnl">
+      <div class="pnl-kepala"><span class="judul"><svg><use href="#i-atur"/></svg>Pengaturan video</span></div>
+      <div class="pnl-isi sec-wadah">
+        <details class="sec" open>
+          <summary>Video</summary>
+          <div class="sec-isi">
+            <label>Lama video
+              <select name="durasi">{% for d in durations %}<option value="{{ d }}" {{ 'selected' if form.get('durasi', '12')|string == d|string }}>{{ d }} detik</option>{% endfor %}</select>
+            </label>
+            <label>Bentuk
+              <select name="bentuk">{% for k, v in shapes.items() %}<option value="{{ k }}" {{ 'selected' if form.get('bentuk', 'tegak') == k }}>{{ v[0] }}</option>{% endfor %}</select>
+            </label>
+            <label><span>Mutu render {{ tanya('video-produk-mutu') }}</span>
+              <select name="mutu">{% for k, v in qualities.items() %}<option value="{{ k }}" {{ 'selected' if (form.get('mutu') or 'halus') == k }}>{{ v }}</option>{% endfor %}</select>
+            </label>
+          </div>
+        </details>
+      </div>
+    </aside>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}
