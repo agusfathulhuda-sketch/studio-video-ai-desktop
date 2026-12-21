@@ -33,5 +33,14 @@
     "jenggot": false,
     "kacamata": false,
     "pipi_merah": true
+  },
+  "studio": {
+    "asal": "aset",
+    "jenis": "tokoh",
+    "prompt": "Pejabat fiktif berusia 50 tahun, agak gemuk, berseragam dinas putih dan berpeci hitam, selalu tersenyum diplomatis.",
+    "dibuat": 1797768332.9472091,
+    "diubah": 1797768332.9472091,
+    "riwayat": [],
+    "diambil": true
   }
 }
