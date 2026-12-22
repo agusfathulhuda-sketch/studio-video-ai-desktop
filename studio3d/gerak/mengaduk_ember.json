@@ -1,0 +1,159 @@
+{
+ "id": "mengaduk_ember",
+ "nama": "Jongkok mengaduk ember",
+ "deskripsi": "Berjongkok di depan ember di tanah, tangan kanan mengaduk air berputar-putar di dalam ember sementara tangan kiri bertumpu di lutut kiri dan kepala menunduk memperhatikan air.",
+ "durasi": 2.0,
+ "ulang": true,
+ "kunci": [
+  {
+   "u": 0.0,
+   "pose": {
+    "paha_kanan": 90.0,
+    "paha_kiri": 90.0,
+    "lutut_kanan": 130.0,
+    "lutut_kiri": 130.0,
+    "telapak_kanan": 5.0,
+    "telapak_kiri": 5.0,
+    "badan_condong": 32.0,
+    "badan_miring": 3.0,
+    "dada_putar": -4.0,
+    "kepala_angguk": 30.0,
+    "kepala_toleh": 8.0,
+    "kepala_miring": 3.0,
+    "tangan_kanan_ke": [
+     0.21,
+     0.45,
+     0.2
+    ],
+    "tangan_kiri_ke": [
+     -0.13,
+     0.3,
+     0.33
+    ],
+    "pergelangan_kanan": -10.0,
+    "senyum": 0.3,
+    "alis": 0.1
+   }
+  },
+  {
+   "u": 0.25,
+   "pose": {
+    "paha_kanan": 90.0,
+    "paha_kiri": 90.0,
+    "lutut_kanan": 130.0,
+    "lutut_kiri": 130.0,
+    "telapak_kanan": 5.0,
+    "telapak_kiri": 5.0,
+    "badan_condong": 36.0,
+    "badan_miring": 1.0,
+    "dada_putar": 0.0,
+    "kepala_angguk": 33.0,
+    "kepala_toleh": 4.0,
+    "kepala_miring": 1.0,
+    "tangan_kanan_ke": [
+     0.12,
+     0.53,
+     0.19
+    ],
+    "tangan_kiri_ke": [
+     -0.13,
+     0.3,
+     0.33
+    ],
+    "pergelangan_kanan": 0.0,
+    "senyum": 0.35,
+    "alis": 0.1
+   }
+  },
+  {
+   "u": 0.5,
+   "pose": {
+    "paha_kanan": 90.0,
+    "paha_kiri": 90.0,
+    "lutut_kanan": 130.0,
+    "lutut_kiri": 130.0,
+    "telapak_kanan": 5.0,
+    "telapak_kiri": 5.0,
+    "badan_condong": 33.0,
+    "badan_miring": -2.0,
+    "dada_putar": 5.0,
+    "kepala_angguk": 31.0,
+    "kepala_toleh": -2.0,
+    "kepala_miring": -2.0,
+    "tangan_kanan_ke": [
+     0.03,
+     0.45,
+     0.2
+    ],
+    "tangan_kiri_ke": [
+     -0.13,
+     0.3,
+     0.33
+    ],
+    "pergelangan_kanan": 10.0,
+    "senyum": 0.3,
+    "alis": 0.1
+   }
+  },
+  {
+   "u": 0.75,
+   "pose": {
+    "paha_kanan": 90.0,
+    "paha_kiri": 90.0,
+    "lutut_kanan": 130.0,
+    "lutut_kiri": 130.0,
+    "telapak_kanan": 5.0,
+    "telapak_kiri": 5.0,
+    "badan_condong": 29.0,
+    "badan_miring": 1.0,
+    "dada_putar": 1.0,
+    "kepala_angguk": 28.0,
+    "kepala_toleh": 3.0,
+    "kepala_miring": 0.0,
+    "tangan_kanan_ke": [
+     0.12,
+     0.37,
+     0.21
+    ],
+    "tangan_kiri_ke": [
+     -0.13,
+     0.3,
+     0.33
+    ],
+    "pergelangan_kanan": 0.0,
+    "senyum": 0.3,
+    "alis": 0.1
+   }
+  },
+  {
+   "u": 1.0,
+   "pose": {
+    "paha_kanan": 90.0,
+    "paha_kiri": 90.0,
+    "lutut_kanan": 130.0,
+    "lutut_kiri": 130.0,
+    "telapak_kanan": 5.0,
+    "telapak_kiri": 5.0,
+    "badan_condong": 32.0,
+    "badan_miring": 3.0,
+    "dada_putar": -4.0,
+    "kepala_angguk": 30.0,
+    "kepala_toleh": 8.0,
+    "kepala_miring": 3.0,
+    "tangan_kanan_ke": [
+     0.21,
+     0.45,
+     0.2
+    ],
+    "tangan_kiri_ke": [
+     -0.13,
+     0.3,
+     0.33
+    ],
+    "pergelangan_kanan": -10.0,
+    "senyum": 0.3,
+    "alis": 0.1
+   }
+  }
+ ]
+}

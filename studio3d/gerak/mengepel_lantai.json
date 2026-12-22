@@ -1,0 +1,171 @@
+{
+ "id": "mengepel_lantai",
+ "nama": "Mengepel lantai",
+ "deskripsi": "Berdiri dengan badan sedikit condong, kedua tangan memegang gagang pel di depan badan lalu mendorongnya maju dan menariknya mundur di lantai berulang-ulang sambil melihat ke bawah.",
+ "durasi": 1.6,
+ "ulang": true,
+ "kunci": [
+  {
+   "u": 0.0,
+   "pose": {
+    "badan_condong": 13.0,
+    "badan_putar": -5.0,
+    "dada_putar": -3.0,
+    "badan_miring": -1.0,
+    "kepala_angguk": 18.0,
+    "kepala_miring": -2.0,
+    "paha_kanan": 5.0,
+    "paha_kiri": 5.0,
+    "lutut_kanan": 9.0,
+    "lutut_kiri": 9.0,
+    "tangan_kanan_ke": [
+     0.14,
+     0.42,
+     0.8
+    ],
+    "tangan_kiri_ke": [
+     -0.04,
+     0.34,
+     0.94
+    ],
+    "senyum": 0.2,
+    "alis": 0.1
+   }
+  },
+  {
+   "u": 0.18,
+   "pose": {
+    "badan_condong": 11.0,
+    "badan_putar": -6.0,
+    "dada_putar": -4.0,
+    "badan_miring": -1.5,
+    "kepala_angguk": 16.0,
+    "kepala_miring": -2.0,
+    "paha_kanan": 5.0,
+    "paha_kiri": 5.0,
+    "lutut_kanan": 10.0,
+    "lutut_kiri": 10.0,
+    "tangan_kanan_ke": [
+     0.14,
+     0.39,
+     0.81
+    ],
+    "tangan_kiri_ke": [
+     -0.04,
+     0.32,
+     0.95
+    ],
+    "senyum": 0.2,
+    "alis": 0.1
+   }
+  },
+  {
+   "u": 0.48,
+   "pose": {
+    "badan_condong": 24.0,
+    "badan_putar": 5.0,
+    "dada_putar": 3.0,
+    "badan_miring": 1.5,
+    "kepala_angguk": 22.0,
+    "kepala_miring": 2.0,
+    "paha_kanan": 7.0,
+    "paha_kiri": 4.0,
+    "lutut_kanan": 13.0,
+    "lutut_kiri": 8.0,
+    "tangan_kanan_ke": [
+     0.14,
+     0.6,
+     0.75
+    ],
+    "tangan_kiri_ke": [
+     -0.02,
+     0.5,
+     0.89
+    ],
+    "senyum": 0.25,
+    "alis": 0.15
+   }
+  },
+  {
+   "u": 0.6,
+   "pose": {
+    "badan_condong": 25.0,
+    "badan_putar": 6.0,
+    "dada_putar": 4.0,
+    "badan_miring": 1.5,
+    "kepala_angguk": 23.0,
+    "kepala_miring": 2.0,
+    "paha_kanan": 7.0,
+    "paha_kiri": 4.0,
+    "lutut_kanan": 14.0,
+    "lutut_kiri": 8.0,
+    "tangan_kanan_ke": [
+     0.14,
+     0.62,
+     0.74
+    ],
+    "tangan_kiri_ke": [
+     -0.02,
+     0.52,
+     0.88
+    ],
+    "senyum": 0.25,
+    "alis": 0.15
+   }
+  },
+  {
+   "u": 0.8,
+   "pose": {
+    "badan_condong": 18.0,
+    "badan_putar": 0.0,
+    "dada_putar": 0.0,
+    "badan_miring": 0.0,
+    "kepala_angguk": 20.0,
+    "kepala_miring": 0.0,
+    "paha_kanan": 6.0,
+    "paha_kiri": 5.0,
+    "lutut_kanan": 11.0,
+    "lutut_kiri": 9.0,
+    "tangan_kanan_ke": [
+     0.14,
+     0.51,
+     0.77
+    ],
+    "tangan_kiri_ke": [
+     -0.03,
+     0.42,
+     0.91
+    ],
+    "senyum": 0.2,
+    "alis": 0.1
+   }
+  },
+  {
+   "u": 1.0,
+   "pose": {
+    "badan_condong": 13.0,
+    "badan_putar": -5.0,
+    "dada_putar": -3.0,
+    "badan_miring": -1.0,
+    "kepala_angguk": 18.0,
+    "kepala_miring": -2.0,
+    "paha_kanan": 5.0,
+    "paha_kiri": 5.0,
+    "lutut_kanan": 9.0,
+    "lutut_kiri": 9.0,
+    "tangan_kanan_ke": [
+     0.14,
+     0.42,
+     0.8
+    ],
+    "tangan_kiri_ke": [
+     -0.04,
+     0.34,
+     0.94
+    ],
+    "senyum": 0.2,
+    "alis": 0.1
+   }
+  }
+ ]
+}

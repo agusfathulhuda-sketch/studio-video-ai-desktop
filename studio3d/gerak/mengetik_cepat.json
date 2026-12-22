@@ -1,0 +1,240 @@
+{
+ "id": "mengetik_cepat",
+ "nama": "Mengetik Cepat",
+ "deskripsi": "Duduk di kursi dengan badan condong ke depan, kedua tangan mengetik cepat bergantian di keyboard setinggi pinggang, dan sesekali kepala maju mendekati layar.",
+ "durasi": 2.4,
+ "ulang": true,
+ "kunci": [
+  {
+   "u": 0.0,
+   "pose": {
+    "paha_kanan": 90.0,
+    "paha_kiri": 90.0,
+    "lutut_kanan": 90.0,
+    "lutut_kiri": 90.0,
+    "badan_condong": 20.0,
+    "kepala_angguk": 6.0,
+    "alis": 0.2,
+    "tangan_kanan_ke": [
+     0.13,
+     0.38,
+     0.56
+    ],
+    "tangan_kiri_ke": [
+     -0.13,
+     0.38,
+     0.56
+    ],
+    "pergelangan_kanan": -10.0,
+    "pergelangan_kiri": -10.0
+   }
+  },
+  {
+   "u": 0.125,
+   "pose": {
+    "paha_kanan": 90.0,
+    "paha_kiri": 90.0,
+    "lutut_kanan": 90.0,
+    "lutut_kiri": 90.0,
+    "badan_condong": 20.0,
+    "dada_putar": 2.0,
+    "kepala_angguk": 7.0,
+    "kepala_miring": 1.0,
+    "alis": 0.2,
+    "tangan_kanan_ke": [
+     0.16,
+     0.41,
+     0.51
+    ],
+    "tangan_kiri_ke": [
+     -0.12,
+     0.37,
+     0.57
+    ],
+    "pergelangan_kanan": -20.0,
+    "pergelangan_kiri": -6.0
+   }
+  },
+  {
+   "u": 0.25,
+   "pose": {
+    "paha_kanan": 90.0,
+    "paha_kiri": 90.0,
+    "lutut_kanan": 90.0,
+    "lutut_kiri": 90.0,
+    "badan_condong": 21.0,
+    "dada_putar": -2.0,
+    "kepala_angguk": 6.0,
+    "kepala_miring": -1.0,
+    "alis": 0.2,
+    "tangan_kanan_ke": [
+     0.12,
+     0.37,
+     0.57
+    ],
+    "tangan_kiri_ke": [
+     -0.16,
+     0.41,
+     0.51
+    ],
+    "pergelangan_kanan": -6.0,
+    "pergelangan_kiri": -20.0
+   }
+  },
+  {
+   "u": 0.375,
+   "pose": {
+    "paha_kanan": 90.0,
+    "paha_kiri": 90.0,
+    "lutut_kanan": 90.0,
+    "lutut_kiri": 90.0,
+    "badan_condong": 26.0,
+    "dada_putar": 2.0,
+    "kepala_angguk": 0.0,
+    "alis": 0.4,
+    "tangan_kanan_ke": [
+     0.1,
+     0.42,
+     0.51
+    ],
+    "tangan_kiri_ke": [
+     -0.13,
+     0.38,
+     0.57
+    ],
+    "pergelangan_kanan": -20.0,
+    "pergelangan_kiri": -6.0
+   }
+  },
+  {
+   "u": 0.5,
+   "pose": {
+    "paha_kanan": 90.0,
+    "paha_kiri": 90.0,
+    "lutut_kanan": 90.0,
+    "lutut_kiri": 90.0,
+    "badan_condong": 33.0,
+    "dada_putar": -2.0,
+    "kepala_angguk": -10.0,
+    "alis": 0.6,
+    "mata": 0.15,
+    "mulut": 0.1,
+    "tangan_kanan_ke": [
+     0.13,
+     0.39,
+     0.57
+    ],
+    "tangan_kiri_ke": [
+     -0.11,
+     0.43,
+     0.51
+    ],
+    "pergelangan_kanan": -6.0,
+    "pergelangan_kiri": -20.0
+   }
+  },
+  {
+   "u": 0.625,
+   "pose": {
+    "paha_kanan": 90.0,
+    "paha_kiri": 90.0,
+    "lutut_kanan": 90.0,
+    "lutut_kiri": 90.0,
+    "badan_condong": 34.0,
+    "dada_putar": 2.0,
+    "kepala_angguk": -11.0,
+    "kepala_miring": 2.0,
+    "alis": 0.6,
+    "mata": 0.15,
+    "mulut": 0.1,
+    "tangan_kanan_ke": [
+     0.16,
+     0.42,
+     0.51
+    ],
+    "tangan_kiri_ke": [
+     -0.13,
+     0.39,
+     0.57
+    ],
+    "pergelangan_kanan": -20.0,
+    "pergelangan_kiri": -6.0
+   }
+  },
+  {
+   "u": 0.75,
+   "pose": {
+    "paha_kanan": 90.0,
+    "paha_kiri": 90.0,
+    "lutut_kanan": 90.0,
+    "lutut_kiri": 90.0,
+    "badan_condong": 26.0,
+    "dada_putar": -2.0,
+    "kepala_angguk": 0.0,
+    "alis": 0.4,
+    "tangan_kanan_ke": [
+     0.13,
+     0.38,
+     0.57
+    ],
+    "tangan_kiri_ke": [
+     -0.16,
+     0.41,
+     0.51
+    ],
+    "pergelangan_kanan": -6.0,
+    "pergelangan_kiri": -20.0
+   }
+  },
+  {
+   "u": 0.875,
+   "pose": {
+    "paha_kanan": 90.0,
+    "paha_kiri": 90.0,
+    "lutut_kanan": 90.0,
+    "lutut_kiri": 90.0,
+    "badan_condong": 21.0,
+    "dada_putar": 2.0,
+    "kepala_angguk": 6.0,
+    "kepala_miring": -1.0,
+    "alis": 0.25,
+    "tangan_kanan_ke": [
+     0.11,
+     0.41,
+     0.51
+    ],
+    "tangan_kiri_ke": [
+     -0.12,
+     0.37,
+     0.57
+    ],
+    "pergelangan_kanan": -20.0,
+    "pergelangan_kiri": -6.0
+   }
+  },
+  {
+   "u": 1.0,
+   "pose": {
+    "paha_kanan": 90.0,
+    "paha_kiri": 90.0,
+    "lutut_kanan": 90.0,
+    "lutut_kiri": 90.0,
+    "badan_condong": 20.0,
+    "kepala_angguk": 6.0,
+    "alis": 0.2,
+    "tangan_kanan_ke": [
+     0.13,
+     0.38,
+     0.56
+    ],
+    "tangan_kiri_ke": [
+     -0.13,
+     0.38,
+     0.56
+    ],
+    "pergelangan_kanan": -10.0,
+    "pergelangan_kiri": -10.0
+   }
+  }
+ ]
+}

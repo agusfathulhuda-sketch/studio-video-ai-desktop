@@ -1,0 +1,37 @@
+{
+  "id": "jono",
+  "nama": "Mas Jono",
+  "deskripsi": "Pegawai kantor berbadan gemuk berkumis tipis yang masih berkemeja putih dan berdasi saat berkebun cabai di belakang rumah.",
+  "usia": "dewasa",
+  "badan": "gemuk",
+  "tinggi": 1,
+  "kulit": "#c68a5a",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#1a1a1a"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#f4f6fa",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "dasi"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#2b2f3a"
+  },
+  "sepatu": "#1b1b1b",
+  "wajah": {
+    "kumis": true,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

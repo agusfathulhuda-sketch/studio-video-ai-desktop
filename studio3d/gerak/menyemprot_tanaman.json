@@ -1,0 +1,242 @@
+{
+ "id": "menyemprot_tanaman",
+ "nama": "Menyemprot Tanaman",
+ "deskripsi": "Berdiri condong ke depan sambil mengarahkan botol semprot di tangan kanan ke tanaman dan berulang menekan pelatuknya, badan sedikit tersentak tiap semprotan sementara tangan kiri memegangi daun.",
+ "durasi": 1.8,
+ "ulang": true,
+ "kunci": [
+  {
+   "u": 0.0,
+   "pose": {
+    "badan_condong": 20.0,
+    "badan_putar": -3.0,
+    "kepala_angguk": 10.0,
+    "kepala_toleh": 2.0,
+    "lutut_kanan": 6.0,
+    "lutut_kiri": 6.0,
+    "paha_kanan": 4.0,
+    "paha_kiri": 4.0,
+    "tangan_kanan_ke": [
+     0.2,
+     0.58,
+     0.97
+    ],
+    "pergelangan_kanan": 8.0,
+    "siku_kanan_putar": -20.0,
+    "tangan_kiri_ke": [
+     -0.22,
+     0.45,
+     0.8
+    ],
+    "pergelangan_kiri": -10.0,
+    "alis": 0.2,
+    "senyum": 0.2
+   }
+  },
+  {
+   "u": 0.12,
+   "pose": {
+    "badan_condong": 23.0,
+    "badan_putar": -2.0,
+    "dada_miring": -2.0,
+    "kepala_angguk": 12.0,
+    "kepala_toleh": 2.0,
+    "lutut_kanan": 7.0,
+    "lutut_kiri": 7.0,
+    "paha_kanan": 5.0,
+    "paha_kiri": 5.0,
+    "tangan_kanan_ke": [
+     0.2,
+     0.55,
+     0.99
+    ],
+    "pergelangan_kanan": -14.0,
+    "siku_kanan_putar": -20.0,
+    "tangan_kiri_ke": [
+     -0.22,
+     0.46,
+     0.8
+    ],
+    "pergelangan_kiri": -10.0,
+    "alis": 0.4,
+    "senyum": 0.1,
+    "mata": 0.35,
+    "mulut": 0.15
+   }
+  },
+  {
+   "u": 0.27,
+   "pose": {
+    "badan_condong": 19.0,
+    "badan_putar": -3.0,
+    "kepala_angguk": 9.0,
+    "kepala_toleh": 1.0,
+    "lutut_kanan": 6.0,
+    "lutut_kiri": 6.0,
+    "paha_kanan": 4.0,
+    "paha_kiri": 4.0,
+    "tangan_kanan_ke": [
+     0.2,
+     0.59,
+     0.97
+    ],
+    "pergelangan_kanan": 10.0,
+    "siku_kanan_putar": -20.0,
+    "tangan_kiri_ke": [
+     -0.22,
+     0.45,
+     0.81
+    ],
+    "pergelangan_kiri": -10.0,
+    "alis": 0.25,
+    "senyum": 0.25
+   }
+  },
+  {
+   "u": 0.45,
+   "pose": {
+    "badan_condong": 21.0,
+    "badan_putar": -7.0,
+    "kepala_angguk": 11.0,
+    "kepala_toleh": -6.0,
+    "kepala_miring": -3.0,
+    "lutut_kanan": 6.0,
+    "lutut_kiri": 6.0,
+    "paha_kanan": 4.0,
+    "paha_kiri": 4.0,
+    "tangan_kanan_ke": [
+     0.12,
+     0.58,
+     0.95
+    ],
+    "pergelangan_kanan": 8.0,
+    "siku_kanan_putar": -20.0,
+    "tangan_kiri_ke": [
+     -0.24,
+     0.44,
+     0.79
+    ],
+    "pergelangan_kiri": -12.0,
+    "alis": 0.2,
+    "senyum": 0.2
+   }
+  },
+  {
+   "u": 0.57,
+   "pose": {
+    "badan_condong": 24.0,
+    "badan_putar": -6.0,
+    "dada_miring": -2.0,
+    "kepala_angguk": 13.0,
+    "kepala_toleh": -6.0,
+    "kepala_miring": -3.0,
+    "lutut_kanan": 7.0,
+    "lutut_kiri": 7.0,
+    "paha_kanan": 5.0,
+    "paha_kiri": 5.0,
+    "tangan_kanan_ke": [
+     0.12,
+     0.55,
+     0.97
+    ],
+    "pergelangan_kanan": -14.0,
+    "siku_kanan_putar": -20.0,
+    "tangan_kiri_ke": [
+     -0.24,
+     0.45,
+     0.79
+    ],
+    "pergelangan_kiri": -12.0,
+    "alis": 0.4,
+    "senyum": 0.1,
+    "mata": 0.35,
+    "mulut": 0.15
+   }
+  },
+  {
+   "u": 0.72,
+   "pose": {
+    "badan_condong": 20.0,
+    "badan_putar": -6.0,
+    "kepala_angguk": 10.0,
+    "kepala_toleh": -4.0,
+    "kepala_miring": -2.0,
+    "lutut_kanan": 6.0,
+    "lutut_kiri": 6.0,
+    "paha_kanan": 4.0,
+    "paha_kiri": 4.0,
+    "tangan_kanan_ke": [
+     0.13,
+     0.59,
+     0.96
+    ],
+    "pergelangan_kanan": 10.0,
+    "siku_kanan_putar": -20.0,
+    "tangan_kiri_ke": [
+     -0.23,
+     0.44,
+     0.8
+    ],
+    "pergelangan_kiri": -11.0,
+    "alis": 0.25,
+    "senyum": 0.3
+   }
+  },
+  {
+   "u": 0.87,
+   "pose": {
+    "badan_condong": 20.0,
+    "badan_putar": -4.0,
+    "kepala_angguk": 10.0,
+    "kepala_toleh": 0.0,
+    "lutut_kanan": 6.0,
+    "lutut_kiri": 6.0,
+    "paha_kanan": 4.0,
+    "paha_kiri": 4.0,
+    "tangan_kanan_ke": [
+     0.17,
+     0.58,
+     0.97
+    ],
+    "pergelangan_kanan": 8.0,
+    "siku_kanan_putar": -20.0,
+    "tangan_kiri_ke": [
+     -0.22,
+     0.45,
+     0.8
+    ],
+    "pergelangan_kiri": -10.0,
+    "alis": 0.2,
+    "senyum": 0.25
+   }
+  },
+  {
+   "u": 1.0,
+   "pose": {
+    "badan_condong": 20.0,
+    "badan_putar": -3.0,
+    "kepala_angguk": 10.0,
+    "kepala_toleh": 2.0,
+    "lutut_kanan": 6.0,
+    "lutut_kiri": 6.0,
+    "paha_kanan": 4.0,
+    "paha_kiri": 4.0,
+    "tangan_kanan_ke": [
+     0.2,
+     0.58,
+     0.97
+    ],
+    "pergelangan_kanan": 8.0,
+    "siku_kanan_putar": -20.0,
+    "tangan_kiri_ke": [
+     -0.22,
+     0.45,
+     0.8
+    ],
+    "pergelangan_kiri": -10.0,
+    "alis": 0.2,
+    "senyum": 0.2
+   }
+  }
+ ]
+}

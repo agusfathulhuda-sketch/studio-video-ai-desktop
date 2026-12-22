@@ -1,0 +1,180 @@
+{
+ "id": "menjahit_kain",
+ "nama": "Menjahit Kain",
+ "deskripsi": "Duduk di kursi dengan kedua tangan di atas meja mendorong kain pelan ke depan di bawah jarum mesin jahit sambil kepala menunduk memperhatikan jahitan, berulang.",
+ "durasi": 3.2,
+ "ulang": true,
+ "kunci": [
+  {
+   "u": 0.0,
+   "pose": {
+    "paha_kanan": 90.0,
+    "paha_kiri": 90.0,
+    "lutut_kanan": 90.0,
+    "lutut_kiri": 90.0,
+    "badan_condong": 22.0,
+    "kepala_angguk": 30.0,
+    "kepala_toleh": -3.0,
+    "kepala_miring": 2.0,
+    "alis": 0.1,
+    "tangan_kanan_ke": [
+     0.13,
+     0.16,
+     0.65
+    ],
+    "tangan_kiri_ke": [
+     -0.17,
+     0.14,
+     0.65
+    ]
+   }
+  },
+  {
+   "u": 0.15,
+   "pose": {
+    "paha_kanan": 90.0,
+    "paha_kiri": 90.0,
+    "lutut_kanan": 90.0,
+    "lutut_kiri": 90.0,
+    "badan_condong": 21.0,
+    "kepala_angguk": 31.0,
+    "kepala_toleh": -3.0,
+    "kepala_miring": 2.0,
+    "alis": 0.1,
+    "tangan_kanan_ke": [
+     0.13,
+     0.14,
+     0.64
+    ],
+    "tangan_kiri_ke": [
+     -0.17,
+     0.12,
+     0.64
+    ]
+   }
+  },
+  {
+   "u": 0.4,
+   "pose": {
+    "paha_kanan": 90.0,
+    "paha_kiri": 90.0,
+    "lutut_kanan": 90.0,
+    "lutut_kiri": 90.0,
+    "badan_condong": 25.0,
+    "kepala_angguk": 33.0,
+    "kepala_toleh": -1.0,
+    "kepala_miring": 1.0,
+    "dada_putar": -2.0,
+    "alis": 0.15,
+    "tangan_kanan_ke": [
+     0.12,
+     0.21,
+     0.63
+    ],
+    "tangan_kiri_ke": [
+     -0.16,
+     0.19,
+     0.63
+    ]
+   }
+  },
+  {
+   "u": 0.6,
+   "pose": {
+    "paha_kanan": 90.0,
+    "paha_kiri": 90.0,
+    "lutut_kanan": 90.0,
+    "lutut_kiri": 90.0,
+    "badan_condong": 28.0,
+    "kepala_angguk": 34.0,
+    "kepala_toleh": 0.0,
+    "kepala_miring": 1.0,
+    "dada_putar": -2.0,
+    "alis": 0.15,
+    "tangan_kanan_ke": [
+     0.12,
+     0.26,
+     0.62
+    ],
+    "tangan_kiri_ke": [
+     -0.15,
+     0.24,
+     0.62
+    ]
+   }
+  },
+  {
+   "u": 0.72,
+   "pose": {
+    "paha_kanan": 90.0,
+    "paha_kiri": 90.0,
+    "lutut_kanan": 90.0,
+    "lutut_kiri": 90.0,
+    "badan_condong": 27.0,
+    "kepala_angguk": 33.0,
+    "kepala_toleh": -1.0,
+    "kepala_miring": 2.0,
+    "dada_putar": -1.0,
+    "alis": 0.1,
+    "tangan_kanan_ke": [
+     0.12,
+     0.27,
+     0.635
+    ],
+    "tangan_kiri_ke": [
+     -0.15,
+     0.25,
+     0.635
+    ]
+   }
+  },
+  {
+   "u": 0.86,
+   "pose": {
+    "paha_kanan": 90.0,
+    "paha_kiri": 90.0,
+    "lutut_kanan": 90.0,
+    "lutut_kiri": 90.0,
+    "badan_condong": 24.0,
+    "kepala_angguk": 31.0,
+    "kepala_toleh": -3.0,
+    "kepala_miring": 2.0,
+    "alis": 0.1,
+    "tangan_kanan_ke": [
+     0.13,
+     0.2,
+     0.66
+    ],
+    "tangan_kiri_ke": [
+     -0.17,
+     0.18,
+     0.66
+    ]
+   }
+  },
+  {
+   "u": 1.0,
+   "pose": {
+    "paha_kanan": 90.0,
+    "paha_kiri": 90.0,
+    "lutut_kanan": 90.0,
+    "lutut_kiri": 90.0,
+    "badan_condong": 22.0,
+    "kepala_angguk": 30.0,
+    "kepala_toleh": -3.0,
+    "kepala_miring": 2.0,
+    "alis": 0.1,
+    "tangan_kanan_ke": [
+     0.13,
+     0.16,
+     0.65
+    ],
+    "tangan_kiri_ke": [
+     -0.17,
+     0.14,
+     0.65
+    ]
+   }
+  }
+ ]
+}
