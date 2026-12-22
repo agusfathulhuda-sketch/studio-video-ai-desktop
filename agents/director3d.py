@@ -75,10 +75,13 @@ SCRIPT_SCHEMA = _obj({
     "tokoh": {"type": "array", "items": B.CHARACTER_SCHEMA},
     "benda": {"type": "array", "items": _obj({"id": STR, "deskripsi": STR, "genggam": {"type": "boolean"}})},
     "lokasi": {"type": "array", "items": _obj({
-        "id": STR, "tanah": _enum(catalog.TANAH), "waktu": _enum(catalog.WAKTU), "kabut": NUM,
+        "id": STR, "ruang": _enum(catalog.RUANG), "tanah": _enum(catalog.TANAH), "waktu": _enum(catalog.WAKTU),
+        "kabut": NUM,
+        "tabur": {"type": "array", "items": _enum(catalog.TABUR)},
+        "latar_belakang": {"type": "array", "items": STR}, "latar_depan": {"type": "array", "items": STR},
         "properti": {"type": "array", "items": _obj({
             "jenis": STR, "id": STR, "di": {"type": "array", "items": XY}, "jumlah": NUM, "area": XY,
-            "skala": NUM, "putar": NUM, "warna": STR,
+            "pola": _enum(["", "baris"]), "skala": NUM, "putar": NUM, "warna": STR,
         })},
     })},
     "adegan": {"type": "array", "items": _obj({
@@ -252,9 +255,11 @@ RULE5 = '''5. KEEP IT FRESH. The picture must keep changing like a film that tra
    nothing: build them from built-ins, the ground, the time of day and objects you already declared. When the story
    stays in one place, show that place CHANGING from scene to scene: another time of day (`waktu` of the scene),
    other weather (`cuaca`), fire, smoke or damage (`efek`), or another corner of it (a separate set).
-   NO EMPTY SPACE: every set is DENSE around the action. Put set pieces within 1-4 m around and behind the
-   characters (plants, crops, furniture, stalls, shelves, fences, walls, crates, vehicles, tools) and a few things
-   near the camera side as foreground, so no shot shows a wide empty floor or plain sky. A place may be ANYTHING at
+   NO EMPTY SPACE: every set is DENSE around the action with things that BELONG in that kind of place (see
+   LOCATIONS). Put 15-40 set pieces within 1-4 m around and behind the characters (outdoors: plants, crops, fences,
+   stalls, crates, vehicles, tools; indoors: furniture, shelves full of things, appliances, objects on tables, wall
+   decorations), give the set `tabur`, `latar_belakang` and `latar_depan` that fit it, so no shot shows a wide empty
+   floor or plain sky. A place may be ANYTHING at
    ANY scale: a garden bed between plants, a tabletop, the inside of a drawer or a bag, the surface of a leaf (a
    huge leaf object as the floor, insects on it), a market lane, a rooftop, a train carriage. Small worlds work:
    the camera goes as close as needed ("detail", ketinggian "tanah").
@@ -981,13 +986,17 @@ def system_prompt(wide: bool = False, long: bool = False, opts: dict | None = No
     if wide:
         dress = ("Dress the middle ground densely ACROSS THE WHOLE WIDTH of the picture (trees, bushes, houses, fences,\n"
                  "  rocks at y 4-25 from x -16 to 16: the wide screen shows far to the left and right) and add 3-5 \"bukit\" far\n"
-                 "  away (y 120-170, spread over x -110..110). Every scene starts from this base layout.")
+                 "  away (y 120-170, spread over x -110..110). Every scene starts from this base layout. Indoors\n"
+                 "  (`ruang` \"dalam\") build the room instead: floor and back/side walls as declared objects, furniture\n"
+                 "  and the things on it, no landscape.")
         crowd = ("The screen is WIDE:\n"
                  "  make a crowd area wider than deep (x span 6-9 m, y span 4-6 m) so the crowd fills the frame from left to\n"
                  "  right instead of becoming a small far-away cluster.")
     else:
         dress = ("Dress the middle ground densely (trees, bushes, houses, fences, rocks at\n"
-                 "  y 4-25) and add 1-3 \"bukit\" far away (y 120-170). Every scene starts from this base layout.")
+                 "  y 4-25) and add 1-3 \"bukit\" far away (y 120-170). Every scene starts from this base layout.\n"
+                 "  Indoors (`ruang` \"dalam\") build the room instead: floor and back/side walls as declared objects,\n"
+                 "  furniture and the things on it, no landscape.")
         crowd = ("The screen is TALL:\n"
                  "  make a crowd area DEEP rather than wide (x span at most 5 m, y span 4-10 m) so the crowd fills the frame from\n"
                  "  bottom to top instead of becoming a thin row of tiny people.")
@@ -1105,9 +1114,26 @@ Built-ins (no declaration needed):
 {_list(catalog.PROPERTI)}
 
 WORLD: meters, Z up. The camera stands on the -Y side looking toward +Y: +Y is "into the distance", +X is screen
-right. The acting area is x {stage_x}, y -0.5..3.5. Grass, pebbles, flowers and clouds are added automatically.
-LOCATIONS (`lokasi`): the sets (how many: see rule 5), each with `id`, ground, its usual time of day (one scene can
-show it at another time with its own `waktu`) and haze `kabut` (0.3 clear .. 0.8 hazy):
+right. The acting area is x {stage_x}, y -0.5..3.5. Clouds are added automatically; NOTHING else is added unless you list it.
+LOCATIONS (`lokasi`): the sets (how many: see rule 5), each with `id`, kind of place `ruang`, ground, its usual time of
+day (one scene can show it at another time with its own `waktu`) and haze `kabut` (0.3 clear .. 0.8 hazy):
+  ruang:
+{_list(catalog.RUANG)}
+  EVERY THING IN A SET MUST BELONG THERE. Fill each set as densely as a real place of that kind, but only with what
+  really is in such a place: an office has desks, chairs, computers, files, shelves, a water dispenser, potted plants,
+  never grass, fallen leaves, pebbles or soil; a kitchen has a stove, pots, shelves, jars; a papaya garden has rows of
+  papaya trees, beds of soil, fallen leaves, a fence and houses behind. Each set also lists:
+  `tabur`: small things lying on the ground that the engine scatters thickly around the action and wherever the
+  camera looks, ONLY those that occur in this place ([] when none fits; indoors at most "sampah_kertas" for a messy
+  storeroom):
+{_list(catalog.TABUR)}
+  `latar_belakang`: 2-6 kinds of objects (built-ins or declared objects) that fill the distance in EVERY direction
+  the camera looks, so no shot shows bare ground or empty horizon (village: "pohon", "rumah", "pagar", "kelapa",
+  "semak"; city: "gedung", "pohon", "tiang"; coast: "kelapa", "perahu"; small world: big leaves or stalks). [] for
+  `ruang` "dalam": a room is closed by its own walls, which you declare as objects and place in `properti`.
+  `latar_depan`: 0-3 kinds of SMALL objects that may appear close to the lens at a lower corner of close shots as a
+  natural frame (garden: "semak" or a declared leafy plant; office: a declared potted plant or a coffee cup); [] if
+  nothing fits.
   tanah:
 {_list(catalog.TANAH)}
   waktu:
@@ -1115,10 +1141,16 @@ show it at another time with its own `waktu`) and haze `kabut` (0.3 clear .. 0.8
   `properti`: what stands in the set. `jenis` = a built-in or a declared object id. Give an `id` ("" if none) to any
   item that the camera targets, characters face, or that moves. Placement: explicit points `di` [[x, y], ...] (or
   [x, y, z] to float) with `jumlah` 0, OR scattering with `jumlah` > 0 inside `area` [x_min, x_max, y_min, y_max] and
-  `di` []. `skala` 1 = real size, `putar` degrees (0 = front faces the camera). `warna`: "" = the item's own
+  `di` []. `pola` "baris" lines the scattered items up in neat rows inside `area` (an orchard, a field of crops, rows
+  of desks or chairs, market stalls), "" = scattered naturally. `skala` 1 = real size, `putar` degrees (0 = front
+  faces the camera). `warna`: "" = the item's own
   colours, or "#rrggbb" to recolour a built-in that has one main colour (planets, "bintang", the leaves of "pohon",
   "semak" and "pinus", the walls of "rumah" and "gedung"); it is ignored for declared objects. Scattered items
   automatically avoid characters, the camera and other objects. {dress}
+  SMALL WORLDS (`ruang` "kecil"): the camera is the size of an insect. Declare the big surface (a leaf, a tabletop,
+  the cut face of a fruit) as an object and lay it as the floor under the acting area at a size that fills the
+  shots (several metres wide), and the small things on it (insects, seeds, drops, crumbs) as declared objects sized
+  so they fill a "detail" or "closeup" shot; `latar_belakang` = huge blurred stalks, leaves or table things.
   BIG things need distance: the centre of an item must lie at least half its own width behind the acting area
   (a hill 70 m wide belongs at y 45 or more, a building 14 m deep at y 14 or more). Placed nearer, it swallows the
   stage: the actors stand inside it and the camera sees only its wall.
@@ -1166,6 +1198,12 @@ SCENES (`adegan`): {scenes} All times `mulai`/`selesai` are FRACTIONS of the sce
   across the screen (different x, about the same y) so the camera sees them in profile, target both, "full" or
   "medium", `sudut` within -30..30 (a character doing gerak_bebas while facing "kamera" turns three-quarter by
   itself, so its hands stay visible). Never shoot them from behind.
+  SITTING ("duduk", or a gerak_bebas done sitting such as typing or sewing): declare a seat object (chair, stool,
+  bench, sofa) at the character's spot and, for desk work, the desk/table it works at; set the character's `hadap`
+  to the desk id. The engine puts the seat right under the character, the desk in front of it at hand height, and
+  keeps the character seated until it walks or stands for an action. A worker behind a desk is hidden by the
+  monitor from the front: film desk work from the side or three-quarter (`sudut` 50..90 or -50..-90), over the
+  shoulder ("bahu") or POV at the screen.
   SHOW WHAT THE NARRATION SAYS PEOPLE DO, in detail: pick the matching action; when nothing in the list fits
   (tying shoelaces, sweeping, rowing, hammering, hanging laundry, praying, bowing, ...) use "gerak_bebas" with
   `gerak` = an id from the MOTION LIBRARY, or for a new motion "new_id: short precise description of the body
@@ -1324,7 +1362,7 @@ def _carry(old: dict, new: dict) -> dict:
     """Keterangan film yang bukan tulisan Claude (bentuk layar, pembagian bab, jumlah latar minimal permintaan
     pengguna) ikut ke rencana hasil koreksinya."""
     if isinstance(new, dict):
-        for key in ("format", "bab", "latar_min", "benda_v2") + OPT_KEYS:
+        for key in ("format", "bab", "latar_min", "benda_v2", "kamera_v", "latar_v") + OPT_KEYS:
             if key in old:
                 new[key] = old[key]
     return new
@@ -1335,7 +1373,7 @@ def _sub(script: dict, a: int, b: int) -> dict:
     sub = {k: script[k] for k in ("judul", "tokoh", "benda", "lokasi")}
     sub["adegan"] = script["adegan"][a:b]
     return _carry({"format": script.get("format") or "tegak",
-                   **{k: script[k] for k in OPT_KEYS + ("benda_v2",) if k in script}}, sub)
+                   **{k: script[k] for k in OPT_KEYS + ("benda_v2", "kamera_v", "latar_v") if k in script}}, sub)
 
 
 def _plan_json(script: dict) -> str:
@@ -1408,6 +1446,7 @@ def write_script(brief: str, seconds: int = 40, language: str = "Bahasa Indonesi
     script["format"] = "mendatar" if wide else "tegak"
     script["benda_v2"] = True   # film baru: benda rancangan lama (bentuk dasar) dirancang ulang supaya rinci
     script["kamera_v"] = 2      # film baru: bingkai rapat & kamera bebas (adegan film lama tetap seperti semula)
+    script["latar_v"] = 2       # film baru: isi latar menurut jenis tempatnya (ruang, tabur, latar belakang/depan)
     if need:
         script["latar_min"] = need
     return tidy_videos(_apply_options(script, opts))
@@ -1525,6 +1564,8 @@ def scene_for_blender(script: dict, idx: int, duration: float, words: list[dict]
             item["warna"] = p["warna"].lower()   # hanya benda bawaan yang bisa diwarnai ulang
         if p.get("jumlah") and len(p.get("area") or []) == 4:
             item.update(jumlah=int(p["jumlah"]), area=p["area"])
+            if p.get("pola") == "baris" and script.get("latar_v") == 2:
+                item["pola"] = "baris"
         elif p.get("di"):
             item["di"] = [d for d in p["di"] if len(d) >= 2]
             if p["jenis"] not in ("batu", "pohon", "pohon_mati", "semak", "bukit", "gunung", "pinus", "kelapa", "ilalang"):
@@ -1663,6 +1704,18 @@ def scene_for_blender(script: dict, idx: int, duration: float, words: list[dict]
              "properti": props, "tokoh": actors, "figuran": crowd, "kamera": shots}
     if script.get("kamera_v") == 2:   # film baru: bingkai rapat, maket isometrik boleh berputar (studio3d/build.py)
         scene["kamera_v"] = 2
+    if script.get("latar_v") == 2 and not space:   # film baru: isi latar menurut jenis tempatnya (relevan saja)
+        scene["latar_v"] = 2
+        ruang = loc.get("ruang") if loc.get("ruang") in catalog.RUANG else "luar"
+        tabur = [k for k in dict.fromkeys(loc.get("tabur") or []) if k in catalog.TABUR]
+        if ruang == "dalam":   # di dalam ruangan tidak ada rumput, daun gugur, atau tanah
+            tabur = [k for k in tabur if k in catalog.TABUR_DALAM]
+        lists = {k: [str(x).strip() for x in dict.fromkeys(loc.get(k) or []) if str(x).strip()
+                     and str(x).strip() not in imgs and str(x).strip() not in models][:6]
+                 for k in ("latar_belakang", "latar_depan")}
+        if ruang == "dalam":
+            lists["latar_belakang"] = []
+        scene["lokasi"].update(ruang=ruang, tabur=tabur, **lists)
     # pilihan film: hanya ditulis kalau dipakai, supaya adegan film lama tetap sama persis (tidak dirender ulang)
     if script.get("gaya") in GAYA_RENDER:
         scene["gaya"] = script["gaya"]
@@ -1842,8 +1895,17 @@ def variety_notes(script: dict, first: int = 0, last: int | None = None) -> list
     if same:
         notes.append("These scenes open with exactly the same kind of shot as the scene before them: "
                      + ", ".join(same) + ". Open them differently.")
+    if script.get("latar_v") == 2:   # film baru: isi latar harus cocok dengan jenis tempatnya
+        for loc in script.get("lokasi") or []:
+            luar_saja = [k for k in loc.get("tabur") or [] if k not in catalog.TABUR_DALAM]
+            if loc.get("ruang") == "dalam" and luar_saja:
+                notes.append(f"Set '{loc.get('id')}' is indoors but its `tabur` lists outdoor things "
+                             f"({', '.join(luar_saja)}): remove them; they will not be shown.")
+            if loc.get("ruang") != "dalam" and loc.get("tanah") != "angkasa" and not loc.get("latar_belakang"):
+                notes.append(f"Set '{loc.get('id')}' has no `latar_belakang`: list 2-6 kinds of objects that fill "
+                             "its distance (only things that belong there).")
     if script.get("kamera_v") == 2:   # film baru: latar harus padat di sekitar tempat tokoh beraksi
-        for lid, n_dekat, jenis in _sepi(script, staged):
+        for lid, n_dekat, jenis in _sepi(script, staged, 14 if script.get("latar_v") == 2 else 10):
             notes.append(f"Set '{lid}' looks empty: only {n_dekat} set pieces within 5 m of where the characters act "
                          f"({', '.join(jenis) or 'none'}). Add 8-15 more pieces of at least 4 kinds 1-4 m around and "
                          "behind the action and a few on the camera side (plants, crates, stalls, furniture, vehicles, "
@@ -1983,6 +2045,7 @@ def _used_props(script: dict, idx: int) -> set[str]:
     sc = script["adegan"][idx]
     loc = next((x for x in script["lokasi"] if x["id"] == sc["lokasi"]), script["lokasi"][0])
     used = {p["jenis"] for p in loc["properti"]}
+    used |= set(loc.get("latar_belakang") or []) | set(loc.get("latar_depan") or [])
     used |= {a.get("pegang") for a in (sc.get("tokoh") or []) + (sc.get("figuran") or [])}
     used |= {a.get("pegang_kedua") for a in (sc.get("tokoh") or [])}
     return {u for u in used if u}
@@ -2119,6 +2182,8 @@ def restage(out_dir: Path, log=print, notes: str = "", allow_narration: bool = F
 def _props_ready(script: dict) -> bool:
     """Semua benda yang dipakai film sudah ada di koleksi (tidak ada yang harus dirancang saat adegan disusun)?"""
     kinds = {p.get("jenis") for loc in script.get("lokasi") or [] for p in loc.get("properti") or []}
+    kinds |= {k for loc in script.get("lokasi") or [] for key in ("latar_belakang", "latar_depan")
+              for k in loc.get(key) or []}
     kinds |= {a.get("pegang") for sc in script["adegan"] for a in (sc.get("tokoh") or []) + (sc.get("figuran") or [])}
     kinds |= {a.get("pegang_kedua") for sc in script["adegan"] for a in (sc.get("tokoh") or [])}
     return all(B.prop_known(k) or B.prop_known(B._slug(k)) for k in kinds if k)
@@ -2454,6 +2519,7 @@ def _outline_script(out: dict, wide: bool) -> dict:
     if not (out.get("tokoh") and locs and chapters):
         raise RuntimeError("Jawaban Claude tidak lengkap (kerangka tanpa tokoh, lokasi, atau adegan). Coba lagi.")
     return {"judul": out.get("judul") or "Film", "format": "mendatar" if wide else "tegak", "benda_v2": True,
+            "kamera_v": 2, "latar_v": 2,
             "tokoh": out["tokoh"], "benda": out.get("benda") or [], "lokasi": out["lokasi"],
             "adegan": [x for c in chapters for x in c["adegan"]],
             "bab": [{"judul": c["judul"], "jumlah": c["jumlah"]} for c in chapters]}

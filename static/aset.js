@@ -1,6 +1,6 @@
 // Halaman satu aset (🧱 Aset): status pekerjaan, klip pratinjau, ubah dengan Claude, pengaturan langsung, versi.
 // Harus sama dengan APP_VERSION di app.py.
-const APP_VERSION = '2.37';
+const APP_VERSION = '2.38';
 const root = document.querySelector('.aset-hal');
 const jenis = root.dataset.jenis;
 const aid = root.dataset.id;

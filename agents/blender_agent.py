@@ -591,6 +591,8 @@ proportions, organic curves, colour gradients, surface markings, small parts. A 
 
 WORLD: meters, Z up. (0, 0, 0) is the middle of the object's base ON THE GROUND: nothing below z = 0. The front faces
 -Y. Animals and vehicles: length along X, head/front at +X. Real size (people in the film are 1.45 m tall).
+NO REAL BRANDS: never reproduce a real company's logo, name, mascot or signature colour scheme (screens, packaging,
+signs, vehicles): a search page, a shop sign or a can gets a made-up generic mark of your own.
 
 THE PROGRAM (`kode`): plain Python statements. Available names: `K`, `math`, pi sin cos tan asin acos atan atan2 sqrt
 radians degrees floor ceil exp log hypot, `acak` (seeded random: acak.uniform(a, b), acak.random(), acak.choice(list))
@@ -877,6 +879,9 @@ def ensure_props(scene: dict, context: str = "", log=print) -> list[str]:
     wanted = [(it, "jenis", False) for it in scene.get("properti") or []]
     wanted += [(a, "pegang", True) for a in (scene.get("tokoh") or []) + (scene.get("figuran") or []) if a.get("pegang")]
     wanted += [(a, "pegang_kedua", True) for a in (scene.get("tokoh") or []) if a.get("pegang_kedua")]
+    lok = scene.get("lokasi") or {}
+    latar = {key: [{"jenis": k} for k in lok.get(key) or []] for key in ("latar_belakang", "latar_depan")}
+    wanted += [(h, "jenis", False) for hs in latar.values() for h in hs]
     made = []
     for owner, key, held in wanted:
         kind = owner.get(key) or ""
@@ -892,6 +897,9 @@ def ensure_props(scene: dict, context: str = "", log=print) -> list[str]:
                         handheld=bool(meta.get("genggam", held)))
             made.append(slug)
         owner[key] = slug
+    for key, hs in latar.items():   # isi latar (daftar nama benda): nama hasil rancangan ditulis kembali
+        if hs:
+            lok[key] = [h["jenis"] for h in hs]
     return made
 
 

@@ -1,6 +1,6 @@
 // Halaman satu video produk (🎬 Video Produk): status pekerjaan, videonya, render ulang, hapus.
 // Harus sama dengan APP_VERSION di app.py.
-const APP_VERSION = '2.37';
+const APP_VERSION = '2.38';
 const root = document.querySelector('.promosi-hal');
 const vid = root.dataset.id;
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -55,6 +55,7 @@ function render() {
   $('#batal').hidden = !st.running || !!st.external;
   $('#render').disabled = blocked || !data.koreo;
   $('#mutu').disabled = !!st.running;
+  $('#fps').disabled = !!st.running;
   $('#hapus').disabled = !!st.running;
   if (!galatTetap) {
     if (!data.blender) showError('Blender belum ada di folder "blender" proyek ini, jadi video belum bisa dibuat.');
@@ -80,6 +81,7 @@ function render() {
     $('#no-video').textContent = st.running ? 'Videonya sedang dibuat…' : 'Videonya belum ada.';
   }
   $('#info-mutu').textContent = MUTU[data.mutu] || data.mutu;
+  $('#info-fps').textContent = data.fps || '';
   $('#info-panggung').textContent = data.panggung_label || '';
 
   const isi = $('#isi-panel');
@@ -133,7 +135,7 @@ async function aksi(nama, body = {}) {
 }
 
 $('#coba-lagi').addEventListener('click', () => aksi('buat'));
-$('#render').addEventListener('click', () => aksi('render', {mutu: $('#mutu').value}));
+$('#render').addEventListener('click', () => aksi('render', {mutu: $('#mutu').value, fps: Number($('#fps').value)}));
 $('#batal').addEventListener('click', () => { if (confirm('Hentikan pembuatan video ini?')) aksi('batal'); });
 $('#hapus').addEventListener('click', () => {
   if (confirm('Hapus video ini? Asetnya di pustaka tidak ikut terhapus.')) aksi('hapus');

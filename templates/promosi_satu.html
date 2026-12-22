@@ -43,6 +43,9 @@
           <label>Mutu
             <select name="mutu">{% for k, label in qualities.items() %}<option value="{{ k }}" {{ 'selected' if (v.mutu if v.mutu != 'cepat' else 'halus') == k }}>{{ label.split(' (')[0] }}</option>{% endfor %}</select>
           </label>
+          <label>Gambar/detik
+            <select name="fps">{% for k in fpss %}<option value="{{ k }}" {{ 'selected' if v.fps == k }}>{{ k }} per detik</option>{% endfor %}</select>
+          </label>
         </div>
         <button class="btn primary besar" id="versi-lain" {{ 'disabled' if not v.aset_ada }}><svg><use href="#i-kilau"/></svg>Buat versi baru</button>
         <span class="ket">Claude merancang ulang panggung dan koreografinya dari arahan ini. Video ini tetap tersimpan.</span>
@@ -62,8 +65,11 @@
           <label><span>Mutu render {{ tanya('video-produk-mutu') }}</span>
             <select id="mutu">{% for k, label in qualities.items() %}<option value="{{ k }}" {{ 'selected' if (v.mutu if v.mutu != 'cepat' else 'halus') == k }}>{{ label }}</option>{% endfor %}</select>
           </label>
+          <label><span>Gambar per detik {{ tanya('video-produk-fps') }}</span>
+            <select id="fps">{% for k, label in fpss.items() %}<option value="{{ k }}" {{ 'selected' if v.fps == k }}>{{ label }}</option>{% endfor %}</select>
+          </label>
           <button class="btn block" id="render">🎞 Render ulang</button>
-          <span class="ket">Panggung, kamera, dan gerak tetap sama; hanya mutunya yang berubah.</span>
+          <span class="ket">Panggung, kamera, dan gerak tetap sama; hanya mutu dan gambar per detiknya yang berubah.</span>
         </div>
       </details>
 
@@ -75,6 +81,7 @@
             <dt>Lama</dt><dd>{{ v.durasi }} detik</dd>
             <dt>Bentuk</dt><dd>{{ v.bentuk_label }}</dd>
             <dt>Mutu</dt><dd id="info-mutu">{{ v.mutu_label }}</dd>
+            <dt>Gambar per detik</dt><dd id="info-fps">{{ v.fps }}</dd>
             <dt>Panggung {{ tanya('video-produk-panggung') }}</dt><dd id="info-panggung">{{ v.panggung_label }}</dd>
           </dl>
           <button class="btn block bahaya" id="hapus">🗑 Hapus video ini</button>

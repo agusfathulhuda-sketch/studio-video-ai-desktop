@@ -69,6 +69,9 @@
             <label><span>Mutu render {{ tanya('video-produk-mutu') }}</span>
               <select name="mutu">{% for k, v in qualities.items() %}<option value="{{ k }}" {{ 'selected' if (form.get('mutu') or 'halus') == k }}>{{ v }}</option>{% endfor %}</select>
             </label>
+            <label><span>Gambar per detik {{ tanya('video-produk-fps') }}</span>
+              <select name="fps"><option value="">Ikuti mutu (Halus & Tertinggi 30, Cepat 24)</option>{% for k, v in fpss.items() %}<option value="{{ k }}" {{ 'selected' if form.get('fps') == k|string }}>{{ v }}</option>{% endfor %}</select>
+            </label>
           </div>
         </details>
       </div>

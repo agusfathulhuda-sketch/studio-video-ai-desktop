@@ -75,6 +75,8 @@ a held value in every key that keeps it. Angles in degrees:
 - lutut_kanan / lutut_kiri: knee bend, 0 straight .. 150; telapak_kanan / telapak_kiri: foot (+ toes up), -40..40
 - To CROUCH or SQUAT bend BOTH legs the same way (paha 60-100 with lutut 100-140): the engine lowers the body so the
   feet stay on the ground. One leg lifted while the other stays straight = standing on one leg.
+- To SIT on a chair, stool or bench (typing, sewing, eating at a table, driving): paha 85-95 and lutut 85-95 in
+  EVERY key; the film puts the seat under the character and the table in front of it (hands at z 0.56-0.70).
 - lompat: 0..1 hop height; senyum 0..1, mulut 0..1 (mouth open), mata 0..1 (1 = eyes closed), alis -1..1 (frown..raised)
 HANDS AT A POINT (better than arm angles whenever a hand must touch or hold something: the ground, the foot, the
 face, a tool in front of the body): "tangan_kanan_ke" / "tangan_kiri_ke" = [x, y, z] metres, from the ground point

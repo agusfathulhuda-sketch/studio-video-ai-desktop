@@ -38,7 +38,7 @@ from projects_store import list_projects, new_project, project_dir, read_json, w
 
 # Naikkan setiap kali UI/JS berubah (samakan dengan APP_VERSION di static/project.js),
 # supaya halaman bisa mendeteksi kalau yang menjawab masih server versi lama.
-APP_VERSION = "2.37"
+APP_VERSION = "2.38"
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 ** 3  # total upload per request (klip video asli untuk Film 3D bisa besar)
@@ -1244,7 +1244,7 @@ def _promosi(vid: str) -> dict:
 def _promosi_form(errors=None, form=None):
     from agents import promosi_studio
     return render_template("promosi.html", assets=promosi.aset_pilihan(), videos=promosi.daftar(),
-                           shapes=promosi_studio.BENTUK, qualities=promosi_studio.MUTU,
+                           shapes=promosi_studio.BENTUK, qualities=promosi_studio.MUTU, fpss=promosi_studio.FPS_PILIH,
                            durations=promosi_studio.DURASI, blender=bool(blender_agent.find_blender()),
                            busy=promosi.busy(), errors=errors or [], form=form or {})
 
@@ -1255,7 +1255,7 @@ def promosi_page():
     dari = request.args.get("dari") or ""
     if promosi.ID_RE.match(dari):          # "Buat versi lain": isian video itu dipakai lagi
         m = promosi.read_json(promosi.kerja(dari) / "minta.json") or {}
-        form = {k: str(m.get(k) or "") for k in ("aset", "durasi", "bentuk", "catatan")}   # mutu: bawaan (Halus)
+        form = {k: str(m.get(k) or "") for k in ("aset", "durasi", "bentuk", "catatan", "fps")}   # mutu: bawaan (Halus)
     if request.args.get("aset"):
         form["aset"] = request.args["aset"]
     return _promosi_form(form=form)
@@ -1266,7 +1266,7 @@ def promosi_create():
     f = request.form
     try:
         vid = promosi.buat(f.get("aset", ""), f.get("durasi"), f.get("bentuk") or "tegak", f.get("mutu") or promosi.P.MUTU_BAWAAN,
-                           f.get("catatan", ""))
+                           f.get("catatan", ""), f.get("fps"))
     except ValueError as e:
         return _promosi_form([str(e)], f), 400
     err = promosi.mulai(vid, "buat")
@@ -1278,7 +1278,8 @@ def promosi_create():
 @app.get("/promosi/<vid>")
 def promosi_satu(vid):
     from agents import promosi_studio
-    return render_template("promosi_satu.html", v=_promosi(vid), qualities=promosi_studio.MUTU, videos=promosi.daftar(),
+    return render_template("promosi_satu.html", v=_promosi(vid), qualities=promosi_studio.MUTU, fpss=promosi_studio.FPS_PILIH,
+                           videos=promosi.daftar(),
                            durations=promosi_studio.DURASI, shapes=promosi_studio.BENTUK)
 
 
@@ -1297,7 +1298,7 @@ def api_promosi_do(vid, aksi):
         if aksi == "buat":            # coba lagi (Claude menulis koreografinya kalau belum ada, lalu render)
             err = promosi.mulai(vid, "buat" if not promosi.lihat(vid)["koreo"] else "render")
         elif aksi == "render":        # render ulang koreografi yang sama (tanpa Claude), boleh dengan mutu lain
-            err = promosi.mulai(vid, "render", mutu=str(body.get("mutu") or ""))
+            err = promosi.mulai(vid, "render", mutu=str(body.get("mutu") or ""), fps=body.get("fps"))
         elif aksi == "batal":
             promosi.batal(vid)
         elif aksi == "hapus":

@@ -546,6 +546,32 @@ bidikan `detail`; ketinggian `tanah`; kolom opsional `elevasi`, `lensa`, `miring
 bidikan per adegan, latar padat (tidak ada tanah/langit kosong) dan benda kecil di tempat aslinya dengan bidikan
 `detail`, bukan melayang besar. Adegan lama tanpa kolom baru dirender sama persis.
 
+### Penata latar (versi 2.38)
+
+Naskah baru menulis `latar_v: 2`. Tiap lokasi punya `ruang` (luar / dalam / kecil, `catalog.RUANG`), `tabur` (taburan
+lantai buatan mesin, `catalog.TABUR`; di dalam ruangan hanya `TABUR_DALAM`), `latar_belakang` (benda pengisi kejauhan)
+dan `latar_depan` (benda kecil di tepi bawah bidikan dekat); `properti` boleh `pola: "baris"`. Di `build.py`:
+`tabur()` menebar taburan di sekitar jalur tokoh dan ke arah pandang kamera, `latar_belakang()` mengisi kejauhan per
+arah pandang tiap shot (lebih jauh dari lingkaran kamera; benda yang menghalangi shot lain hanya tampil di shot yang
+tidak terhalang), `latar_depan()` memasang satu benda dekat lensa yang hanya tampil selama shot itu, dan pemeriksaan
+mengukur `isi` tiap shot (bagian gambar yang bukan tanah/langit polos; < 30% = peringatan untuk Claude). Adegan tanpa
+`latar_v` tetap memakai `dress()` lama dan dirender sama persis. Perbaikan: `kamera_v` dan `latar_v` kini ikut
+naskah hasil koreksi Claude (`_carry`); di 2.37 penanda `kamera_v` hilang setelah koreksi.
+
+**Duduk (naskah `latar_v` 2).** `tata_kursi()` memberi tokoh yang duduk kursi tepat di bawahnya (tingginya
+disesuaikan, badan diangkat sedikit kalau kursinya lebih tinggi dari kakinya), menaruh meja yang dihadapinya di
+depannya setinggi tangan dengan sisi depannya menghadap tokoh, dan menahan tokoh tetap duduk sampai aksi yang perlu
+berdiri. `Actor.z` turun selama duduk (untuk kamera). Tokoh "mata kamera" tidak dirender selama shot `pov`. Benda
+yang menimpa jalur tokoh digeser menjauhi tokoh (dulu selalu ke +y, sehingga meja bisa terlempar ke belakang tokoh).
+
+**Video Produk: gambar per detik.** `minta.json` boleh berisi `fps` 24 atau 30 (`promosi_studio.FPS_PILIH`); tanpa
+kunci itu `fps_mutu()` memakai bawaan mutunya (Cepat 24, Halus/Tertinggi 30), jadi video lama tetap sama. Formulir,
+"Buat versi baru", dan "Render ulang" (tanpa Claude) punya pilihan ini.
+
+**Peluncur desktop** (`desktop.py`): kalau server versi lain folder yang sama masih berjalan (mis. ditimpa paket
+pembaruan saat masih terbuka), pengguna ditanya untuk menutupnya dulu; sebelumnya jendela baru tersambung ke server
+lama sehingga halaman baru 404.
+
 ### Lanjut otomatis (antrean film) dan prompt awal
 
 Saklar **🔁 Lanjut otomatis** di atas daftar film: begitu satu film selesai atau gagal, server mencari film lain yang

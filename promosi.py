@@ -119,6 +119,7 @@ def _baris(vid: str, minta: dict) -> dict:
     st = status(vid)
     return {"id": vid, "aset": minta.get("aset") or "", "nama": minta.get("nama") or minta.get("aset") or vid,
             "durasi": minta.get("durasi"), "bentuk": minta.get("bentuk") or "tegak", "mutu": minta.get("mutu") or "cepat",
+            "fps": P.fps_mutu(minta.get("mutu") or "cepat", minta.get("fps")),
             "panggung": minta.get("panggung") if (minta.get("panggung") in P.PANGGUNG or minta.get("panggung") == "bebas")
             else "polos",
             "waktu": minta.get("dibuat") or 0, "sampul": _berkas_url(vid, "sampul.jpg"),
@@ -169,7 +170,15 @@ def _durasi(v) -> int:
     return v if v in P.DURASI else 12
 
 
-def buat(aset: str, durasi=12, bentuk: str = "tegak", mutu: str = P.MUTU_BAWAAN, catatan: str = "") -> str:
+def _fps(v) -> int | None:
+    try:
+        v = int(v)
+    except (TypeError, ValueError):
+        return None
+    return v if v in P.FPS_PILIH else None
+
+
+def buat(aset: str, durasi=12, bentuk: str = "tegak", mutu: str = P.MUTU_BAWAAN, catatan: str = "", fps=None) -> str:
     """Daftarkan video baru (folder kerja + minta.json). Mengembalikan id-nya; pekerjaannya dimulai dengan mulai().
     Panggung, kamera dan gaya gambarnya dirancang Claude dari `catatan` (arahan pengguna)."""
     aset = str(aset or "")
@@ -186,7 +195,7 @@ def buat(aset: str, durasi=12, bentuk: str = "tegak", mutu: str = P.MUTU_BAWAAN,
     write_json(d / "minta.json", {
         "id": vid, "aset": aset, "nama": spec.get("nama") or aset, "durasi": _durasi(durasi),
         "bentuk": bentuk if bentuk in P.BENTUK else "tegak", "mutu": mutu if mutu in P.MUTU else P.MUTU_BAWAAN,
-        "panggung": "bebas",
+        "panggung": "bebas", **({"fps": _fps(fps)} if _fps(fps) else {}),
         "catatan": str(catatan or "").strip()[:P.CATATAN_MAKS], "dibuat": time.time()})
     return vid
 
@@ -275,7 +284,9 @@ def _run(vid: str, mode: str, params: dict) -> None:
         minta = read_json(d / "minta.json") or {}
         ubah = {k: params[k] for k, pilihan in (("mutu", P.MUTU),)
                 if mode == "render" and params.get(k) in pilihan and params[k] != minta.get(k)}
-        if ubah:      # render ulang dengan mutu lain
+        if mode == "render" and _fps(params.get("fps")) and _fps(params.get("fps")) != minta.get("fps"):
+            ubah["fps"] = _fps(params.get("fps"))   # pilihan yang tampil di layar, apa pun mutunya
+        if ubah:      # render ulang dengan mutu / gambar per detik lain
             minta.update(ubah)
             write_json(d / "minta.json", minta)
         spec = pustaka.muat("benda", str(minta.get("aset") or ""))
@@ -314,7 +325,7 @@ def _run(vid: str, mode: str, params: dict) -> None:
                 write_json(d / "koreo.json", koreo)
                 _cek_batal()
         batas[:] = [16 if koreo.get("panggung_kode") and mode == "buat" else 12, 99]
-        scene = P.adegan_promosi(spec, koreo, bentuk, mutu, durasi, panggung)
+        scene = P.adegan_promosi(spec, koreo, bentuk, mutu, durasi, panggung, minta.get("fps"))
         tahap(0.0, "Blender menyiapkan adegannya ...")
         t0 = time.time()
 

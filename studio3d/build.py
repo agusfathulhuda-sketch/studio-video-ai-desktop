@@ -2906,7 +2906,10 @@ def place_fixed(items, seed, actor_paths):
             acts = it.get("aksi") if i == 0 else None
             if kind in SWAYING and not acts:
                 SWAY.append((ob, SWAYING[kind]))
-            if kind not in FAR and z < 0.3 and not acts and not flat and (it.get("id") or kind) not in SASARAN:
+            duduk_ = LATAR_V2 and bool(KATA_KURSI.search(f"{it.get('id') or ''} {kind}") or KATA_MEJA.search(
+                f"{it.get('id') or ''} {kind}")) and any((p - q).length < 1.8 for q in DUDUK_TITIK)
+            if kind not in FAR and z < 0.3 and not acts and not flat and (it.get("id") or kind) not in SASARAN \
+                    and not duduk_:   # kursi & meja tokoh yang duduk ditata tata_kursi()
                 for _ in range(40):  # geser menjauh sampai tidak menimpa benda padat lain / jalur tokoh
                     hit = _hit(pts, rr)
                     path = next(((a, b) for a, b in actor_paths if any(_dist_seg(c, a, b) < rr + 0.45 for c in pts)), None)
@@ -2914,6 +2917,13 @@ def place_fixed(items, seed, actor_paths):
                         c, q, rq = hit
                         d = (c - q) if (c - q).length > 1e-3 else Vector((1, 0))
                         step = d.normalized() * ((rr + rq) * 0.95 - (c - q).length + 0.03)
+                    elif path and LATAR_V2:   # menjauh dari jalur tokoh (dulu selalu ke +y: bisa melompati tokohnya)
+                        a_, b_ = path
+                        c0 = min(pts, key=lambda c: _dist_seg(c, a_, b_))
+                        ab = b_ - a_
+                        u_ = 0.0 if ab.length_squared < 1e-9 else max(0.0, min(1.0, (c0 - a_).dot(ab) / ab.length_squared))
+                        d = c0 - (a_ + ab * u_)
+                        step = (d.normalized() if d.length > 1e-3 else Vector((0, 1))) * 0.35
                     elif path:
                         step = Vector((0, 0.35))
                     else:
@@ -2965,14 +2975,24 @@ def place_scatter(items, seed):
             continue
         rng = random.Random(it.get("benih", seed * 100 + n))
         x0, x1, y0, y1 = it.get("area", [-12, 12, 3, 30])
+        grid = []
+        if it.get("pola") == "baris":   # berbaris rapi (kebun, rak, deret kursi): petak teratur dengan sedikit geser
+            jum = max(1, int(it["jumlah"]))
+            w_, h_ = max(x1 - x0, 0.1), max(y1 - y0, 0.1)
+            nx = max(1, round(math.sqrt(jum * w_ / h_)))
+            ny = max(1, math.ceil(jum / nx))
+            sx, sy = w_ / nx, h_ / ny
+            grid = [Vector((x0 + (ix + 0.5) * sx + rng.uniform(-0.08, 0.08) * sx,
+                            y0 + (iy + 0.5) * sy + rng.uniform(-0.08, 0.08) * sy))
+                    for iy in range(ny) for ix in range(nx)][:jum]
         for i in range(int(it["jumlah"])):
             sc = it.get("skala", 1.0)
             sc = rng.uniform(*sc) if isinstance(sc, (list, tuple)) else float(sc)
             ob = fn(f"{kind}{n}_{i}", rng, sc, it.get("warna"), it)
             r, _h = bounds(ob)
-            for _try in range(40):
-                p = Vector((rng.uniform(x0, x1), rng.uniform(y0, y1)))
-                if _free_spot(p, r):
+            for _try in range(1 if grid else 40):
+                p = grid[i] if grid else Vector((rng.uniform(x0, x1), rng.uniform(y0, y1)))
+                if _free_spot(p, r * (0.6 if grid else 1.0)):
                     ob.location.x, ob.location.y = p.x, p.y
                     if SPACE:   # tidak ada tanah: benda sebaran melayang di ketinggian acak
                         ob.location.z = rng.uniform(2.0, 26.0)
@@ -3066,6 +3086,437 @@ def dress(tanah, waktu, rng, cams=()):
     make_merged("hiasan_tanah", items)
 
     bpy.data.meshes.remove(tmp)   # awan sekarang bagian dari langit (build_world)
+
+
+
+# ------------------------------------------------------------------ penata latar (versi 2.38)
+# Adegan dari naskah baru (latar_v 2): lokasi menyebut jenis tempatnya (`ruang` luar/dalam/kecil) dan isinya sendiri:
+# `tabur` (taburan kecil di lantai yang dibuat di sini), `latar_belakang` (benda yang mengisi kejauhan ke arah mana pun
+# kamera memandang) dan `latar_depan` (benda di dekat lensa pada bidikan dekat). Hanya yang disebut sutradara yang
+# dipasang: kantor tidak pernah diberi rumput. Adegan lama (tanpa latar_v) tetap memakai dress() seperti dulu.
+LATAR_V2 = int(SPEC.get("latar_v") or 1) >= 2
+TABUR_N = {"rumput_tebal": 1100, "bunga_liar": 150, "daun_gugur": 650, "ranting": 80, "kerikil": 260,
+           "gumpalan_tanah": 200, "lumut": 110, "jerami": 380, "sampah_kertas": 80}
+TABUR_DALAM = ("sampah_kertas",)
+TABUR_RUMPUT = {"rumput": ("#4f8a36", "#6ea447", "#3f7430", "#86b356"), "tanah": ("#6f8f3c", "#8f9a52", "#5f8636"),
+                "pasir": ("#9aa05a", "#b9b06a"), "retak": ("#a49a55", "#8d8a4a"), "batu": ("#5f8a40", "#6f8f4a")}
+
+
+def _ruang():
+    r = (SPEC.get("lokasi") or {}).get("ruang")
+    return r if r in ("luar", "dalam", "kecil") else "luar"
+
+
+def _fokus_latar(actors, track):
+    """Titik tempat cerita terjadi (jalur tokoh utama + titik pandang kamera) dan arah pandang kamera."""
+    fokus = []
+    for a in actors.values():
+        if a.id.startswith("fig"):
+            continue
+        fokus += [Vector((p.x, p.y)) for p in a.path()]
+    pandang = []
+    for cam, look, _lens, _blur in track[::3]:
+        fokus.append(look.xy.copy())
+        if (look - cam).xy.length > 1e-3:
+            pandang.append((cam.xy.copy(), look.xy.copy()))
+    return fokus or [Vector((0.0, 1.5))], pandang
+
+
+def _titik_tabur(rng, fokus, pandang, rad, jauh):
+    """Satu titik taburan: di sekitar tempat cerita terjadi, atau di tanah yang terlihat ke arah pandang kamera."""
+    p = fokus[0]
+    for _try in range(8):
+        if pandang and rng.random() < 0.45:
+            c, l = rng.choice(pandang)
+            d = l - c
+            n = d.length or 1.0
+            u = d / n
+            t = rng.uniform(-0.88 * n, jauh)   # juga tanah di antara kamera dan sasaran (bawah gambar)
+            p = l + u * t + Vector((-u.y, u.x)) * rng.gauss(0.0, 0.3 * (n + max(t, 0.0)) + 0.4)
+        else:
+            p = rng.choice(fokus) + Vector((rng.gauss(0.0, rad), rng.gauss(0.0, rad)))
+        if (not any((p - q).length < rq * 0.9 for q, rq in FOOT) and not any((p - q).length < rq for q, rq in FLAT)
+                # tidak tepat di depan lensa / di garis pandang (kamera rendah: rumput dekat lensa menutupi gambar)
+                and not any((p - c).length < 0.6 or ((p - c).length < 1.3 and _dist_seg(p, c, l) < 0.2)
+                            for c, l in pandang)):
+            return p
+    return None
+
+
+def _prisma(bm, a, b, r):
+    """Batang segitiga tipis dari titik a ke b (ranting, jerami)."""
+    d = b - a
+    if d.length < 1e-6:
+        return
+    u = d.normalized()
+    s = u.cross(Vector((0.0, 0.0, 1.0)))
+    s = s.normalized() if s.length > 1e-6 else Vector((1.0, 0.0, 0.0))
+    t = u.cross(s).normalized()
+    ring = [s * r * math.cos(k * 2.094) + t * r * math.sin(k * 2.094) for k in range(3)]
+    va = [bm.verts.new(a + o) for o in ring]
+    vb = [bm.verts.new(b + o) for o in ring]
+    for k in range(3):
+        try:
+            bm.faces.new((va[k], va[(k + 1) % 3], vb[(k + 1) % 3], vb[k]))
+        except ValueError:
+            pass
+
+
+def tabur(lok, rng, actors, track):
+    """Taburan lantai yang DISEBUT lokasi (`tabur`), dipusatkan di tempat cerita terjadi dan ke arah pandang kamera.
+    Di dalam ruangan hanya taburan yang masuk akal di dalam (TABUR_DALAM)."""
+    ruang = _ruang()
+    kinds = [k for k in (lok.get("tabur") or []) if k in TABUR_N]
+    if ruang == "dalam":
+        kinds = [k for k in kinds if k in TABUR_DALAM]
+    if not kinds:
+        return
+    fokus, pandang = _fokus_latar(actors, track)
+    rad, jauh = (3.2, 12.0) if ruang == "luar" else (1.6, 4.0)
+    wide = max(1.0, SENSOR_W / SENSOR_H) ** 0.5
+    k_n = 0.35 if ruang == "dalam" else (0.6 if ruang == "kecil" else 1.0)
+    tmp = bpy.data.meshes.new("_tabur")
+    items = []
+
+    def titik():   # None = tidak ada tempat yang cocok (ruang sempit penuh benda): taburan itu dilewati
+        for _k in range(6):
+            p = _titik_tabur(rng, fokus, pandang, rad, jauh)
+            if p is not None:
+                return p
+        return None
+
+    def n_of(kind):
+        return max(1, int(TABUR_N[kind] * wide * k_n))
+
+    def ico_ke(bm, x, y, s, sz, sub=1, z=0.0):
+        b = bm_ico(1.0, sub)
+        for v in b.verts:
+            v.co *= 1 + rng.uniform(-0.25, 0.25)
+        bmesh.ops.scale(b, vec=(s, s * rng.uniform(0.7, 1.25), s * sz), verts=b.verts)
+        move(b, x, y, s * sz * 0.35 + z)
+        b.to_mesh(tmp)
+        bm.from_mesh(tmp)
+        b.free()
+
+    for kind in kinds:
+        if kind == "rumput_tebal":
+            cols = TABUR_RUMPUT.get(lok.get("tanah")) or TABUR_RUMPUT["rumput"]
+            per = n_of(kind) // len(cols)
+            for col in cols:
+                bm = bmesh.new()
+                for _ in range(per):
+                    p = titik()
+                    if p is None:
+                        continue
+                    for _b in range(rng.randint(6, 10)):   # rumpun: helai melengkung 2 ruas
+                        a, h, w = rng.uniform(0, 6.283), rng.uniform(0.09, 0.26), rng.uniform(0.004, 0.009)
+                        bx, by = p.x + rng.uniform(-0.07, 0.07), p.y + rng.uniform(-0.07, 0.07)
+                        dx, dy = math.cos(a) * w, math.sin(a) * w
+                        lx, ly = rng.uniform(-0.11, 0.11), rng.uniform(-0.11, 0.11)
+                        try:
+                            v0, v1 = bm.verts.new((bx - dx, by - dy, 0)), bm.verts.new((bx + dx, by + dy, 0))
+                            m0 = bm.verts.new((bx - dx * 0.6 + lx * 0.35, by - dy * 0.6 + ly * 0.35, h * 0.6))
+                            m1 = bm.verts.new((bx + dx * 0.6 + lx * 0.35, by + dy * 0.6 + ly * 0.35, h * 0.6))
+                            bm.faces.new((v0, v1, m1, m0))
+                            bm.faces.new((m0, m1, bm.verts.new((bx + lx, by + ly, h))))
+                        except ValueError:
+                            pass
+                items.append((bm, pbr(col, "daun"), False, 0.0))
+        elif kind == "bunga_liar":
+            for col in ("#ffffff", "#ffd84d", "#ff8fb3", "#e8553d", "#b98cf0"):
+                bm = bmesh.new()
+                for _ in range(n_of(kind) // 5):
+                    p = titik()
+                    if p is None:
+                        continue
+                    h = rng.uniform(0.08, 0.18)
+                    ico_ke(bm, p.x, p.y, 0.02, 0.8, z=h)
+                    try:
+                        bm.faces.new((bm.verts.new((p.x - 0.003, p.y, 0)), bm.verts.new((p.x + 0.003, p.y, 0)),
+                                      bm.verts.new((p.x, p.y, h))))
+                    except ValueError:
+                        pass
+                items.append((bm, pbr(col, "kertas"), False, 0.0))
+        elif kind == "daun_gugur":
+            for col in ("#8a5a2b", "#b07a35", "#c9a245", "#6d4a2a", "#8f8a3c"):
+                bm = bmesh.new()
+                for _ in range(n_of(kind) // 5):
+                    p = titik()
+                    if p is None:
+                        continue
+                    ln, wd, a = rng.uniform(0.04, 0.1), 0.0, rng.uniform(0, 6.283)
+                    wd = ln * rng.uniform(0.35, 0.55)
+                    ca, sa = math.cos(a), math.sin(a)
+                    pts = []
+                    for k in range(8):   # daun lonjong yang sedikit melengkung (tepinya terangkat)
+                        th = k * math.pi / 4
+                        lx, ly = math.cos(th) * ln, math.sin(th) * wd
+                        pts.append((p.x + lx * ca - ly * sa, p.y + lx * sa + ly * ca,
+                                    0.004 + abs(math.sin(th)) * wd * 0.35 + rng.uniform(0, 0.004)))
+                    try:
+                        bm.faces.new([bm.verts.new(q) for q in pts])
+                    except ValueError:
+                        pass
+                items.append((bm, pbr(col, "daun"), False, 0.0))
+        elif kind in ("ranting", "jerami"):
+            cols = ("#5e4630", "#7a5c3c", "#4a3826") if kind == "ranting" else ("#d8c070", "#c4a552", "#e6d48a")
+            for col in cols:
+                bm = bmesh.new()
+                for _ in range(n_of(kind) // len(cols)):
+                    p = titik()
+                    if p is None:
+                        continue
+                    a = rng.uniform(0, 6.283)
+                    ln = rng.uniform(0.15, 0.42) if kind == "ranting" else rng.uniform(0.08, 0.22)
+                    r = rng.uniform(0.006, 0.013) if kind == "ranting" else rng.uniform(0.0015, 0.003)
+                    a0 = Vector((p.x, p.y, r))
+                    mid = a0 + Vector((math.cos(a), math.sin(a), 0.0)) * ln * 0.5
+                    a2 = rng.uniform(-0.5, 0.5) + a
+                    b0 = mid + Vector((math.cos(a2), math.sin(a2), 0.0)) * ln * 0.5
+                    _prisma(bm, a0, mid, r)
+                    _prisma(bm, mid, b0, r * 0.8)
+                    if kind == "ranting" and rng.random() < 0.6:   # cabang kecil
+                        a3 = a + rng.choice((-1, 1)) * rng.uniform(0.5, 1.0)
+                        _prisma(bm, mid, mid + Vector((math.cos(a3), math.sin(a3), 0.01)) * ln * 0.3, r * 0.6)
+                items.append((bm, pbr(col, "kayu" if kind == "ranting" else "jerami"), False, 0.0))
+        elif kind in ("kerikil", "gumpalan_tanah", "lumut"):
+            if kind == "kerikil":
+                cols, bahan, sz, rr = ("#8b8378", "#a39a8c", "#6f675e"), "batu", 0.55, (0.02, 0.07)
+            elif kind == "gumpalan_tanah":
+                cols, bahan, sz, rr = ("#5a3f2a", "#6e4d33", "#4a3322"), "tanah", 0.45, (0.02, 0.06)
+            else:
+                cols, bahan, sz, rr = ("#4f6f2a", "#5f8a33", "#3e5a22"), "daun", 0.12, (0.06, 0.22)
+            for col in cols:
+                bm = bmesh.new()
+                for _ in range(n_of(kind) // len(cols)):
+                    p = titik()
+                    if p is None:
+                        continue
+                    ico_ke(bm, p.x, p.y, rng.uniform(*rr), sz)
+                items.append((bm, pbr(col, bahan), True, 0.0))
+        elif kind == "sampah_kertas":
+            for col, bahan in (("#f2efe6", "kertas"), ("#d9d2bf", "kertas"), ("#4f8fd6", "plastik"),
+                               ("#e0533d", "plastik")):
+                bm = bmesh.new()
+                for _ in range(n_of(kind) // 4):
+                    p = titik()
+                    if p is None:
+                        continue
+                    ico_ke(bm, p.x, p.y, rng.uniform(0.025, 0.06), 0.7)
+                items.append((bm, pbr(col, bahan), True, 0.0))
+    HALUS[0] = True
+    make_merged("tabur_lantai", items)
+    HALUS[0] = False
+    bpy.data.meshes.remove(tmp)
+
+
+def _hadap_kamera(ob, p, cam, kind):
+    if kind in NATURAL:
+        ob.rotation_euler.z = random.Random(int(p.x * 131 + p.y * 977)).uniform(0, 6.283)
+    else:   # sisi depan benda (-Y) menghadap kamera
+        v = cam - p
+        ob.rotation_euler.z = math.atan2(v.x, -v.y)
+
+
+def _arah_shot(track):
+    """[(kamera xy, titik pandang xy, arah satuan, jarak, lensa, f0, f1)] beberapa sampel per shot."""
+    n = len(track)
+    batas = sorted({1} | {c for c in CUTS if 1 < c <= n}) + [n + 1]
+    out = []
+    for f0, f1 in zip(batas, batas[1:]):
+        for f in sorted({f0, max(f0, f1 - 1)} | set(range(f0, f1, 6))):   # tiap 6 frame: kamera yang berputar juga
+            cam, look, lens, _b = track[f - 1]
+            d = (look - cam).xy
+            if d.length > 1e-3:
+                out.append((cam.xy.copy(), look.xy.copy(), d.normalized(), (look - cam).length, lens, f0, f1))
+    return out
+
+
+GAGAL_LATAR = [0]
+
+
+def latar_belakang(lok, track, seed, actors=None):
+    """Isi kejauhan ke arah pandang setiap shot dengan benda `latar_belakang` (pohon, rumah, gedung, bukit ...),
+    supaya tidak ada tanah atau langit kosong di belakang tokoh, juga saat kamera mengitari tokoh. Seperti set film:
+    benda yang menghalangi pandangan shot LAIN hanya tampil di shot yang tidak terhalang olehnya. Di dalam ruangan
+    tidak dipakai (dinding & perabot adalah benda lokasinya sendiri)."""
+    ruang = _ruang()
+    kinds = [k for k in (lok.get("latar_belakang") or []) if prop_builder(k)]
+    if not kinds or ruang == "dalam" or SPACE or STUDIO:
+        return
+    rng = random.Random(seed * 7 + 3)
+    dekat, jauh = (11.0, 42.0) if ruang == "luar" else (2.2, 9.0)
+    n = len(track)
+    batas = sorted({1} | {c for c in CUTS if 1 < c <= n}) + [n + 1]
+    shots = list(zip(batas, batas[1:]))
+    garis = [[(track[f - 1][0].xy.copy(), track[f - 1][1].xy.copy()) for f in sorted({f0, f1 - 1} | set(range(f0, f1, 6)))]
+             for f0, f1 in shots]
+    jalur = [(p, q) for a in (actors or {}).values() for p, q in zip(a.path(), a.path()[1:] or a.path())]
+    # lebih jauh dari lingkaran kamera terjauh: tidak pernah berdiri di antara kamera mana pun dan sasarannya
+    jangkau = min(max([(c - l).xy.length for c, l, _z, _b in track[::3]] or [4.0]), 20.0)
+    placed, n_all, k_i = [], 0, 0
+    for si, (cam, look, u, dist, lens, f0, f1) in enumerate(_arah_shot(track)):
+        s_now = next(i for i, (g0, g1) in enumerate(shots) if g0 <= f0 < g1)
+        half = math.atan(SENSOR_W / 2.0 / max(lens, 8.0)) * 1.15
+        for _k in range(5):
+            if n_all >= 130:
+                return
+            tengah = _k >= 3     # 2 dari 5: lapis tengah (di antara panggung dan kejauhan), hanya benda kecil
+            kind = kinds[k_i % len(kinds)]
+            k_i += 1
+            ob = prop_builder(kind)(f"latar_{kind}_{n_all}", rng, rng.uniform(0.85, 1.2), None, {})
+            r, _h = bounds(ob)
+            if tengah and r > 2.5:
+                _remove(ob)
+                continue
+            ok, sembunyi = False, []
+            for _try in range(10):
+                ang = rng.uniform(-half, half)
+                dv = Vector((u.x * math.cos(ang) - u.y * math.sin(ang), u.x * math.sin(ang) + u.y * math.cos(ang)))
+                if tengah:
+                    lo, hi = dist + r + 2.0, dist + jangkau + r + 1.5
+                else:
+                    lo = max(dekat, dist + jangkau + r + (1.5 if ruang == "luar" else 0.5))
+                    hi = max(jauh, lo + 12.0)
+                p = cam + dv * rng.uniform(lo, hi)
+                if (any((p - q).length < (r + rq) * 0.85 for q, rq in FOOT)
+                        or any(_dist_seg(p, a_, b_) < rr + r for a_, b_, rr, _id in MOVE)
+                        or any((p - q).length < (r + rq) * 0.85 for q, rq in FLAT)
+                        or any(_dist_seg(p, a_, b_) < r + 1.0 for a_, b_ in jalur)
+                        or any((p - q).length < (r + rq) * 0.9 for q, rq in placed)):
+                    continue
+                kena = [i for i, g in enumerate(garis) if any(_dist_seg(p, c_, l_) < r * 0.6 + 0.5 or
+                                                              (p - c_).length < r + 1.5 for c_, l_ in g)]
+                if s_now in kena or (tengah and kena):   # lapis tengah: tidak boleh menghalangi shot mana pun
+                    continue
+                ok, sembunyi = True, kena
+                break
+            if not ok:
+                _remove(ob)
+                GAGAL_LATAR[0] += 1
+                continue
+            ob.location.x, ob.location.y = p.x, p.y
+            _hadap_kamera(ob, p, cam, kind)
+            placed.append((p, r))
+            if sembunyi:   # menghalangi shot lain: hanya tampil di shot yang tidak terhalang
+                _tampak_di(ob, [shots[i] for i in range(len(shots)) if i not in sembunyi], n)
+            else:
+                FOOT.append((p, min(r, 4.0)))
+            if kind in SWAYING:
+                SWAY.append((ob, SWAYING[kind]))
+            n_all += 1
+
+
+def _tampak_di(ob, rentang, nframes):
+    """Benda hanya tampil di rentang frame [(f0, f1), ...] (f1 tidak termasuk); di luar itu tersembunyi."""
+    tampil = set()
+    for f0, f1 in rentang:
+        tampil.update(range(f0, f1))
+    kunci, prev = [], None
+    for f in range(1, nframes + 2):
+        st = f in tampil
+        if st != prev:
+            kunci.append((f, not st))
+            prev = st
+    for o in [ob] + list(ob.children_recursive):
+        for f, hide in kunci:
+            o.hide_render = hide
+            o.hide_viewport = hide
+            o.keyframe_insert("hide_render", frame=f)
+            o.keyframe_insert("hide_viewport", frame=f)
+        if o.animation_data and o.animation_data.action:
+            for fc in o.animation_data.action.fcurves:
+                if fc.data_path in ("hide_render", "hide_viewport"):
+                    for kp in fc.keyframe_points:
+                        kp.interpolation = "CONSTANT"
+
+
+def _tampak_hanya(ob, f0, f1):
+    """Benda hanya tampil di frame f0..f1-1 (latar depan satu shot)."""
+    for o in [ob] + list(ob.children_recursive):
+        for f, hide in ((1, True), (f0, False), (f1, True)):
+            if f < 1:
+                continue
+            o.hide_render = hide
+            o.hide_viewport = hide
+            o.keyframe_insert("hide_render", frame=f)
+            o.keyframe_insert("hide_viewport", frame=f)
+        if o.animation_data and o.animation_data.action:
+            for fc in o.animation_data.action.fcurves:
+                if fc.data_path in ("hide_render", "hide_viewport"):
+                    for kp in fc.keyframe_points:
+                        kp.interpolation = "CONSTANT"
+
+
+def latar_depan(lok, track, actors, iso):
+    """Bidikan dekat (detail/closeup/medium): satu benda `latar_depan` di tepi bawah gambar, dekat lensa, sebagai
+    bingkai (seperti daun di depan kamera). Hanya tampil selama shot itu."""
+    kinds = [k for k in (lok.get("latar_depan") or []) if prop_builder(k)]
+    if not kinds or iso or SPACE or STUDIO:
+        return
+    n = len(track)
+    batas = sorted({1} | {c for c in CUTS if 1 < c <= n}) + [n + 1]
+    rng = random.Random(int(SPEC.get("benih", 7)) * 13 + 5)
+    jalur = [p for a in actors.values() if not a.id.startswith("fig") for p in a.path()]
+    for i, (f0, f1) in enumerate(zip(batas, batas[1:])):
+        sh = SHOT_FRAME[f0 - 1] if len(SHOT_FRAME) >= f0 else {}
+        if (sh or {}).get("bidikan") not in ("detail", "closeup", "medium") or (sh or {}).get("jenis") in ("atas",):
+            continue
+        fm = (f0 + f1) // 2
+        cam, look, lens, _b = track[fm - 1]
+        d = look - cam
+        dist = d.length
+        if dist < 0.6:
+            continue
+        uh = Vector((d.x, d.y))
+        if uh.length < 1e-3:
+            continue
+        uh.normalize()
+        kanan = Vector((uh.y, -uh.x))
+        z_d = min(max(0.35 * dist, 0.55), 2.2)
+        half_w, half_h = SENSOR_W / 2.0 / lens * z_d, SENSOR_H / 2.0 / lens * z_d
+        side = rng.choice((-1.0, 1.0))
+        p = cam.xy + uh * z_d + kanan * side * half_w * 0.8
+        kind = kinds[i % len(kinds)]
+        ob = prop_builder(kind)(f"depan_{kind}_{i}", rng, 1.0, None, {})
+        r, h = bounds(ob)
+        bawah = cam.z + d.z / dist * z_d - half_h          # tinggi tepi bawah gambar di kedalaman itu
+        target = max(0.15, bawah + 0.5 * half_h)
+        s = min(max(target / max(h, 0.05), 0.25), 3.0)
+        ob.scale = (s, s, s)
+        r *= s
+        cams = [track[f - 1][0].xy for f in range(f0, f1, max(1, (f1 - f0) // 6))]
+        if (any((p - c).length < r + 0.25 for c in cams) or any((p - q).length < r + 0.35 for q in jalur)):
+            _remove(ob)
+            continue
+        ob.location.x, ob.location.y = p.x, p.y
+        _hadap_kamera(ob, p, cam.xy, kind)
+        _tampak_hanya(ob, f0, f1)
+        if kind in SWAYING:
+            SWAY.append((ob, SWAYING[kind]))
+
+
+def _isi_layar(sc, cam, dg, nx=9, ny=14):
+    """Bagian gambar yang berisi benda (bukan tanah polos / taburan lantai / langit), 0..1."""
+    fr = [cam.matrix_world @ v for v in cam.data.view_frame(scene=sc)]   # kanan-atas, kanan-bawah, kiri-bawah, kiri-atas
+    o = cam.matrix_world.translation
+    zc = cam.matrix_world.to_quaternion() @ Vector((0.0, 0.0, -1.0))
+    isi = n = 0
+    for iy in range(ny):
+        for ix in range(nx):
+            fx, fy = (ix + 0.5) / nx, (iy + 0.5) / ny
+            top = fr[3].lerp(fr[0], fx)
+            bot = fr[2].lerp(fr[1], fx)
+            q = top.lerp(bot, fy)
+            if cam.data.type == "ORTHO":
+                start, dirv = q - zc * 500.0, zc
+            else:
+                start, dirv = o, (q - o).normalized()
+            hit, _loc, _n, _i, ob, _m = sc.ray_cast(dg, start, dirv, distance=1000.0)
+            n += 1
+            if hit and ob is not None and not ob.name.startswith(("Tanah", "tabur_lantai", "hiasan_tanah")):
+                isi += 1
+    return isi / max(n, 1)
 
 
 # ------------------------------------------------------------------ tokoh
@@ -4171,7 +4622,13 @@ class Actor:
         return cur
 
     def z(self, t):
-        return 0.0
+        kursi = getattr(self, "kursi", None)   # 2.38: duduk di kursi = kepala & badan lebih rendah (untuk kamera)
+        if not kursi:
+            return 0.0
+        turun = 0.0
+        for s0, e1, lift in kursi:
+            turun = max(turun, window(t, s0, e1, 0.22 * self.k_ramp) * max(0.0, 0.258 * self.s - lift))
+        return -turun
 
     def walking(self, t):
         for w in self.walks:
@@ -6168,6 +6625,9 @@ def _pose_baru(a, t, st, dt, actors, cam_xy):
         P[key] = f.step(P[key], dt, hz * stiff * a.k_pegas, z)
     bawa_sesudah_pegas(a, P, t)   # lengan yang memegang benda bawaan: tepat sampai ke titik genggamnya
     st["tilt_f"] = P["tilt"]
+    for s0_, e1_, lift_ in getattr(a, "kursi", ()):   # duduk di kursi yang lebih tinggi dari kakinya: badan ikut naik
+        if lift_:
+            P["jump"] += lift_ * window(t, s0_, e1_, 0.22 * a.k_ramp)
     air = min(1.0, P["jump"] / 0.12)       # di udara: ujung kaki menjuntai
     P["fL"] += D2R(22) * air
     P["fR"] += D2R(22) * air
@@ -6634,11 +7094,14 @@ def _shot_cam(sh, t, targets, off=0.0):
         h = _arah_tokoh(a, t, lain)
         fwd = Vector((math.sin(h), -math.cos(h), 0.0))
         p = a.pos(t)
-        eye = Vector((p.x, p.y, a.z(t) + 0.8 * a.h)) + fwd * max(0.2 * a.s, 0.55 * a.w)
+        duduk_ = a.z(t) < -0.05
+        eye = Vector((p.x, p.y, a.z(t) + 0.8 * a.h)) + fwd * (max(0.2 * a.s, 0.55 * a.w) + (0.1 * a.s if duduk_ else 0.0))
         if lain is not None:
             q = lain.mid(t) if isinstance(lain, Thing) else lain.pos(t)
             zq = lain.z(t) + 0.6 * lain.h
             look = Vector((q.x, q.y, zq))
+            if LATAR_V2 and (look.xy - eye.xy).dot(fwd.xy) < 0.45:   # yang dilihat tepat di depan/di bawah matanya
+                look = eye + fwd * 0.8 + Vector((0.0, 0.0, min(zq, eye.z) - eye.z - 0.3))
         else:
             look = eye + fwd * 3.0 + Vector((0.0, 0.0, -0.5))
         if _num_sh(sh, "lensa") is None and lens1 is None:
@@ -6936,12 +7399,24 @@ def audit(actors, plan, fps, nframes):
                                       "tinggi_layar": round(hsum / n_in, 2)}
                 seen[a.id] = max(seen[a.id], n_in / len(samples))
         rec["figuran_di_layar"] = fig_n
+        if LATAR_V2 and not SPACE and not STUDIO:   # seberapa penuh gambarnya (bukan tanah/langit kosong)
+            isi_ = []
+            for t in samples[1::2]:
+                sc.frame_set(min(nframes, max(1, int(round(t * fps)) + 1)))
+                isi_.append(_isi_layar(sc, cam, bpy.context.evaluated_depsgraph_get()))
+            rec["isi"] = round(sum(isi_) / max(len(isi_), 1), 2)
         crowd_best = max(crowd_best, fig_n)
         shots.append(rec)
         tgt_actors = [x for x in targets if isinstance(x, Actor) and not x.id.startswith("fig")]
         if sh.get("jenis") == "pov" and tgt_actors and targets and targets[0] is tgt_actors[0]:
             tgt_actors = tgt_actors[1:]   # sudut pandang tokoh: target pertama adalah mata kamera, memang tidak terlihat
+        elif sh.get("jenis") == "bahu" and tgt_actors and len(targets) >= 2:
+            tgt_actors = tgt_actors[1:]   # dari balik bahu: tokoh pertama memang hanya tampak bahu & kepalanya di tepi
         label = f"shot {i + 1} ({t0:.1f}-{t1:.1f} dtk, {sh.get('bidikan') or 'full'})"
+        if rec.get("isi") is not None and rec["isi"] < 0.3 and sh.get("bidikan") != "detail":
+            problem(f"{label}: hanya {int(rec['isi'] * 100)}% gambar berisi benda, sisanya tanah atau langit kosong — "
+                    "tambahkan benda yang memang ada di tempat seperti ini di sekitar dan di belakang target "
+                    "(`properti`, `latar_belakang`, `tabur`), atau bidik lebih dekat")
         for a in tgt_actors:
             st = rec["tokoh"].get(a.id)
             if not st or st["di_layar"] < 0.5:
@@ -11691,6 +12166,192 @@ def text_anchors(frames, actors, fps):
     (OUT / "jangkar.json").write_text(json.dumps({"fps": fps, "frame": out}), encoding="utf-8")
 
 
+# --- duduk di kursi (2.38, naskah latar_v 2): kursi tepat di bawah tokoh yang duduk, meja kerjanya di depannya,
+# dan tokoh tetap duduk sampai benar-benar berdiri/berjalan lagi
+KATA_KURSI = re.compile(r"kursi|bangku|sofa|dingklik|jok|lincak|bale|balai|dipan|ranjang|kasur|tempat_tidur|tunggul|"
+                        r"pelana|sadel|chair|bench|stool")
+KATA_MEJA = re.compile(r"meja|desk|konter|counter|kasir|piano|mesin_jahit|kios|lapak")
+AKSI_BERDIRI = {"jalan", "lari", "lompat", "menari", "jatuh", "jongkok", "membungkuk", "menebang", "menggali",
+                "mendorong", "menendang", "berpelukan", "berlindung", "angkat_benda", "taruh"}
+DUDUK_TITIK = []   # titik tempat tokoh akan duduk (dari naskah, sebelum benda ditempatkan)
+
+
+def _gerak_duduk(gid):
+    """Gerak bebas pustaka yang seluruhnya dikerjakan sambil DUDUK di kursi (paha mendatar, lutut sekitar siku-siku
+    di semua kuncinya)? Berjongkok/berlutut/bersila (lutut tertekuk jauh, atau disebut begitu) bukan duduk di kursi."""
+    data = gerak_pustaka(gid)
+    kunci = (data or {}).get("kunci") or []
+    if not kunci or re.search(r"jongkok|berlutut|bersila|squat|kneel|crouch", str(data.get("deskripsi") or ""), re.I):
+        return False
+    for k in kunci:
+        pose = k.get("pose") or {}
+        try:
+            paha = [float(pose.get("paha_kanan", 0)), float(pose.get("paha_kiri", 0))]
+            lutut = [float(pose.get("lutut_kanan", 0)), float(pose.get("lutut_kiri", 0))]
+        except (TypeError, ValueError):
+            return False
+        if not (all(65 <= x <= 115 for x in paha) and all(55 <= x <= 108 for x in lutut)):
+            return False
+    return True
+
+
+def _aksi_duduk(act):
+    kind = act.get("jenis")
+    return kind == "duduk" or (kind == "gerak_bebas" and _gerak_duduk(act.get("gerak")))
+
+
+def rentang_duduk(aksi, dur):
+    """[(mulai, selesai)] masa duduk seorang tokoh: aksi duduk berurutan digabung selama di antaranya tidak ada aksi
+    yang perlu berdiri; masa duduk terakhir berlanjut sampai aksi berdiri berikutnya (atau akhir adegan)."""
+    aksi = sorted(aksi or [], key=lambda a: float(a.get("mulai", 0)))
+    out = []
+    for i, a in enumerate(aksi):
+        if not _aksi_duduk(a):
+            continue
+        s = float(a.get("mulai", 0))
+        e = float(a.get("selesai", s + 1))
+        nxt = dur + 1.0
+        for b in aksi[i + 1:]:
+            bs = float(b.get("mulai", 0))
+            if bs < e - 1e-3 and not _aksi_duduk(b) and (b.get("jenis") in AKSI_BERDIRI or b.get("ke")):
+                nxt = min(nxt, bs)   # berdiri di tengah aksi duduk: duduknya berakhir di situ
+            if bs >= e - 1e-3 and not _aksi_duduk(b) and (
+                    b.get("jenis") in AKSI_BERDIRI or b.get("sasaran") or b.get("ke") or b.get("jenis") == "gerak_bebas"):
+                nxt = min(nxt, bs)
+                break
+        e = max(e, nxt if nxt <= dur else dur + 1.0)
+        if out and s <= out[-1][1] + 1e-3:
+            out[-1] = (out[-1][0], max(out[-1][1], e))
+        else:
+            out.append((s, e))
+    return out
+
+
+def titik_duduk(data, dur):
+    """Titik lantai tempat tokoh (data naskah) duduk, untuk tiap masa duduknya."""
+    out = []
+    for s, _e in rentang_duduk(data.get("aksi"), dur):
+        p = v2(data.get("posisi", [0, 0]))
+        for a in sorted(data.get("aksi") or [], key=lambda x: float(x.get("mulai", 0))):
+            if a.get("jenis") in ("jalan", "lari") and a.get("ke") and float(a.get("selesai", 0)) <= s + 0.3:
+                p = v2(a["ke"])
+        out.append(p)
+    return out
+
+
+def _tinggi_dudukan(ob, titik):
+    """Tinggi permukaan teratas benda `ob` (dan anak-anaknya) di titik-titik dunia (x, y) -> z terbesar, atau None."""
+    bpy.context.view_layer.update()
+    best = None
+    objs = [ob] + [o for o in ob.children_recursive]
+    for o in objs:
+        if o.type != "MESH" or not len(o.data.polygons):
+            continue
+        Mi = o.matrix_world.inverted()
+        for x, y in titik:
+            org = Mi @ Vector((x, y, 50.0))
+            dst = Mi @ Vector((x, y, -1.0))
+            ok, loc, _n, _i = o.ray_cast(org, (dst - org).normalized())
+            if ok:
+                z = (o.matrix_world @ loc).z
+                best = z if best is None else max(best, z)
+    return best
+
+
+def _pindah_benda(th, p, facing, k, solid=True):
+    """Pindahkan benda tetap `th` ke `p` (menghadap `facing`, skala dikali `k`) dan perbarui tapaknya."""
+    ob = th.ob
+    lama = [th.base.xy + o for o in (th.fp or [Vector((0, 0))])]
+    FOOT[:] = [(c, r_) for c, r_ in FOOT if not any((c - q).length < 1e-4 for q in lama)]
+    FLAT[:] = [(c, r_) for c, r_ in FLAT if not any((c - q).length < 1e-4 for q in lama)]
+    SOLID[:] = [x for x in SOLID if x[0] != th.name]
+    ob.scale = ob.scale * k
+    ob.location = (p.x, p.y, th.base.z)
+    ob.rotation_euler.z = facing
+    th.base, th.facing = Vector((p.x, p.y, th.base.z)), facing
+    th.r, th.h, th.w = th.r * k, th.h * k, th.w * k
+    pts, rr, _top = footprint(ob, p, facing)
+    th.fp, th.fr = [c - p for c in pts], rr
+    FOOT.extend((c, rr) for c in pts)
+    if solid:
+        SOLID.append((th.name, pts, rr))
+
+
+def tata_kursi(actors, dur):
+    """Tokoh yang duduk: kursi terdekat dipindah tepat ke bawahnya (menghadap arah tokoh, tingginya disesuaikan),
+    meja yang dihadapinya ditaruh di depannya setinggi tangan, dan tokoh tetap duduk sepanjang masa duduknya."""
+    benda = list({id(x): x for x in THINGS.values()}.values())
+    dipakai = set()
+    for a in actors.values():
+        if a.id.startswith("fig"):
+            continue
+        kursi_a = []
+        for s0, e1 in rentang_duduk(a.aksi, dur):
+            t = s0 + 0.01
+            p = a.pos(t)
+            S = a.s
+            # meja yang dihadapi: `hadap` tokoh, atau meja terdekat di depannya
+            meja = THINGS.get(a.hadap) if isinstance(a.hadap, str) else None
+            if meja is not None and not KATA_MEJA.search(f"{meja.name} {getattr(meja, 'kind', '')}"):
+                meja = None
+            if meja is None:
+                calon = [x for x in benda if KATA_MEJA.search(f"{x.name} {getattr(x, 'kind', '')}") and not x.acts
+                         and id(x) not in dipakai and (x.base.xy - p).length < 1.8]
+                meja = min(calon, key=lambda x: (x.base.xy - p).length) if calon else None
+            if meja is not None:
+                d = meja.base.xy - p
+                h = math.atan2(d.x, -d.y) if d.length > 1e-3 else a.facing_target(t, actors, None) or 0.0
+            else:
+                h = a.facing_target(t, actors, None)
+                h = 0.0 if h is None else h
+            f = Vector((math.sin(h), -math.cos(h)))
+            # kursi: yang terdekat dengan titik duduk
+            calon = [x for x in benda if KATA_KURSI.search(f"{x.name} {getattr(x, 'kind', '')}") and not x.acts
+                     and id(x) not in dipakai and (x.base.xy - p).length < 1.6]
+            kursi = min(calon, key=lambda x: (x.base.xy - p).length) if calon else None
+            lift = 0.0
+            if kursi is not None:
+                dipakai.add(id(kursi))
+                _pindah_benda(kursi, p + f * (0.05 * S), h, 1.0, solid=False)
+                c = kursi.base.xy
+                seat = _tinggi_dudukan(kursi.ob, [(c.x, c.y), (c.x + f.x * 0.08 * S, c.y + f.y * 0.08 * S)])
+                if seat is None or seat > 0.9 * kursi.h:
+                    seat = 0.42 * kursi.h
+                pantat = 0.28 * S
+                lift = min(max(0.8 * seat - pantat, 0.0), 0.22 * S)
+                k = min(max((pantat + lift) / max(seat, 1e-3), 0.6), 1.15)
+                _pindah_benda(kursi, p + f * (0.05 * S), h, k, solid=False)
+                info(f"kursi '{kursi.name}' dipasang di bawah '{a.id}' (dudukan {seat * k:.2f} m)")
+            else:   # tanpa kursi: duduknya seperti sebelumnya (tidak ditahan, badan tidak diangkat, meja tidak ditata)
+                warn(f"tokoh '{a.id}' duduk tanpa kursi/bangku di dekatnya")
+                continue
+            if meja is not None:
+                dipakai.add(id(meja))
+                x0, x1, y0, y1, _top = extent(meja.ob)
+                sx = meja.ob.scale.x or 1.0
+                y0, cx = y0, (x0 + x1) / 2
+                # tinggi permukaan meja di depan tokoh (bagian depan meja, tempat tangan bekerja)
+                _pindah_benda(meja, p + f * 1.0, h + math.pi, 1.0)
+                b = meja.base.xy
+                depan = Vector((-f.x, -f.y))
+                atas = _tinggi_dudukan(meja.ob, [(b.x + depan.x * (-y0 - 0.12) - f.y * cx, b.y + depan.y * (-y0 - 0.12) + f.x * cx)])
+                if atas is None or atas < 0.2:
+                    atas = 0.72 * meja.h
+                kd = min(max((0.56 * S + lift + 0.04) / atas, 0.7), 1.15)
+                jarak = 0.22 * S + (-y0) * kd
+                _pindah_benda(meja, p + f * jarak, h + math.pi, kd)
+                info(f"meja '{meja.name}' ditaruh di depan '{a.id}' (permukaan {atas * kd:.2f} m)")
+            kursi_a.append((s0, e1, lift))
+            # tetap duduk sepanjang masa duduknya: satu aksi duduk panjang di bawah aksi-aksi lain
+            mulai = -1.0 if s0 <= 0.05 else s0
+            selesai = dur + 1.0 if e1 >= dur - 0.05 else e1
+            sisa = [x for x in a.aksi if not (x.get("jenis") == "duduk" and s0 - 1e-3 <= float(x.get("mulai", 0)) <= e1)]
+            a.aksi = sorted([{"jenis": "duduk", "mulai": mulai, "selesai": selesai, "_kursi": True}] + sisa,
+                            key=lambda x: float(x.get("mulai", 0)))
+        a.kursi = [(-1.0 if s <= 0.05 else s, dur + 1.0 if e >= dur - 0.05 else e, lf) for s, e, lf in kursi_a]
+
+
+
 def main():
     global L, TH, FOG, COLL, SENSOR_W, SENSOR_H
     t_start = time.time()
@@ -11751,6 +12412,8 @@ def main():
                                                     if a.get("jenis") in ("jalan", "lari") and a.get("ke")]
         paths += list(zip(pts, pts[1:] or pts))
     SASARAN.update(str(x.get("sasaran")) for d_ in cast for x in (d_.get("aksi") or []) if x.get("sasaran"))
+    if LATAR_V2:
+        DUDUK_TITIK.extend(q for d_ in cast for q in titik_duduk(d_, dur))
     place_fixed(props, seed, paths)
     aim_sun()
 
@@ -11768,6 +12431,8 @@ def main():
         for p, q in zip(pts, pts[1:] or pts):
             CLEAR.append((p, q, 0.9 if data.get("_lod") else 1.1))
         FOOT.append((pts[-1], 0.3))
+    if LATAR_V2:
+        tata_kursi(actors, dur)
     siapkan_interaksi(actors, dur)   # sasaran interaksi: mendekat, mitra, bola melambung, serah-terima
     siapkan_bawa(actors, {d.get("id"): d for d in cast}, seed)   # cara membawa benda, angkat & taruh
 
@@ -11795,12 +12460,41 @@ def main():
         panggung_tunda(track, fps, nframes, seed)
     elif STUDIO:
         studio_lights()
-    if lok.get("hiasan", True) and not SPACE and not STUDIO:
+    if LATAR_V2 and not SPACE and not STUDIO:   # naskah baru: hanya isi latar yang disebut lokasinya (relevan)
+        latar_belakang(lok, track, seed, actors)
+        info(f"latar belakang: {sum(1 for o in bpy.data.objects if o.name.startswith('latar_') and o.parent is None)} "
+             f"benda, {GAGAL_LATAR[0]} tidak dapat tempat")
+        latar_depan(lok, track, actors, iso)
+        tabur(lok, random.Random(seed + 5), actors, track)
+    elif lok.get("hiasan", True) and not SPACE and not STUDIO:
         HALUS[0] = True
         dress(lok.get("tanah", "tanah"), lok.get("waktu"), random.Random(seed + 5),
               [cam.xy for cam, _look, _lens, _blur in track[::8]])
         HALUS[0] = False
     build_camera(iso_track(track) if iso else track)
+    if LATAR_V2 and not iso:   # bidikan sudut pandang tokoh: tokoh si "mata kamera" tidak dirender (kamera di kepalanya)
+        sembunyi = {}
+        for sh in SPEC.get("kamera") or []:
+            tg = sh.get("target") or []
+            if sh.get("jenis") == "pov" and tg and tg[0] in actors:
+                f0 = int(round(float(sh.get("mulai") or 0) * fps)) + 1
+                f1 = int(round(float(sh.get("selesai") or dur) * fps)) + 1
+                sembunyi.setdefault(tg[0], []).append((f0, f1))
+        for aid, rentang in sembunyi.items():
+            root = actors[aid].rig.get("root")
+            if root is None:
+                continue
+            for o in [root] + list(root.children_recursive):
+                for f in range(1, nframes + 2):
+                    h = any(f0 <= f < f1 for f0, f1 in rentang)
+                    if f == 1 or h != any(f0 <= f - 1 < f1 for f0, f1 in rentang):
+                        o.hide_render = h
+                        o.keyframe_insert("hide_render", frame=f)
+                if o.animation_data and o.animation_data.action:
+                    for fc in o.animation_data.action.fcurves:
+                        if fc.data_path == "hide_render":
+                            for kp in fc.keyframe_points:
+                                kp.interpolation = "CONSTANT"
     face_camera()
     animate(actors, track, fps, nframes)
     serah_terima(fps, nframes)

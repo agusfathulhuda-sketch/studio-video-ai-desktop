@@ -21,6 +21,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -81,6 +82,54 @@ def answers(port: int) -> dict | None:
         return data if data.get("app") == "studio-video-ai" else None
     except Exception:  # noqa: BLE001
         return None
+
+
+def disk_version() -> str:
+    """APP_VERSION kode yang terpasang di folder ini (dibaca dari app.py tanpa mengimpornya)."""
+    try:
+        m = re.search(r'^APP_VERSION = "([^"]+)"', (BASE / "app.py").read_text(encoding="utf-8"), re.M)
+        return m.group(1) if m else ""
+    except OSError:
+        return ""
+
+
+def busy_of(port: int) -> list[str]:
+    """Pekerjaan yang sedang berjalan di server lama (versi lama tanpa /api/_aktivitas: tidak diketahui)."""
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/_aktivitas", timeout=3) as r:
+            return [str(x) for x in json.loads(r.read().decode("utf-8")).get("aktif") or []]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def replace_old(port: int, old: str, new: str) -> bool:
+    """Server versi LAMA folder ini masih berjalan (mis. aplikasinya ditimpa paket pembaruan saat masih terbuka atau
+    masih menyelesaikan film di latar belakang). Jendela baru jangan menyambung ke sana: halaman-halaman baru akan
+    404. Tanya pengguna, lalu hentikan server lama. -> True kalau server lama sudah berhenti."""
+    busy = busy_of(port)
+    log(f"Server versi lama {old} masih berjalan di port {port}; kode terpasang versi {new}.")
+    teks = (f"{TITLE} versi lama ({old}) masih berjalan di latar belakang, padahal versi {new} sudah terpasang.\n\n"
+            + (f"Yang masih diproses di versi lama: {', '.join(busy)}.\n\n" if busy else "")
+            + "Ya = tutup versi lama lalu buka versi baru. Film yang sedang diproses ikut berhenti dan bisa "
+              "dilanjutkan nanti dengan tombol Lanjutkan.\n\n"
+              "Tidak = jangan buka apa-apa dulu (buka lagi aplikasinya setelah versi lama selesai).")
+    if HEADLESS:   # uji tanpa jendela: tidak ada yang bisa menjawab, anggap Ya
+        log("Uji tanpa jendela: versi lama dihentikan tanpa bertanya.")
+    elif message(teks, MB_YESNO | MB_ICONQUESTION) != IDYES:
+        log("Pengguna memilih: jangan tutup versi lama.")
+        return False
+    pid = int(read_lock().get("pid") or (answers(port) or {}).get("pid") or 0)
+    if pid and pid != os.getpid():
+        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, creationflags=NO_WINDOW)
+    for _ in range(30):
+        if not answers(port):
+            LOCK.unlink(missing_ok=True)
+            log("Server versi lama sudah berhenti.")
+            return True
+        time.sleep(0.5)
+    message(f"Versi lama {TITLE} tidak bisa ditutup. Mulai ulang komputer, lalu buka aplikasinya lagi.",
+            MB_OK | MB_ICONERROR)
+    return False
 
 
 def read_lock() -> dict:
@@ -258,6 +307,12 @@ def main() -> int:
         for _ in range(40):
             port = running()
             if port:
+                old, new = str((answers(port) or {}).get("version") or ""), disk_version()
+                if old and new and old != new:
+                    # server versi lain (biasanya versi lama sebelum paket pembaruan) masih berjalan: ganti dulu
+                    if not replace_old(port, old, new):
+                        return 1
+                    break
                 log(f"Aplikasi sudah berjalan di port {port}: membuka jendela baru.")
                 try:
                     MINTA.write_text(str(time.time()), encoding="utf-8")
@@ -265,8 +320,9 @@ def main() -> int:
                     open_window(port)
                 return 0
             time.sleep(1)
-        message("Studio Video AI sedang dibuka tetapi belum siap. Tunggu sebentar lalu coba lagi.")
-        return 1
+        else:
+            message("Studio Video AI sedang dibuka tetapi belum siap. Tunggu sebentar lalu coba lagi.")
+            return 1
 
     # server start.bat untuk folder yang sama sedang jalan? jangan jalankan server kedua di atas data yang sama
     dev = int(os.environ.get("PORT") or 5000)

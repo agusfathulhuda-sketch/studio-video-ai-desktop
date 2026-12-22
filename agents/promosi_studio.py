@@ -24,6 +24,19 @@ MUTU_BAWAAN = "halus"
 MUTU_ATUR = {"cepat": {"kualitas": "standar", "fps": 24},
              "halus": {"kualitas": "standar", "fps": 30, "_skala": 1.0, "sampel": 12, "_blur_langkah": 2},
              "tinggi": {"kualitas": "tinggi", "fps": 30, "sampel": 24, "_blur_langkah": 2}}
+# gambar per detik yang bisa dipilih (2.38); tanpa pilihan = ikut mutu (Cepat 24, Halus & Tertinggi 30)
+FPS_PILIH = {24: "24 per detik (seperti film bioskop)", 30: "30 per detik (gerak lebih licin)"}
+
+
+def fps_mutu(mutu: str, fps=None) -> int:
+    """Gambar per detik video produk: pilihan pengguna kalau ada, selain itu bawaan mutunya."""
+    try:
+        fps = int(fps or 0)
+    except (TypeError, ValueError):
+        fps = 0
+    return fps if fps in FPS_PILIH else (MUTU_ATUR.get(mutu) or MUTU_ATUR["cepat"])["fps"]
+
+
 # panggung siap pakai 2.31 (video lama tetap memakainya); sejak 2.32 panggung video baru dirancang dari permintaan
 PANGGUNG = {"air": "Air & gelembung (realistis)", "polos": "Studio polos"}
 TANPA_DI_AIR = ("cincin", "konfeti")     # efek berlantai: di panggung air diganti riak airnya sendiri
@@ -36,7 +49,7 @@ HEX_RE = re.compile(r"#[0-9a-fA-F]{6}")
 
 
 def adegan_promosi(spec: dict, koreo: dict, bentuk: str = "tegak", mutu: str = "cepat", durasi: float = 12.0,
-                   panggung: str = "polos") -> dict:
+                   panggung: str = "polos", fps=None) -> dict:
     """Adegan STUDIO untuk video produk: benda `spec` (aset realistis pustaka) + koreografinya, di `panggung`
     ("polos" = studio polos seperti 2.28-2.30, "air" = podium di air beriak dengan bola-bola air, 2.31)."""
     lebar, tinggi = B.prop_size(spec)
@@ -46,8 +59,9 @@ def adegan_promosi(spec: dict, koreo: dict, bentuk: str = "tegak", mutu: str = "
     if koreo.get("lantai_kilap") is not None:
         lok["lantai_kilap"] = koreo["lantai_kilap"]
     atur = dict(MUTU_ATUR.get(mutu) or MUTU_ATUR["cepat"])
+    atur.pop("fps")
     scene = {
-        "id": f"promosi_{spec['id']}", "fps": atur.pop("fps"), "durasi": float(durasi), "resolusi": res, "benih": 5,
+        "id": f"promosi_{spec['id']}", "fps": fps_mutu(mutu, fps), "durasi": float(durasi), "resolusi": res, "benih": 5,
         "kualitas": atur.pop("kualitas"), "lokasi": lok,
         "properti": [{"jenis": spec["id"], "id": spec["id"], "di": [[0, 0]], "putar": 0}], "tokoh": [], "kamera": [],
         "koreo": {k: copy.deepcopy(koreo.get(k)) for k in ("produk", "benih", "kamera", "gerak", "efek")},

@@ -130,6 +130,28 @@ TANAH = {
                "(tiap benda diberi titik [x, y, z]). Untuk planet, bintang, bulan, asteroid, komet, satelit, wahana",
 }
 
+# ------------------------------------------------------------------ jenis tempat & isi latar (versi 2.38)
+RUANG = {
+    "luar": "di luar ruangan (kebun, jalan, pasar, pantai, hutan, halaman, lapangan, kota)",
+    "dalam": "di dalam ruangan (rumah, dapur, kantor, kelas, toko, gudang, kendaraan): TIDAK ada rumput, daun gugur, "
+             "kerikil, atau tanah",
+    "kecil": "dunia kecil dilihat dari dekat: permukaan daun, atas meja, isi laci/tas, dalam buah, sarang semut; "
+             "benda kecil tampak besar",
+}
+# taburan kecil di lantai yang dibuat mesin. Hanya yang DISEBUT sutradara yang dipasang, dan hanya di tempat yang cocok
+TABUR = {
+    "rumput_tebal": "rumpun rumput rapat (kebun, lapangan, taman, tepi jalan desa)",
+    "bunga_liar": "bunga liar kecil di antara rumput (padang, taman, tepi jalan desa)",
+    "daun_gugur": "daun kering berguguran (di bawah pohon: kebun, hutan, halaman, taman)",
+    "ranting": "ranting kering kecil (hutan, kebun, halaman berpohon)",
+    "kerikil": "kerikil dan batu kecil (jalan tanah, halaman, tepi sungai, proyek)",
+    "gumpalan_tanah": "gumpalan tanah (ladang dan kebun yang dicangkul, galian)",
+    "lumut": "bercak lumut (hutan lembap, tepi sungai, tembok tua di luar)",
+    "jerami": "helai jerami (sawah, kandang, lumbung)",
+    "sampah_kertas": "kertas & plastik remuk (pasar, gang kota, terminal, gudang berantakan)",
+}
+TABUR_DALAM = ("sampah_kertas",)   # satu-satunya taburan yang masuk akal di dalam ruangan (gudang/kamar berantakan)
+
 # ------------------------------------------------------------------ benda (properti)
 PROPERTI = {
     "batu": "bebatuan kecil-sedang",

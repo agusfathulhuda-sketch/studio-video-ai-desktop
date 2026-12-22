@@ -26,6 +26,7 @@
     <a href="#gerak-detail">Gerak detail &amp; interaksi</a>
     <a href="#membawa">Membawa benda</a>
     <a href="#kamera-bebas">Kamera &amp; bingkai</a>
+    <a href="#latar-padat">Latar yang penuh</a>
     <a href="#tata-ulang">Tata ulang</a>
     <a href="#render-ulang">Render ulang</a>
     <a href="#lanjut-otomatis">Lanjut otomatis &amp; Jeda</a>
@@ -39,6 +40,7 @@
     <a href="#video-produk-arahan">Menulis arahan</a>
     <a href="#video-produk-panggung">Panggung</a>
     <a href="#video-produk-mutu">Mutu &amp; lama render</a>
+    <a href="#video-produk-fps">Gambar per detik</a>
     <span class="group-label">Lainnya</span>
     <a href="#pengaturan-api">Pengaturan API</a>
     <a href="#pengaturan-langganan">Langganan Claude untuk tim</a>
@@ -473,6 +475,17 @@
       panel Perubahan lalu klik <b>Buat versi baru</b>.</p>
   </section>
 
+  <section class="panel" id="video-produk-fps">
+    <h2>🎞 Gambar per detik Video Produk</h2>
+    <p><b>24 per detik</b> adalah ukuran film bioskop: gerak kamera dan produk terasa sinematik, dan rendernya kira-kira
+      20% lebih cepat daripada 30. <b>30 per detik</b> membuat gerak cepat tampak lebih licin, cocok untuk video
+      media sosial.</p>
+    <p>Kalau dibiarkan <b>Ikuti mutu</b>, Halus dan Tertinggi memakai 30, Cepat memakai 24 (seperti sebelumnya).
+      Pilihannya bisa diganti untuk video yang sudah jadi lewat <b>Render ulang</b> di halaman videonya, tanpa Claude:
+      panggung, kamera, gerak, dan lamanya tetap sama.</p>
+    <p>Film 3D (cerita dan promosi berlatar) selalu dirender 24 gambar per detik.</p>
+  </section>
+
   <section class="panel" id="video-produk-mutu">
     <h2>🎚 Mutu dan lama render Video Produk</h2>
     <p><b>Halus</b> (bawaan): 1080p penuh, 30 gambar per detik, gerak cepat diberi buram gerak yang lebih rapat.
@@ -575,6 +588,32 @@
       dipanggul di bahu kanan, kompornya dikepit&quot;. <b>Batasnya:</b> hanya untuk tokoh utama kartun; kerumunan
       dan tokoh &quot;manusia&quot; realistis tetap memegang benda dengan satu tangan. Benda yang lebih tinggi dari
       tangan tokoh tidak bisa dijinjing, jadi dibawa dengan cara lain secara otomatis.</p>
+  </section>
+
+  <section class="panel" id="latar-padat">
+    <h2>🌳 Latar yang penuh (dan selalu cocok)</h2>
+    <p>Mulai versi 2.38 setiap lokasi film baru diisi rapat, tetapi <b>hanya dengan benda yang memang ada di tempat
+      seperti itu</b>. Sutradara (Claude) menentukan jenis tempatnya dulu:</p>
+    <ul>
+      <li><b>Luar ruangan</b> (kebun, jalan, pasar, pantai): tanah ditaburi hal yang cocok, misalnya rumput tebal,
+        daun gugur, gumpalan tanah, kerikil, atau jerami. Kejauhan diisi pohon, rumah, pagar, atau gedung ke arah
+        mana pun kamera memandang, juga saat kamera mengitari tokoh.</li>
+      <li><b>Dalam ruangan</b> (kantor, dapur, kamar, kelas): tidak pernah ada rumput, daun gugur, atau tanah.
+        Ruangannya diisi dinding, perabot, dan barang-barang di atasnya. Kalau Claude keliru menyebut rumput untuk
+        kantor, mesin tetap tidak memasangnya.</li>
+      <li><b>Dunia kecil</b> (permukaan daun, atas meja, isi buah): kamera seukuran serangga, benda kecil tampak
+        besar.</li>
+    </ul>
+    <p><b>Tokoh yang duduk</b> (mengetik, menjahit, makan di meja) otomatis mendapat kursi tepat di bawahnya, dan meja
+      kerjanya ditaruh di depannya setinggi tangan dengan layar menghadap tokoh. Tokoh tetap duduk sampai ia berdiri
+      atau berjalan lagi. Pada bidikan dari mata tokoh (POV), tokoh itu sendiri tidak ikut tergambar.</p>
+    <p>Benda yang tumbuh berbaris (pohon di kebun, deret meja, lapak pasar) bisa disusun berbaris rapi. Pada
+      bidikan dekat, kadang ada tanaman atau benda kecil di tepi bawah gambar sebagai bingkai. Sebelum render, mesin
+      mengukur berapa bagian gambar yang hanya berisi tanah atau langit kosong, dan Claude diminta menambah isinya
+      kalau terlalu lapang.</p>
+    <p>Film yang sudah ada tidak berubah. Kalau ada benda yang tidak cocok dengan tempatnya, tulis di catatan
+      <a href="#tata-ulang">Tata ulang</a>, misalnya &quot;adegan 2: kantornya jangan ada tanaman di lantai&quot;.
+      Bendanya lebih banyak, jadi render bisa sedikit lebih lama.</p>
   </section>
 
   <section class="panel" id="kamera-bebas">
