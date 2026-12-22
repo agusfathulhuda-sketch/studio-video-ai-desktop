@@ -133,11 +133,13 @@ def salin_kode(out: Path) -> None:
         robo(BASE / name, out / name, xd=["__pycache__"])
     # mesin Film 3D: kode + pustaka benda/tokoh; hasil film & data manusia diurus terpisah
     bunyi = Path("studio3d") / "bunyi"   # pustaka efek suara (dibuat ElevenLabs, memakai kredit): hanya DITAMBAH,
+    gerak = Path("studio3d") / "gerak"   # pustaka gerak (dirancang Claude): juga hanya DITAMBAH
     robo(BASE / "studio3d", out / "studio3d", xd=["__pycache__", BASE / "studio3d" / "out", BASE / "studio3d" / "manusia",
                                                  out / "studio3d" / "out", out / "studio3d" / "manusia",
-                                                 BASE / bunyi, out / bunyi])
-    if (BASE / bunyi).is_dir():          # bunyi yang sudah dibuat di salinan paket tidak pernah dihapus
-        robo(BASE / bunyi, out / bunyi, mirror=False)
+                                                 BASE / bunyi, out / bunyi, BASE / gerak, out / gerak])
+    for lib in (bunyi, gerak):           # yang sudah dibuat di salinan paket tidak pernah dihapus
+        if (BASE / lib).is_dir():
+            robo(BASE / lib, out / lib, mirror=False)
     robo(BASE / "remotion", out / "remotion", xd=[BASE / "remotion" / "node_modules", out / "remotion" / "node_modules",
                                                  BASE / "remotion" / "out", "__pycache__"])
     shutil.copy2(kompilasi_peluncur(), out / EXE)

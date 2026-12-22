@@ -494,6 +494,58 @@ sebelumnya. Dua pilihan lain memberi tiap tokoh utama pengaturan `gerak`: isyara
 sendi lebih lunak, leher dan kepala bergerak terpisah, dan gerak dihitung 6 kali per gambar. Tokoh dari halaman Aset
 memakai pengaturan geraknya sendiri.
 
+### Gerak detail: interaksi dan gerak bebas (versi 2.35)
+
+- **Interaksi** (`catalog.AKSI_SASARAN`): aksi tokoh `menendang`, `bersalaman`, `berpelukan`, `tos`, `memberi`,
+  `menepuk_bahu`, `meraih`, dan `tunjuk` dengan kolom naskah `sasaran` (id tokoh lain / benda; `ke` [x, y] untuk arah
+  bola). `build.siapkan_interaksi` menyisipkan jalan mendekat bila jaraknya belum pas (`JARAK_MITRA`), menambahkan aksi
+  balasan ke pasangannya (`PASANGAN`, mis. memberi -> menerima), dan untuk `menendang` memberi bendanya gerak
+  `melambung` (melambung, memantul, menggelinding, `Thing.state`). Posenya (`IA`) memakai waktu adegan sungguhan
+  sehingga kedua tangan bertemu; `memberi` memindahkan benda genggam ke tangan penerima (`serah_terima`).
+  Waktunya dijaga `_atur_waktu`: tiap interaksi sedikitnya `IA_MIN` detik (salaman 1,6), aksi sesudahnya digeser
+  (jeda `JEDA_IA`) supaya tidak bertumpuk, dan kalau jalan mendekatnya makan waktu, langkahnya dipercepat sampai jalan
+  cepat lalu tangan sudah terulur pada langkah terakhir (sisa yang melewati akhir adegan dipadatkan).
+- **Gerak bebas** (`gerak_bebas`, kolom `gerak`): urutan pose-kunci di `studio3d/gerak/<id>.json` (sendi dalam derajat,
+  `tangan_kanan_ke` / `tangan_kiri_ke` = titik [x kanan, y depan, z atas] meter yang dicapai lewat IK; sendi yang tidak
+  ditulis di sebuah kunci = 0). Dihaluskan Catmull-Rom (`_gerak_bebas`), diulang bila `ulang`, sekali jalan memakai
+  kecepatan aslinya. `agents/gerak_agent.ensure_moves` (dipanggil `blender_agent.render`) merancang gerak yang belum
+  ada: Claude menulis kuncinya, render uji dari depan dan samping, Claude memeriksa lembarnya lalu membetulkan (2
+  panggilan), disimpan ke pustaka. Sutradara melihat isi pustaka (`director3d._gerak_rule`). Paket: `studio3d/gerak`
+  hanya ditambah, tidak pernah dihapus (seperti `studio3d/bunyi`).
+- Tokoh rangka `manusia` dan film lama (`"gerak": "lama"`) tidak memperagakan interaksi/gerak bebas (hanya mendekat dan
+  menghadap). Naskah lama tanpa kolom baru menghasilkan adegan yang sama persis.
+
+### Gaya bercerita (versi 2.36)
+
+Aturan STORY di `director3d.system_prompt` kini memberi sutradara pilihan **suara narasi**: pencerita (orang ketiga),
+**aku** (orang pertama; "POV"/"sudut pandang" di permintaan berarti ini) atau **kamu** (orang kedua). Dengan aku/kamu,
+tokoh utama tampil di hampir setiap adegan dan kamera mengikutinya; tetap satu narator, ucapan orang lain dilaporkan
+narasi, bukan dialog. Aturan **SHOW LIFE, NOT TALK**: `bicara` hanya selama narasi melaporkan seseorang berbicara, dan
+tidak pernah menjadi aksi utama dua adegan berturut-turut. Cerita rekaan / "bagaimana jika" boleh mengarang situasi
+sehari-hari, tempat, dan orang, tapi tidak boleh mengarang statistik, tanggal, atau nama sungguhan; tiap adegan = kejadian
+baru di tempat baru dan masalahnya makin besar. Tidak ada isian formulir baru. Uji dengan "Apa yang terjadi ketika online
+payment tiba-tiba hilang… dari POV tokoh utamanya": 9 adegan, narasi "aku", 0 adegan `bicara` (film lama: sekitar 1 dari
+3 adegan).
+
+### Membawa benda dan kamera bebas (versi 2.37)
+
+**Membawa benda** (`studio3d/build.py`, blok `Bawaan`): benda di `pegang` tokoh kartun tidak lagi ditempel di tangan
+kanan. Kolom baru tokoh: `cara_pegang` (genggam, jinjing, kepit, dua_tangan, peluk, gendong, panggul, junjung,
+angkat_tinggi, punggung, seret; daftar `catalog.CARA_PEGANG`), `berat_pegang` (ringan/sedang/berat: badan condong,
+lutut menekuk, langkah pendek, wajah menahan), `pegang_kedua` + `cara_pegang_kedua`. Aksi baru `angkat_benda`
+(`sasaran` = benda di lokasi: berjalan, jongkok, genggam, angkat), `bawa` (ganti cara di tengah adegan) dan `taruh`
+(di tanah atau di atas `sasaran`). Letak benda dihitung di ruang dada dari ukuran bendanya, lengan memakai IK ke titik
+genggam setelah pegas gerak, dan bendanya di-keyframe sebagai matriks dunia. Tiap tangan memegang satu benda
+(`_bagi_tangan`); benda yang terlalu tinggi untuk dijinjing pindah ke cara lain. Tidak berlaku untuk figuran, rangka
+manusia realistis, atau `gerak_v` lama.
+
+**Kamera** (`_shot_cam`, `camera_track`): jenis baru orbit, lintas, zoom, vertigo, pov, bahu, atas, kejar, jalur;
+bidikan `detail`; ketinggian `tanah`; kolom opsional `elevasi`, `lensa`, `miring` (+ `_akhir`) dan `jalur` (titik
+{u, sudut, elevasi, jarak, lensa, miring}). Naskah baru menulis `kamera_v: 2` → adegan mendapat `kamera_v: 2`: bingkai
+`full`/`lebar` lebih rapat dan maket isometrik boleh berputar/berganti elevasi. Prompt sutradara kini meminta 3-6
+bidikan per adegan, latar padat (tidak ada tanah/langit kosong) dan benda kecil di tempat aslinya dengan bidikan
+`detail`, bukan melayang besar. Adegan lama tanpa kolom baru dirender sama persis.
+
 ### Lanjut otomatis (antrean film) dan prompt awal
 
 Saklar **🔁 Lanjut otomatis** di atas daftar film: begitu satu film selesai atau gagal, server mencari film lain yang

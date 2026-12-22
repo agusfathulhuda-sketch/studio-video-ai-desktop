@@ -1,6 +1,6 @@
 // Halaman satu video produk (🎬 Video Produk): status pekerjaan, videonya, render ulang, hapus.
 // Harus sama dengan APP_VERSION di app.py.
-const APP_VERSION = '2.34';
+const APP_VERSION = '2.37';
 const root = document.querySelector('.promosi-hal');
 const vid = root.dataset.id;
 const $ = (sel, el = document) => el.querySelector(sel);

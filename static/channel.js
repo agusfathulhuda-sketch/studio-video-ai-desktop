@@ -1,5 +1,5 @@
 // Halaman Channel Harian. Harus sama dengan APP_VERSION di app.py.
-const APP_VERSION = '2.34';
+const APP_VERSION = '2.37';
 const $ = (s) => document.querySelector(s);
 
 let state = null;     // jawaban terakhir /api/channel/state

@@ -38,7 +38,7 @@ from projects_store import list_projects, new_project, project_dir, read_json, w
 
 # Naikkan setiap kali UI/JS berubah (samakan dengan APP_VERSION di static/project.js),
 # supaya halaman bisa mendeteksi kalau yang menjawab masih server versi lama.
-APP_VERSION = "2.34"
+APP_VERSION = "2.37"
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 ** 3  # total upload per request (klip video asli untuk Film 3D bisa besar)

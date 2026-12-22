@@ -235,7 +235,8 @@ AKSI = {
     "lari": "berlari ke titik `ke` [x, y] (cepat, untuk hal mendesak/bersemangat)",
     "hadap": "berbalik menghadap `ke_hadap` (id tokoh/benda, \"kamera\", atau derajat)",
     "bicara": "berbicara: mulut bergerak mengikuti suara, tangan ikut bergerak",
-    "lambai": "melambaikan tangan", "tunjuk": "menunjuk ke depan", "angguk": "mengangguk", "geleng": "menggeleng",
+    "lambai": "melambaikan tangan", "tunjuk": "menunjuk ke depan, atau tepat ke `sasaran` (tokoh/benda)",
+    "angguk": "mengangguk", "geleng": "menggeleng",
     "hormat": "memberi hormat", "membungkuk": "membungkuk hormat", "tepuk_tangan": "bertepuk tangan",
     "sorak": "bersorak, dua tangan ke atas sambil melompat kecil", "kaget": "terkejut", "tertawa": "tertawa",
     "sedih": "menunduk sedih", "marah": "marah, tangan mengepal", "berpikir": "berpikir, tangan di dagu",
@@ -261,7 +262,46 @@ AKSI = {
     "mengaduk": "mengaduk berputar dengan tangan kanan di depan perut (adonan, minuman, masakan)",
     "memetik": "meraih ke atas-depan lalu menarik turun berulang (memetik buah, daun, bunga)",
     "mengelus": "mengusap benda/hewan di depan setinggi pinggang maju-mundur (mengelus hewan, mengelap meja, meraba kain)",
+    # --- interaksi: `sasaran` = id tokoh lain / benda. Mesin mendekatkan dan menghadapkan keduanya sendiri.
+    "menendang": "menendang `sasaran` (bola/benda di tanah): tokoh mendekat, kaki mengayun, bendanya melambung, "
+                 "memantul dan menggelinding ke `ke` [x, y] (kosong = lurus ke depan ±7 m)",
+    "bersalaman": "berjabat tangan dengan `sasaran` (tokoh); mitranya ikut bersalaman otomatis",
+    "berpelukan": "berpelukan dengan `sasaran` (tokoh); mitranya ikut memeluk otomatis",
+    "tos": "tos / high five dengan `sasaran` (tokoh): telapak kanan bertemu di atas kepala",
+    "memberi": "menyerahkan benda yang dipegang (`pegang`) ke tangan `sasaran` (tokoh): bendanya berpindah tangan, "
+               "mitranya menerima otomatis",
+    "menepuk_bahu": "menepuk bahu `sasaran` (tokoh) yang ada di dekatnya",
+    "meraih": "meraih / menyentuh `sasaran` (benda): tangan kanan sampai ke bendanya",
+    "gerak_bebas": "gerakan lain yang TIDAK ada di daftar ini (mengikat tali sepatu, menyapu, mendayung, menjemur "
+                   "baju, ...): tulis gerakannya di `gerak`: id dari MOTION LIBRARY, atau 'id_baru: uraian singkat gerakan baru'",
+    # --- membawa benda: tangan benar-benar memegang bendanya, beban berat terlihat berat
+    "angkat_benda": "mengangkat benda `sasaran` (id benda di lokasi) dari tanah/meja: tokoh mendekat, membungkuk atau "
+                    "jongkok, menggenggam, lalu membawanya dengan cara `cara`",
+    "bawa": "mengganti cara membawa benda yang sedang dibawa menjadi `cara` (mis. dari dijinjing ke dipanggul); "
+            "`sasaran` = id benda itu kalau tokoh membawa dua benda",
+    "taruh": "menaruh benda yang sedang dibawa: di atas `sasaran` (meja, rak, gerobak) atau di tanah depannya "
+             "(`sasaran` kosong); tokoh membungkuk/jongkok lalu melepasnya, bendanya tetap di situ",
 }
+# cara membawa benda (`cara_pegang` tokoh, `cara` aksi bawa/angkat_benda)
+CARA_PEGANG = {
+    "genggam": "digenggam satu tangan (benda kecil: ponsel, gelas, alat, buku)",
+    "jinjing": "dijinjing di samping badan, lengan menggantung (tas, ember, keranjang, kantong belanja)",
+    "kepit": "dikepit di bawah ketiak (map, papan, gulungan, kompor kecil, payung)",
+    "dua_tangan": "diangkat dua tangan di depan perut (kardus, tabung, panci besar, keranjang berat)",
+    "peluk": "dipeluk erat ke dada (karung, bantal, boneka, setumpuk barang)",
+    "gendong": "digendong melintang di lengan seperti menimang (bayi, kucing, karung beras)",
+    "panggul": "dipanggul di bahu, satu tangan menahan (tabung gas, karung, kayu, galon, cangkul)",
+    "junjung": "dijunjung di atas kepala tanpa tangan (bakul, tampah, keranjang buah)",
+    "angkat_tinggi": "diangkat tinggi di atas kepala dengan dua tangan (piala, barbel, hasil panen yang dibanggakan)",
+    "punggung": "dibawa di punggung (ransel, karung, kayu bakar), tangan memegang talinya",
+    "seret": "diseret di tanah dengan satu tangan (karung berat, koper, kayu panjang)",
+}
+BERAT_BENDA = {"ringan": "ringan, dibawa santai", "sedang": "agak berat", "berat": "berat: badan condong menahan, lutut "
+               "menekuk, langkah pendek, wajah menahan beban"}
+# aksi yang menunjuk sasaran (tokoh lain / benda); figuran tidak memakainya (juga tidak hadap, bicara, gerak bebas)
+AKSI_SASARAN = ("menendang", "bersalaman", "berpelukan", "tos", "memberi", "menepuk_bahu", "meraih", "tunjuk")
+AKSI_TOKOH_SAJA = ("hadap", "bicara", "gerak_bebas", "angkat_benda", "bawa", "taruh") + tuple(
+    k for k in AKSI_SASARAN if k != "tunjuk")
 EKSPRESI = {"netral": "biasa", "senang": "senang", "sedih": "sedih", "marah": "marah", "kaget": "kaget",
             "takut": "takut", "serius": "serius"}
 AKSI_BENDA = {
@@ -282,10 +322,27 @@ KAMERA = {
             "memperlihatkan luasnya; pakai dengan ketinggian \"tinggi\" atau \"burung\")",
     "turun": "kebalikan naik: dari `ketinggian` turun mendekat ke tokoh/benda",
     "genggam": "kamera dipanggul mengikuti target dengan goyangan yang terasa (kejar-kejaran, pertempuran, kepanikan)",
+    "orbit": "kamera mengitari target dengan laju tetap sejauh `sudut` -> `sudut_akhir` (boleh lebih dari 180 derajat)",
+    "lintas": "kamera bergeser menyamping melewati target (latar depan & belakang bergerak berbeda)",
+    "zoom": "kamera diam, lensanya mendekat (`bidikan` -> `bidikan_akhir`, atau `lensa` -> `lensa_akhir`); singkat = "
+            "zoom kaget yang lucu",
+    "vertigo": "dolly zoom: kamera maju sambil lensa melebar, target tetap sebesar itu tetapi latarnya melar (kaget, "
+               "sadar akan sesuatu)",
+    "pov": "sudut pandang tokoh: kamera di mata target pertama, memandang target kedua (tangannya sendiri ikut "
+           "terlihat saat meraih); cocok untuk cerita orang pertama",
+    "bahu": "dari balik bahu target pertama ke target kedua (berhadapan, menawar, berdebat, menyerahkan)",
+    "atas": "tegak lurus dari atas sambil berputar pelan (meja kerja, peta, orang tergeletak, kerumunan)",
+    "kejar": "kamera rendah di depan target yang berjalan/berlari dan ikut mundur bersamanya (`sudut` 180 = "
+             "mengejar dari belakang)",
+    "jalur": "jalur bebas yang kamu rancang: `jalur` = 2-5 titik {u 0..1, sudut, elevasi, jarak (1 = jarak bidikan), "
+             "lensa, miring}; kamera melayang halus melewati titik-titik itu",
 }
-BIDIKAN = {"closeup": "paling dekat: kepala sampai lutut, tetap utuh (puncak emosi; jarang dipakai)",
+BIDIKAN = {"detail": "sangat dekat: wajah tokoh, atau benda kecil memenuhi layar (kamera makro: buah di meja, "
+                     "serangga di daun, tangan yang memegang)",
+           "closeup": "dekat: kepala sampai lutut (tokoh kartun berkepala besar), reaksi & ucapan",
            "medium": "seluruh badan, rapat (percakapan, aksi tangan) — bidikan utama",
            "full": "seluruh badan + sedikit lingkungan (berjalan, berlari, aksi badan) — bidikan utama",
            "lebar": "target + lingkungan luas (pembuka, kerumunan, benda besar)"}
-KETINGGIAN = {"rendah": "dari bawah (megah, mengancam)", "normal": "setinggi mata",
+KETINGGIAN = {"tanah": "setinggi tanah, mendongak (dunia semut, langkah kaki, benda di tanah tampak besar)",
+              "rendah": "dari bawah (megah, mengancam)", "normal": "setinggi mata",
               "tinggi": "dari atas (kerumunan, situasi)", "burung": "dari langit, hampir tegak lurus"}

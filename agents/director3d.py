@@ -28,6 +28,7 @@ dikerjakan di situ), lalu hanya bab yang disebut yang ditata ulang.
 """
 import copy
 import json
+import math
 import re
 import subprocess
 import threading
@@ -88,12 +89,15 @@ SCRIPT_SCHEMA = _obj({
         "bukti_visual": STR,
         "tokoh": {"type": "array", "items": _obj({
             "id": STR, "posisi": XY, "hadap": STR, "ekspresi": _enum(catalog.EKSPRESI), "pegang": STR,
+            "cara_pegang": _enum([""] + list(catalog.CARA_PEGANG)), "berat_pegang": _enum([""] + list(catalog.BERAT_BENDA)),
+            "pegang_kedua": STR, "cara_pegang_kedua": _enum([""] + list(catalog.CARA_PEGANG)),
             "aksi": {"type": "array", "items": _obj({
-                "jenis": _enum(catalog.AKSI), "ke": XY, "ke_hadap": STR, "mulai": NUM, "selesai": NUM,
+                "jenis": _enum(catalog.AKSI), "ke": XY, "ke_hadap": STR, "sasaran": STR, "gerak": STR,
+                "cara": _enum([""] + list(catalog.CARA_PEGANG)), "mulai": NUM, "selesai": NUM,
             })},
         })},
         "figuran": {"type": "array", "items": _obj({
-            "dasar": STR, "jumlah": NUM, "area": XY, "aksi": _enum([k for k in catalog.AKSI if k not in ("hadap", "bicara")] + ["diam"]),
+            "dasar": STR, "jumlah": NUM, "area": XY, "aksi": _enum([k for k in catalog.AKSI if k not in catalog.AKSI_TOKOH_SAJA] + ["diam"]),
             "hadap": STR, "pegang": STR,
         })},
         "gerak_benda": {"type": "array", "items": _obj({
@@ -108,7 +112,11 @@ SCRIPT_SCHEMA = _obj({
         "kamera": {"type": "array", "items": _obj({
             "jenis": _enum(catalog.KAMERA), "target": {"type": "array", "items": STR},
             "bidikan": _enum(catalog.BIDIKAN), "bidikan_akhir": _enum(catalog.BIDIKAN),
-            "sudut": NUM, "sudut_akhir": NUM, "ketinggian": _enum(catalog.KETINGGIAN), "mulai": NUM, "selesai": NUM,
+            "sudut": NUM, "sudut_akhir": NUM, "ketinggian": _enum(catalog.KETINGGIAN),
+            "elevasi": NUM, "elevasi_akhir": NUM, "lensa": NUM, "lensa_akhir": NUM, "miring": NUM, "miring_akhir": NUM,
+            "jalur": {"type": "array", "items": _obj({"u": NUM, "sudut": NUM, "elevasi": NUM, "jarak": NUM,
+                                                       "lensa": NUM, "miring": NUM})},
+            "mulai": NUM, "selesai": NUM,
         })},
     })},
 })
@@ -212,21 +220,21 @@ def _list(d: dict) -> str:
     return "\n".join(f"  - {k}: {v}" for k, v in d.items())
 
 
-FRAME_TALL = """The screen is tall and narrow. The viewer must always see WHOLE
-   characters (head to feet, hat and hands included) and what they are doing, with the place around them readable.
-   Use "medium" and "full" for most shots; "closeup" at most once per scene for a peak emotion; "lebar" for crowds,
-   big objects or a 1-2 second establishing shot. Never cut a character or the hero object at the frame edge, and
-   never leave a character tiny in an empty field. When a character interacts with an object, target BOTH so both
+FRAME_TALL = """The screen is tall and narrow. Frame like a well-made animated short: TIGHT and FULL.
+   Most shots are "medium", "closeup" or "detail" (a face, hands at work, or a small thing filling the picture);
+   use "full" when the whole body matters (walking, carrying, lifting, kicking, falling: then show it head to feet)
+   and "lebar" only to open a new place (1-1.5 s) or to count a crowd. Never cut a character or the hero object
+   awkwardly at the frame edge, and never leave a character small in empty ground or empty sky. When a character interacts with an object, target BOTH so both
    stay in frame. Put scenery right behind the action (y 3-12), not only far away.
    STAGE TIGHTLY: the frame is only as wide as 56% of its height, so a group spread 3 m across makes everybody tiny
    with dead ground below. Characters who share a shot stand 0.9-1.2 m apart and STAGGERED IN DEPTH (different y,
    like a triangle), never in a long line across the screen. A "medium"/"full" shot targets at most 2 characters (3
    only if they stand within 2 m); for more people use one short "lebar" shot, then cut to 1-2 of them."""
-FRAME_WIDE = """The screen is WIDE (16:9). The viewer must always see WHOLE
-   characters (head to feet, hat and hands included) and what they are doing, with the place around them readable.
-   Use "medium" and "full" for most shots; "closeup" at most once per scene for a peak emotion; "lebar" for crowds,
-   big objects or a 1-2 second establishing shot. Never cut a character or the hero object at the frame edge, and
-   never leave a character tiny in an empty field. When a character interacts with an object, target BOTH so both
+FRAME_WIDE = """The screen is WIDE (16:9). Frame like a well-made animated short: TIGHT and FULL.
+   Most shots are "medium", "closeup" or "detail" (a face, hands at work, or a small thing filling the picture);
+   use "full" when the whole body matters (walking, carrying, lifting, kicking, falling: then show it head to feet)
+   and "lebar" only to open a new place (1-1.5 s) or to count a crowd. Never cut a character or the hero object
+   awkwardly at the frame edge, and never leave a character small in empty ground or empty sky. When a character interacts with an object, target BOTH so both
    stay in frame. Put scenery right behind the action (y 3-12), not only far away.
    FILL THE WIDTH: the frame is 1.8 times as wide as it is tall, so one character alone in the middle leaves two
    thirds of the picture empty. Stage SIDE BY SIDE: characters who share a shot stand 1.0-1.6 m apart ACROSS the
@@ -244,14 +252,33 @@ RULE5 = '''5. KEEP IT FRESH. The picture must keep changing like a film that tra
    nothing: build them from built-ins, the ground, the time of day and objects you already declared. When the story
    stays in one place, show that place CHANGING from scene to scene: another time of day (`waktu` of the scene),
    other weather (`cuaca`), fire, smoke or damage (`efek`), or another corner of it (a separate set).
+   NO EMPTY SPACE: every set is DENSE around the action. Put set pieces within 1-4 m around and behind the
+   characters (plants, crops, furniture, stalls, shelves, fences, walls, crates, vehicles, tools) and a few things
+   near the camera side as foreground, so no shot shows a wide empty floor or plain sky. A place may be ANYTHING at
+   ANY scale: a garden bed between plants, a tabletop, the inside of a drawer or a bag, the surface of a leaf (a
+   huge leaf object as the floor, insects on it), a market lane, a rooftop, a train carriage. Small worlds work:
+   the camera goes as close as needed ("detail", ketinggian "tanah").
    LIFE: every scene has something moving besides the main characters: extras at work, a vehicle, animal or boat
    passing (`gerak_benda`), smoke, fire, dust or birds (`efek`), rain, snow or wind (`cuaca`). Battles, fires,
    disasters, storms, crashes and eruptions MUST be shown with `efek` and `cuaca` (explosions where shells land,
    smoke over what burns, dust where things fall), never as people standing and nodding.
-   SHOTS: two scenes in a row never open with the same kind of shot. Over the whole video use every camera `jenis`,
-   all four `bidikan` and at least three `ketinggian`; at most half of the shots may be "dorong". Open a new place
-   with a "lebar" shot ("naik" or "putar"). Give the thing the narration is about its own shot (target = that
-   object's id alone).
+   SHOTS: cut often, like the best short-form animation: a new shot every 1.5-3 seconds of narration. Two shots in a
+   row never use the same `jenis`, and two scenes in a row never open alike. Use the whole camera vocabulary with
+   imagination: orbit around a character at work, "lintas" past a busy scene, a quick "zoom" or "vertigo" on a
+   surprise, "pov" when a character looks at or reaches for something (always in first-person stories), "bahu"
+   between two people, "atas" over a table or a fallen person, "kejar" in front of someone walking or running,
+   "jalur" for a free move you design (fly in from high and wide to a face, swing down to a hand, rise from the
+   ground). Tilt the camera (`miring` 8-20) for comedy, panic or tension; vary `lensa` (18-24 wide and dynamic,
+   70-100 compressed) and `elevasi`. Use "detail" often: faces reacting, hands doing the work, the named thing.
+   At most a quarter of the shots may be "dorong". Open a new place with a short "lebar" or a "jalur"/"atas" that
+   flies in. Give the thing the narration is about its own shot (target = that object's id alone).
+   CARRYING: whoever carries something does it the way the thing really is carried: set `cara_pegang` (jinjing a
+   bag or bucket, kepit a folder, dua_tangan a box, peluk a sack, gendong a baby, panggul a gas cylinder or a sack
+   of rice, junjung a basket, punggung a backpack, seret something too heavy) and `berat_pegang` ("berat" makes the
+   body strain: leaning against the load, bent knees, short steps, a straining face). Show picking up and putting
+   down for real with "angkat_benda" and "taruh", and switch the way of carrying mid-scene with "bawa" (from the
+   hands to the shoulder, up over the head in triumph with "mengangkat_tinggi"). Two things at once: `pegang` +
+   `pegang_kedua` (each with its own way; the engine gives every hand only one thing).
    ACTIONS: nodding, pointing and looking are fillers. Prefer actions that DO what the narration says (dig, carry,
    run, throw, fall, cheer, push, write, shoot, take cover, fight, wash the face, rub the hands, drink, eat, smell,
    apply to the skin, pour, stir, pick, stroke) and let extras do them too. A sentence about HOW something is used
@@ -302,8 +329,9 @@ ISO_RULE = """
 
 ISOMETRIC STYLE: this film is drawn as an isometric diorama. The engine replaces every shot of yours by a parallel
 camera (no perspective) that looks down from about 35 degrees, from the diagonal nearest to your camera direction; it
-keeps your `target` and how much of the scene is in the picture. So `ketinggian` and low or high angles make no
-difference, the sky, the horizon and everything far behind the target are never in the picture, and faces are seen
+keeps your `target` and how much of the scene is in the picture. Orbiting shots ("orbit", "putar", "jalur",
+"atas", "lintas" sweeping more than 20 degrees) turn the whole diorama, and `elevasi` 20-80 makes it flatter or
+steeper; `ketinggian` alone and low angles make no difference, the sky, the horizon and everything far behind the target are never in the picture, and faces are seen
 from above. Stage for that view: put every object that matters within a few metres of the characters (beside or
 behind them, never between them and the camera), tell the story with whole bodies, actions and objects rather than
 with facial expressions ("medium", "full" and "lebar" work best), and never rely on distant scenery (mountains, a
@@ -601,6 +629,15 @@ def options(src: dict | None) -> dict:
             "gerak_tokoh": gerak if gerak in GERAK_SPEC else "",
             # efek promosi (kilau, sorot, sinar, konfeti, peralihan): hanya ada artinya di video promosi
             "efek_promosi": bool(promo and src.get("efek_promosi"))}
+
+
+def _gerak_rule() -> str:
+    """Daftar pustaka gerak (gerak_bebas yang sudah pernah dirancang) untuk sutradara."""
+    from agents import gerak_agent
+    rows = [f'    - "{g["id"]}"{" (repeating)" if g["ulang"] else ""}: {g["deskripsi"] or g["nama"]}'
+            for g in gerak_agent.daftar()][:200]
+    return ("\n  MOTION LIBRARY (ready gerak_bebas motions):\n" + "\n".join(rows)) if rows else \
+        "\n  MOTION LIBRARY: still empty."
 
 
 def _pustaka_rule(lib: list[dict]) -> str:
@@ -929,7 +966,8 @@ def system_prompt(wide: bool = False, long: bool = False, opts: dict | None = No
         extra += ISO_RULE
     if o["pustaka"]:
         extra += _pustaka_rule(o["pustaka"])
-    key = (bool(wide), bool(long), teks_rule, extra)
+    gerak_lib = _gerak_rule()
+    key = (bool(wide), bool(long), teks_rule, extra, gerak_lib)
     if key in _SYSTEM:
         return _SYSTEM[key]
     kind = "long (several minutes)" if long else "short"
@@ -988,14 +1026,15 @@ THE FIVE RULES (a plan that breaks them is rejected):
    picture: `target` = that id alone, bidikan "medium" or "full". When the narration LISTS several things, show
    them ONE AFTER ANOTHER, one short shot per thing in the order they are named; a wide shot of all of them
    together is at most a 1-second opening and never the only view. Things smaller than 0.6 m (fruit, vegetables,
-   bottles, jars, tools, food, small products) cannot be seen on the ground: SHOWCASE them. Place each with a
-   point [x, y, z] floating at z 0.9-1.3 and y 1.5-3, with `skala` 3-6 so that it appears 0.6-1 m big, at least
-   1.2 m apart from the next one, and let it turn slowly (`gerak_benda` "putar", 60-120 degrees over the scene);
-   or stand it on a table, crate or cloth that you declare. Never leave a named thing as a tiny dot in a field.
+   bottles, jars, tools, food, small products) are shown at their REAL size where they really are (on a table, a
+   crate, a plant, the ground, in a hand) and the camera goes close: bidikan "detail" (macro) makes them fill the
+   picture, ketinggian "tanah" or "rendah" for things on the ground. Only when there is no natural place may you
+   showcase one floating (point [x, y, z] at z 0.9-1.3, `skala` up to 3, turning slowly). Never leave a named
+   thing as a tiny dot in a field.
 2. FRAME IT RIGHT: NOT TOO FAR, NOT TOO CLOSE. {frame}
 3. KEEP IT MOVING. Scenes are short (narration of 8-18 words). Every character does 2-4 different actions per scene
-   with no idle gaps; actions last 15-45% of the scene. Walks cover 2-5 m; use "lari" for urgency or joy. Change the
-   camera 2-3 times per scene. Give every character an `ekspresi` that fits the moment.
+   with no idle gaps; actions last 15-45% of the scene. Walks cover 2-5 m; use "lari" for urgency or joy. Cut the
+   camera every 1.5-3 seconds (3-6 shots per scene). Give every character an `ekspresi` that fits the moment.
    In a scene WITHOUT characters the things carry the motion: at least one thing moves during the whole scene
    (`gerak_benda` "gerak", "keliling" or "putar", or `efek`/`cuaca`), the camera itself travels ("putar", "dorong",
    "naik", "turun", "ikuti") in 2-3 shots, and every shot names the object ids it frames in `target` (never []): the
@@ -1007,9 +1046,25 @@ THE FIVE RULES (a plan that breaks them is rejected):
    things people can stand on (rails, road, floor) are fine. A moving object (train, cart, boat, plane on the ground)
    must never pass through people: keep its whole path at least 1.5 m away from every character and crowd area.
 {rule5}
-STORY: narration in the requested language, storytelling style, conversational, a hook in the first sentence, one
-idea per scene, a satisfying ending. Use only facts from the brief; never invent dates or numbers. `narasi` is plain
-text (no stage directions, emoji or quote marks). Respect the word budget given by the user.
+STORY: narration in the requested language, a hook in the first sentence, one idea per scene, a satisfying ending.
+Use only facts from the brief; never invent dates or numbers. An IMAGINED story (a "what if", a day in someone's life,
+fiction) may invent its everyday situations, people and places freely, but never fake statistics, dates or real
+names. `narasi` is plain text (no stage directions, emoji or quote marks). Respect the word budget given by the user.
+NARRATIVE VOICE: choose the voice that fits the brief (follow the brief when it asks for one):
+- STORYTELLER (third person): the usual choice for history, explainers and tales about other people.
+- FIRST PERSON ("aku"): the main character tells what happens to them; the narration is their inner voice, honest
+  and personal. The words "POV" or "sudut pandang" in a brief mean this (or second person).
+- SECOND PERSON ("kamu"): puts the viewer in the main character's shoes ("Kamu bangun, mau beli kopi, ...").
+With first or second person the main character is on screen in nearly every scene and the camera follows THEM:
+what happens to them, what they try, how they react. There is still only one voice: what other people say is
+reported by the narration ("kasirnya cuma menggeleng") and shown by their actions, not performed as dialogue.
+SHOW LIFE, NOT TALK: tell the story through what people DO: everyday tasks with objects in their hands (paying,
+queueing, cooking, repairing, carrying, counting money), the interactions (memberi, bersalaman, ...), gerak_bebas
+for anything specific, and honest reactions (kaget, sedih, marah, tertawa, lari). Do NOT fill scenes with people
+who stand facing each other nodding, pointing and talking: "bicara" only while the narration reports that someone
+speaks, and never as the main action of two scenes in a row. In a "what if" or consequence story every scene is a
+NEW concrete situation in a NEW place (the cashier, the petrol station, the market, the ATM queue, home), and the
+trouble grows from scene to scene.
 
 CHARACTERS (`tokoh`): only the people the narration really needs ([] when the video shows no people at all, see
 SUBJECT FIRST). Design every named character ({cast_n}) plus one generic template for each kind of extra
@@ -1093,8 +1148,29 @@ SCENES (`adegan`): {scenes} All times `mulai`/`selesai` are FRACTIONS of the sce
 {_list(catalog.CUACA)}
 - `tokoh`: who is in the scene. `posisi` [x, y]; `hadap` = facing when not walking: "kamera", an id (character or
   object), or degrees as a string ("0" toward camera, "90" screen right, "-90" screen left). `pegang` = id of a
-  handheld object or "". `aksi` (fill `ke` only for jalan/lari, `ke_hadap` only for hadap, else [] and ""):
+  carried object or "" (declare it in `benda`). `cara_pegang` = how it is carried ("" = in one hand):
+{_list(catalog.CARA_PEGANG)}
+  `berat_pegang` = how heavy it feels ("" = light): {", ".join(catalog.BERAT_BENDA)}. `pegang_kedua` +
+  `cara_pegang_kedua` = a second carried object ("" if none). `cara` of an aksi is only for angkat_benda and bawa
+  (else ""). `aksi` (fill `ke` only for jalan/lari/menendang, `ke_hadap` only for hadap, `sasaran` only
+  for the interactions and tunjuk, `gerak` only for gerak_bebas, else [] and ""):
 {_list(catalog.AKSI)}
+  INTERACTIONS (menendang, bersalaman, berpelukan, tos, memberi, menepuk_bahu, meraih, tunjuk at something):
+  `sasaran` = the id of the other character or of the object. The engine itself walks the character to the right
+  distance and turns both toward each other, so no jalan/hadap is needed before it; the partner of bersalaman,
+  berpelukan, tos and memberi joins in automatically (do not write the matching action for the partner). Give
+  bersalaman/berpelukan/memberi at least 1.5 s and the others at least 1 s. menendang: `sasaran` = a small object
+  lying on the ground in the set with an `id` (a ball: "bola_sepak"); `ke` = [x, y] where it should roll ([] =
+  straight ahead). memberi: the giver holds the object (`pegang`); afterwards the receiver holds it.
+  Make interactions and gerak_bebas readable: put the two characters (or the character and the object) side by side
+  across the screen (different x, about the same y) so the camera sees them in profile, target both, "full" or
+  "medium", `sudut` within -30..30 (a character doing gerak_bebas while facing "kamera" turns three-quarter by
+  itself, so its hands stay visible). Never shoot them from behind.
+  SHOW WHAT THE NARRATION SAYS PEOPLE DO, in detail: pick the matching action; when nothing in the list fits
+  (tying shoelaces, sweeping, rowing, hammering, hanging laundry, praying, bowing, ...) use "gerak_bebas" with
+  `gerak` = an id from the MOTION LIBRARY, or for a new motion "new_id: short precise description of the body
+  movement" (new_id = snake_case, 1-3 words). A new motion is designed once (it costs extra time) and saved for
+  later films, so reuse library motions when they fit.{gerak_lib}
   Use "bicara" while the narration quotes or describes that character speaking.
 - `figuran`: crowds/extras. `dasar` = id of the template character (colors and builds are varied automatically),
   `jumlah` up to 40, spread inside `area` (about 1 m2 per person; keep it near the action, e.g. y 3-12), all doing
@@ -1112,7 +1188,7 @@ SCENES (`adegan`): {scenes} All times `mulai`/`selesai` are FRACTIONS of the sce
   happen at `mulai`. Keep fire and explosions at least 2.5 m away from characters and extras unless the narration
   says they are hit, and let the people nearby react right after an explosion (kaget, lari, jongkok, jatuh).
 - `teks`: {teks_rule}
-- `kamera`: 2-3 shots covering 0..1 without gaps. `target` = ids of characters and/or objects to frame (the camera
+- `kamera`: 3-6 shots covering 0..1 without gaps (one every 1.5-3 s of narration). `target` = ids of characters and/or objects to frame (the camera
   frames them automatically; [] = all main characters, so in a scene without characters always list object ids).
   Add the word "figuran" to frame the whole crowd too: do
   this whenever the narration is about the crowd or its number.
@@ -1120,9 +1196,12 @@ SCENES (`adegan`): {scenes} All times `mulai`/`selesai` are FRACTIONS of the sce
 {_list(catalog.KAMERA)}
   bidikan (how much the target fills the screen) and `bidikan_akhir` (same value = no zoom):
 {_list(catalog.BIDIKAN)}
-  `sudut` -> `sudut_akhir`: degrees around the target (0 front, negative from screen left, positive from the right,
-  within -60..60). ketinggian:
-{_list(catalog.KETINGGIAN)}{extra}"""
+  `sudut` -> `sudut_akhir`: degrees around the target (0 front, negative from screen left, positive from the right;
+  orbit and jalur may go all the way round, but faces of people who act or react stay visible). ketinggian:
+{_list(catalog.KETINGGIAN)}
+  Optional fine control (0 = automatic): `elevasi` -> `elevasi_akhir` = camera height angle in degrees (-20 looking
+  up from below .. 89 straight down; overrides ketinggian), `lensa` -> `lensa_akhir` = focal length in mm (18-120),
+  `miring` -> `miring_akhir` = camera roll in degrees (-25..25). `jalur` only for jenis "jalur" (else []).{extra}"""
     return _SYSTEM[key]
 
 
@@ -1328,6 +1407,7 @@ def write_script(brief: str, seconds: int = 40, language: str = "Bahasa Indonesi
                               images=files or None)
     script["format"] = "mendatar" if wide else "tegak"
     script["benda_v2"] = True   # film baru: benda rancangan lama (bentuk dasar) dirancang ulang supaya rinci
+    script["kamera_v"] = 2      # film baru: bingkai rapat & kamera bebas (adegan film lama tetap seperti semula)
     if need:
         script["latar_min"] = need
     return tidy_videos(_apply_options(script, opts))
@@ -1476,6 +1556,35 @@ def scene_for_blender(script: dict, idx: int, duration: float, words: list[dict]
                 pos = act["ke"]
             elif x["jenis"] == "hadap":
                 act["ke"] = _facing(x.get("ke_hadap"))
+            elif x["jenis"] == "gerak_bebas":
+                if not str(x.get("gerak") or "").strip():
+                    continue
+                act["gerak"] = str(x["gerak"]).strip()[:300]
+            elif x["jenis"] in ("angkat_benda", "bawa", "taruh"):   # membawa benda (studio3d/build.py: Bawaan)
+                sas = str(x.get("sasaran") or "").strip()
+                cara = x.get("cara") if x.get("cara") in catalog.CARA_PEGANG else ""
+                if x["jenis"] == "angkat_benda":
+                    if not sas:
+                        continue
+                    act["sasaran"] = sas
+                    act["berat"] = a.get("berat_pegang") or "sedang"
+                elif x["jenis"] == "bawa":
+                    if not cara:
+                        continue
+                    if sas:
+                        act["benda"] = sas
+                elif sas:
+                    act["sasaran"] = sas
+                if cara:
+                    act["cara"] = cara
+            if x["jenis"] in catalog.AKSI_SASARAN:
+                sas = str(x.get("sasaran") or "").strip()
+                if sas:
+                    act["sasaran"] = sas
+                elif x["jenis"] != "tunjuk":
+                    continue        # interaksi tanpa sasaran tidak bisa dimainkan
+                if x["jenis"] == "menendang" and len(x.get("ke") or []) >= 2:
+                    act["ke"] = x["ke"][:2]
             elif x["jenis"] == "bicara":
                 act["kata"] = [[w["start"], w["end"]] for w in words if s - 0.05 <= w["start"] <= e]
             acts.append(act)
@@ -1483,6 +1592,14 @@ def scene_for_blender(script: dict, idx: int, duration: float, words: list[dict]
                  "hadap": _facing(a["hadap"]), "ekspresi": a.get("ekspresi") or "netral", "aksi": acts}
         if a.get("pegang") and a["pegang"] not in imgs and a["pegang"] not in models:
             actor["pegang"] = a["pegang"]
+            if a.get("cara_pegang") in catalog.CARA_PEGANG and a["cara_pegang"] != "genggam":
+                actor["cara_pegang"] = a["cara_pegang"]
+        if a.get("berat_pegang") in catalog.BERAT_BENDA:
+            actor["berat_pegang"] = a["berat_pegang"]
+        if a.get("pegang_kedua") and a["pegang_kedua"] not in imgs and a["pegang_kedua"] not in models:
+            actor["pegang_kedua"] = a["pegang_kedua"]
+            if a.get("cara_pegang_kedua") in catalog.CARA_PEGANG:
+                actor["cara_pegang_kedua"] = a["cara_pegang_kedua"]
         actors.append(actor)
     space = loc["tanah"] == "angkasa"
     if space:   # luar angkasa: tidak ada tanah untuk berdiri, jadi tidak ada orang
@@ -1500,6 +1617,15 @@ def scene_for_blender(script: dict, idx: int, duration: float, words: list[dict]
     shots = []
     for c in sc["kamera"]:
         shot = {k: c[k] for k in ("jenis", "bidikan", "bidikan_akhir", "sudut", "sudut_akhir", "ketinggian")}
+        for k in ("elevasi", "elevasi_akhir", "lensa", "lensa_akhir", "miring", "miring_akhir"):
+            try:   # kendali halus kamera: hanya ditulis kalau diisi (adegan film lama tetap sama persis)
+                v = float(c.get(k) or 0.0)
+            except (TypeError, ValueError):
+                continue
+            if v:
+                shot[k] = round(max(-89.0, min(v, 200.0 if "lensa" in k else 89.0)), 2)
+        if c.get("jenis") == "jalur" and c.get("jalur"):
+            shot["jalur"] = [p for p in c["jalur"] if isinstance(p, dict)][:6]
         shot["mulai"], shot["selesai"] = float(c["mulai"]) * duration, float(c["selesai"]) * duration
         shot["target"] = [t for t in c.get("target", []) if t in ids or t in prop_ids or (t == "figuran" and crowd)]
         shots.append(shot)
@@ -1535,6 +1661,8 @@ def scene_for_blender(script: dict, idx: int, duration: float, words: list[dict]
              "benda_info": {b["id"]: {"deskripsi": b["deskripsi"], "genggam": b.get("genggam", False)}
                             for b in script.get("benda", []) if b.get("id") not in imgs and b.get("id") not in models},
              "properti": props, "tokoh": actors, "figuran": crowd, "kamera": shots}
+    if script.get("kamera_v") == 2:   # film baru: bingkai rapat, maket isometrik boleh berputar (studio3d/build.py)
+        scene["kamera_v"] = 2
     # pilihan film: hanya ditulis kalau dipakai, supaya adegan film lama tetap sama persis (tidak dirender ulang)
     if script.get("gaya") in GAYA_RENDER:
         scene["gaya"] = script["gaya"]
@@ -1605,7 +1733,7 @@ def storyboard(script: dict, out_dir: Path, log=print, progress=None, idxs=None)
         n = round(dur * FPS)
         f1, f2 = max(1, int(n * 0.3)), max(2, int(n * 0.8))
         res = _render(scene, sb / f"a{i + 1:02d}", preview=True, stills=[f1, f2],
-                       log=lambda s: log("   " + s) if s.startswith("INFO benda") else None)
+                       log=lambda s: log("   " + s) if s.startswith(("INFO benda", "INFO gerak", "WARNING gerak")) else None)
         texts = scene_texts(script, i)
         if texts:   # Claude harus melihat teks layarnya juga (menutupi wajah? salah tempel?)
             try:
@@ -1692,6 +1820,13 @@ def variety_notes(script: dict, first: int = 0, last: int | None = None) -> list
     n = len(shots)
     if n >= 6:
         kinds = [c.get("jenis") for c in shots]
+        few = [str(k + 1) for k in staged if len(scenes[k].get("kamera") or []) < 3]
+        if few and script.get("kamera_v") == 2:
+            notes.append("Scenes with fewer than 3 shots: " + ", ".join(few) + ". Cut every 1.5-3 seconds.")
+        rep = sum(1 for k in staged for x, y in zip(scenes[k]["kamera"], scenes[k]["kamera"][1:])
+                  if x.get("jenis") == y.get("jenis"))
+        if rep and script.get("kamera_v") == 2:
+            notes.append(f"{rep} times a shot repeats the `jenis` of the shot right before it: change one of them.")
         if kinds.count("dorong") > 0.5 * n:
             notes.append(f"{kinds.count('dorong')} of {n} camera shots are \"dorong\": replace some with \"putar\", "
                          "\"naik\", \"turun\", \"ikuti\" or \"genggam\".")
@@ -1707,12 +1842,52 @@ def variety_notes(script: dict, first: int = 0, last: int | None = None) -> list
     if same:
         notes.append("These scenes open with exactly the same kind of shot as the scene before them: "
                      + ", ".join(same) + ". Open them differently.")
+    if script.get("kamera_v") == 2:   # film baru: latar harus padat di sekitar tempat tokoh beraksi
+        for lid, n_dekat, jenis in _sepi(script, staged):
+            notes.append(f"Set '{lid}' looks empty: only {n_dekat} set pieces within 5 m of where the characters act "
+                         f"({', '.join(jenis) or 'none'}). Add 8-15 more pieces of at least 4 kinds 1-4 m around and "
+                         "behind the action and a few on the camera side (plants, crates, stalls, furniture, vehicles, "
+                         "tools, signs, small clutter), so no shot shows bare ground.")
     dead = [str(k + 1) for k in staged if not (scenes[k].get("figuran") or scenes[k].get("gerak_benda")
                                                 or scenes[k].get("efek") or (scenes[k].get("cuaca") or "cerah") != "cerah")]
     if staged and len(dead) > 0.34 * len(staged):
         notes.append("Nothing moves besides the main characters in scenes " + ", ".join(dead) + ": add extras at work, "
                      "a passing vehicle or animal (`gerak_benda`), `efek` or `cuaca` where the story allows it.")
     return notes + video_notes(script, first, last)
+
+
+def _sepi(script: dict, staged: list[int], batas: int = 10) -> list[tuple[str, int, list[str]]]:
+    """Latar yang sepi: [(id lokasi, jumlah benda dalam 5 m dari tempat tokoh beraksi, jenisnya)] untuk lokasi
+    yang benda dekatnya kurang dari `batas`."""
+    tempat = {}
+    for k in staged:
+        sc = script["adegan"][k]
+        for a in sc.get("tokoh") or []:
+            for p in [a.get("posisi")] + [x.get("ke") for x in a.get("aksi") or []]:
+                if isinstance(p, list) and len(p) >= 2:
+                    tempat.setdefault(sc.get("lokasi"), []).append((float(p[0]), float(p[1])))
+    out = []
+    for loc in script.get("lokasi") or []:
+        titik = tempat.get(loc.get("id"))
+        if not titik:
+            continue
+        n, jenis = 0, set()
+        for pr in loc.get("properti") or []:
+            dekat = 0
+            for d in pr.get("di") or []:
+                if isinstance(d, list) and len(d) >= 2 and min(math.hypot(d[0] - x, d[1] - y) for x, y in titik) <= 5:
+                    dekat += 1
+            ar = pr.get("area") or []
+            if int(pr.get("jumlah") or 0) and len(ar) == 4:
+                cx, cy = (ar[0] + ar[1]) / 2, (ar[2] + ar[3]) / 2
+                if min(math.hypot(cx - x, cy - y) for x, y in titik) <= 5 + max(ar[1] - ar[0], ar[3] - ar[2]) / 2:
+                    dekat += int(pr["jumlah"])
+            if dekat:
+                n += dekat
+                jenis.add(str(pr.get("jenis")))
+        if n < batas:
+            out.append((loc.get("id"), n, sorted(jenis)))
+    return out
 
 
 def _variety_text(script: dict, first: int = 0, last: int | None = None) -> str:
@@ -1809,6 +1984,7 @@ def _used_props(script: dict, idx: int) -> set[str]:
     loc = next((x for x in script["lokasi"] if x["id"] == sc["lokasi"]), script["lokasi"][0])
     used = {p["jenis"] for p in loc["properti"]}
     used |= {a.get("pegang") for a in (sc.get("tokoh") or []) + (sc.get("figuran") or [])}
+    used |= {a.get("pegang_kedua") for a in (sc.get("tokoh") or [])}
     return {u for u in used if u}
 
 
@@ -1944,6 +2120,7 @@ def _props_ready(script: dict) -> bool:
     """Semua benda yang dipakai film sudah ada di koleksi (tidak ada yang harus dirancang saat adegan disusun)?"""
     kinds = {p.get("jenis") for loc in script.get("lokasi") or [] for p in loc.get("properti") or []}
     kinds |= {a.get("pegang") for sc in script["adegan"] for a in (sc.get("tokoh") or []) + (sc.get("figuran") or [])}
+    kinds |= {a.get("pegang_kedua") for sc in script["adegan"] for a in (sc.get("tokoh") or [])}
     return all(B.prop_known(k) or B.prop_known(B._slug(k)) for k in kinds if k)
 
 
@@ -2902,7 +3079,7 @@ def make(brief: str, out_dir: Path, seconds: int = 40, voice: str = "", model: s
         label = (f"Menyiapkan video asli adegan {i + 1}/{len(timing)}" if real
                  else f"Blender merender adegan {i + 1}/{len(timing)}")
         prog("render", done / total, label + " ...")
-        res = _render(scene, d, log=lambda s: log("   " + s) if s.startswith("INFO benda") else None,
+        res = _render(scene, d, log=lambda s: log("   " + s) if s.startswith(("INFO benda", "INFO gerak", "WARNING gerak")) else None,
                        progress=lambda fr, n, base=done, label=label: prog(
                            "render", (base + min(fr, n)) / total, f"{label}: frame {fr}/{n}"))
         done += t["frames"]

@@ -23,7 +23,7 @@ from pathlib import Path
 
 import bmesh
 import bpy
-from mathutils import Euler, Matrix, Vector
+from mathutils import Euler, Matrix, Quaternion, Vector
 
 KODE = Path(__file__).resolve().parent
 # data (tokoh, benda, manusia) boleh berada di folder lain daripada kodenya (dipakai saat menguji salinan mesin)
@@ -2604,8 +2604,13 @@ class Thing:
         self.s = h / 1.45  # supaya bisa diperlakukan seperti tokoh oleh kamera
 
     langkah = False   # True = aset tokoh milik pengguna: badannya menghadap arah jalannya selama `gerak`
+    dibawa = None     # Bawaan: benda ini diangkat/dibawa seorang tokoh (letaknya dikunci oleh tokoh itu)
 
     def state(self, t):
+        if self.dibawa is not None:
+            ikut = _thing_dibawa(self, t)
+            if ikut is not None:
+                return ikut
         p, rz, tilt, sc, rock = self.base.copy(), 0.0, 0.0, 1.0, 0.0
         belok = None
         for a in self.acts:
@@ -2631,6 +2636,22 @@ class Thing:
                 cx, cy = float(a["ke"][0]), float(a["ke"][1])
                 dx, dy = p.x - cx, p.y - cy
                 p = Vector((cx + dx * math.cos(ang) - dy * math.sin(ang), cy + dx * math.sin(ang) + dy * math.cos(ang), p.z))
+            elif kind == "melambung" and a.get("ke") and u > 0:
+                # ditendang: melayang, memantul makin rendah, lalu menggelinding melambat sampai berhenti di `ke`
+                dst = Vector((float(a["ke"][0]), float(a["ke"][1]), p.z))
+                x = 1 - (1 - u) ** 1.7
+                H = float(a.get("tinggi") or 0.8)
+                z = 0.0
+                for x0, x1, hh in ((0.0, 0.55, H), (0.55, 0.8, 0.3 * H), (0.8, 0.9, 0.08 * H)):
+                    if x0 <= x < x1:
+                        f = (x - x0) / (x1 - x0)
+                        z = 4 * hh * f * (1 - f)
+                jarak = (dst.xy - p.xy).length * x
+                d = dst.xy - p.xy
+                p = p.lerp(dst, x) + Vector((0.0, 0.0, z))
+                if d.length > 1e-4:   # berguling: berputar mengelilingi sumbu tegak lurus arah geraknya
+                    rz = math.atan2(d.y, d.x) + math.pi / 2 - self.facing
+                    tilt = jarak / max(0.03, float(a.get("jari") or 0.11))
             elif kind == "tumbang":   # roboh: pelan di awal, makin cepat (seperti pohon ditebang)
                 tilt = math.radians(86) * min(1.0, u * u)
             elif kind == "goyang" and 0 < u < 1:
@@ -2661,7 +2682,7 @@ class Thing:
         return self.state(t)[0].z
 
     def animate(self, fps, nframes):
-        if not self.acts:
+        if not self.acts or self.dibawa is not None:
             return
         k0 = self.ob.scale.x
         for f in range(1, nframes + 1):
@@ -2885,7 +2906,7 @@ def place_fixed(items, seed, actor_paths):
             acts = it.get("aksi") if i == 0 else None
             if kind in SWAYING and not acts:
                 SWAY.append((ob, SWAYING[kind]))
-            if kind not in FAR and z < 0.3 and not acts and not flat:
+            if kind not in FAR and z < 0.3 and not acts and not flat and (it.get("id") or kind) not in SASARAN:
                 for _ in range(40):  # geser menjauh sampai tidak menimpa benda padat lain / jalur tokoh
                     hit = _hit(pts, rr)
                     path = next(((a, b) for a, b in actor_paths if any(_dist_seg(c, a, b) < rr + 0.45 for c in pts)), None)
@@ -4159,11 +4180,20 @@ class Actor:
         return None
 
     def facing_target(self, t, actors, cam_xy):
+        h = hadap_interaksi(self, t, actors)    # selama interaksi: menghadap mitranya / bendanya
+        if h is not None:
+            return h
         val = self.hadap
         for a in self.aksi:
             if a.get("jenis") == "hadap" and float(a.get("mulai", 0)) <= t:
                 val = a.get("ke", val)
-        return _resolve_facing(val, self.pos(t), t, actors, cam_xy)
+        h = _resolve_facing(val, self.pos(t), t, actors, cam_xy)
+        if h is not None and val == "kamera" and any(
+                a.get("jenis") == "gerak_bebas" and float(a.get("mulai", 0)) - 0.4 <= t <= float(a.get("selesai", 0))
+                for a in self.aksi):
+            # gerak bebas: tiga perempat ke kamera, bukan lurus (tangan tidak tertutup kepala saat membungkuk)
+            h += math.radians(35)
+        return h
 
 
 def _trapezoid(u, dur, ramp=0.25):
@@ -4524,6 +4554,1397 @@ GEST_IK = {"cuci_muka": gi_cuci_muka, "gosok_tangan": gi_gosok_tangan, "minum": 
            "memetik": gi_memetik, "mengelus": gi_mengelus}
 
 
+# ------------------------------------------------------------------ interaksi & gerak bebas (versi 2.35)
+# Aksi yang mengenai SASARAN: tokoh lain (bersalaman, berpelukan, tos, memberi, menepuk bahu) atau benda (menendang,
+# meraih, menunjuk). Mesin mengatur sendiri jarak dan arah hadap (tokoh berjalan mendekat dulu kalau terlalu jauh),
+# tangan diarahkan ke titik di dunia (bukan sekadar sudut sendi), dan benda yang ditendang melambung tepat saat
+# kakinya mengenainya.
+GERAK_DIR = HERE / "gerak"
+JARAK_MITRA = {"bersalaman": 0.8, "berpelukan": 0.55, "tos": 0.85, "memberi": 0.74, "menerima": 0.74,
+               "menepuk_bahu": 0.66}
+PASANGAN = {"bersalaman": "bersalaman", "berpelukan": "berpelukan", "tos": "tos", "memberi": "menerima"}
+U_TENDANG = 0.46          # saat kaki mengenai benda (pecahan lama aksi menendang)
+U_SERAH = 0.55            # saat benda berpindah tangan (memberi/menerima)
+SASARAN = set()           # id benda yang menjadi sasaran aksi (tidak digeser menjauh saat ditempatkan)
+SERAH = []                # (pemberi, penerima, detik): benda genggam berpindah tangan
+# lama paling singkat tiap interaksi (detik) supaya gerakannya utuh: tangan bertemu, bertahan, lalu kembali
+IA_MIN = {"bersalaman": 1.6, "berpelukan": 1.8, "memberi": 1.6, "menerima": 1.6, "tos": 1.0, "menepuk_bahu": 1.0,
+          "meraih": 1.0, "menendang": 1.1, "tunjuk": 0.8}
+JEDA_IA = 0.3             # jeda antara dua aksi berurutan: tangan sempat turun dulu (tidak meleset ke aksi berikutnya)
+_DUR = [0.0]              # panjang adegan (detik), diisi siapkan_interaksi
+_GERAK_CACHE = {}
+
+
+def _maju(h):
+    """Arah depan tokoh di dunia untuk arah hadap h (depan tokoh = -Y lokal)."""
+    return Vector((math.sin(h), -math.cos(h)))
+
+
+def _kanan(h):
+    """Arah kanan tokoh di dunia (sisi lengan kanan = -X lokal)."""
+    return Vector((-math.cos(h), -math.sin(h)))
+
+
+def _arah_ke(p, q):
+    d = q - p
+    return math.atan2(d.x, -d.y) if d.length > 1e-4 else None
+
+
+def _ke_dada(a, P, W):
+    """Titik dunia W -> koordinat dada tokoh (satuan tokoh), dengan pose P saat ini (arah hadap, condong, miring)."""
+    r = a.rig
+    d = Vector((W.x - P["x"], W.y - P["y"], W.z - P.get("jump", 0.0)))
+    q = Matrix.Rotation(-P["heading"], 3, "Z") @ d / max(a.s, 1e-3)
+    q = q - Vector((P.get("dx", 0.0), 0.0, r.get("hip", HIP) + a.st.get("bz_akhir", 0.0)))
+    q = Euler((P["lean"] * 0.38, P["tilt"] * 0.5, P["twist"])).to_matrix().inverted() @ q
+    q = q - Vector((0.0, 0.0, WAIST))
+    return Euler((P["lean"] * 0.62, P["tilt"] * 0.5 + P["ctilt"], P.get("ctw", 0.0))).to_matrix().inverted() @ q
+
+
+def _tinggi(a, z):
+    """Tinggi z (satuan tokoh dari tanah) -> meter, untuk tokoh a."""
+    return z * a.s
+
+
+def _z_pinggang(a, dz=0.0):
+    return _tinggi(a, a.rig.get("hip", HIP) + WAIST + dz)
+
+
+def _z_bahu(a, dz=0.0):
+    return _tinggi(a, a.rig.get("hip", HIP) + WAIST + SHOULDER + dz)
+
+
+def _raih(a, P, side, W, atas=None):
+    return _ik_arm(a.rig, side, _ke_dada(a, P, W), atas)
+
+
+def ia_salaman(t, u, r, a, P, actors, act):
+    b = actors.get(act.get("_mitra"))
+    if b is None:
+        return {}
+    m = (a.pos(t) + b.pos(t)) / 2
+    goyang = 0.035 * math.sin(2 * math.pi * 2.3 * t) * smooth((u - 0.3) / 0.12) * (1 - smooth((u - 0.78) / 0.12))
+    W = Vector((m.x, m.y, 0.5 * (_z_pinggang(a, 0.05) + _z_pinggang(b, 0.05)) + goyang))
+    P_ = _raih(a, P, "R", W, False)
+    P_.update(wRx=D2R(-8), wRy=D2R(10), lean=D2R(7), nod=D2R(5) + D2R(4) * math.sin(2 * math.pi * 0.9 * t),
+              grin=0.6, smile=1.0, brow=0.3)
+    return P_
+
+
+def ia_tos(t, u, r, a, P, actors, act):
+    b = actors.get(act.get("_mitra"))
+    if b is None:
+        return {}
+    # tos menyamping: tangan KANAN yang memulai bertemu tangan KIRI pasangannya di samping kepala (kepala kartun
+    # besar dan lengan pendek: tepat di atas kepala tidak terjangkau, dan tangan tidak menabrak kepala)
+    m = (a.pos(t) + b.pos(t)) / 2
+    h = _arah_ke(a.pos(t), b.pos(t))
+    if h is None:
+        return {}
+    balas = bool(act.get("_balas"))
+    side = "L" if balas else "R"
+    m = m + _kanan(h) * ((-1.0 if balas else 1.0) * 0.18 * 0.5 * (a.s + b.s))
+    naik = smooth(u / 0.4)                                  # tangan naik, bertemu, lalu terpental sedikit
+    pantul = 0.06 * math.sin(math.pi * min(1.0, max(0.0, (u - 0.5) / 0.25)))
+    z = 0.5 * (_z_bahu(a, 0.26) + _z_bahu(b, 0.26))
+    W = Vector((m.x, m.y, lerp(_z_pinggang(a, 0.1), z, naik)))
+    W = W - (m - a.pos(t)).normalized().to_3d() * pantul if (m - a.pos(t)).length > 1e-4 else W
+    P_ = _raih(a, P, side, W, True)
+    P_.update({f"w{side}x": D2R(-30)}, lean=D2R(4), grin=0.9, smile=1.0, brow=0.6,
+              mouth=0.25 * smooth((u - 0.45) / 0.1))
+    return P_
+
+
+def ia_pelukan(t, u, r, a, P, actors, act):
+    b = actors.get(act.get("_mitra"))
+    if b is None:
+        return {}
+    pa, pb = a.pos(t), b.pos(t)
+    hb = _arah_ke(pb, pa)                                    # b menghadap a
+    if hb is None:
+        return {}
+    bel = -_maju(hb)                                         # ke punggung b
+    kb = _kanan(hb)
+    erat = 0.3 + 0.7 * smooth(u / 0.35)
+    P_ = {}
+    for side, zz, lat in (("R", _z_bahu(b, -0.02), 1.0), ("L", _z_pinggang(b, 0.1), -1.0)):
+        # lengan kanan memeluk di atas, lengan kiri di bawah (kedua tokoh sama, jadi lengan tidak saling menembus)
+        c = pb + bel * (0.06 * b.s) + kb * (lat * 0.15 * b.s * (1 if side == "R" else -1)) * (1.2 - 0.4 * erat)
+        P_.update(_raih(a, P, side, Vector((c.x, c.y, zz)), False))
+    P_.update(lean=D2R(9) * erat, htilt=D2R(-16) * erat, hturn=D2R(-22) * erat, nod=D2R(4), eye=0.25 + 0.75 * (1 - erat),
+              grin=0.8, smile=1.0, wRx=D2R(-10), wLx=D2R(-10))
+    return P_
+
+
+def ia_memberi(t, u, r, a, P, actors, act):
+    b = actors.get(act.get("_mitra"))
+    if b is None:
+        return {}
+    m = (a.pos(t) + b.pos(t)) / 2
+    W = Vector((m.x, m.y, 0.5 * (_z_pinggang(a, 0.1) + _z_pinggang(b, 0.1))))
+    terima = act.get("jenis") == "menerima"
+    k = smooth((u - 0.05) / 0.35)                            # menjulurkan tangan
+    pulang = smooth((u - 0.68) / 0.25)                       # setelah serah: kembali ke badan
+    dekat = _ke_dada(a, P, Vector((a.pos(t).x, a.pos(t).y, _z_pinggang(a, 0.08))) + _maju(P["heading"]).to_3d() * (0.2 * a.s))
+    tgt = _ke_dada(a, P, W)
+    tgt = dekat.lerp(tgt, k)
+    if pulang > 0:
+        tgt = tgt.lerp(dekat, pulang)
+    P_ = _ik_arm(r, "R", tgt, False)
+    P_.update(lean=D2R(8) * k * (1 - pulang), nod=D2R(10) * k, grin=0.5, smile=1.0, wRx=D2R(-10))
+    if terima:
+        P_.update(_ik_arm(r, "L", tgt + Vector((0.07, 0.0, -0.05)), False))   # tangan kiri ikut menadah
+    return P_
+
+
+def ia_tepuk_bahu(t, u, r, a, P, actors, act):
+    b = actors.get(act.get("_mitra"))
+    if b is None or b.st is None or b.st.get("heading") is None:
+        return {}
+    hb = b.st["heading"]
+    pb = b.pos(t)
+    tepuk = 0.03 * max(0.0, math.sin(2 * math.pi * 2.4 * t)) * smooth((u - 0.3) / 0.1) * (1 - smooth((u - 0.8) / 0.1))
+    pilih = []
+    for sg in (1.0, -1.0):
+        c = pb + _kanan(hb) * (sg * abs(b.rig["armx"]["L"]) * b.s)
+        pilih.append(((c - a.pos(t)).length, c))
+    c = min(pilih, key=lambda x: x[0])[1]
+    P_ = _raih(a, P, "R", Vector((c.x, c.y, _z_bahu(b, 0.05) + tepuk)), True)
+    P_.update(lean=D2R(5), grin=0.5, smile=1.0, nod=D2R(5), wRx=D2R(-20))
+    return P_
+
+
+def _titik_benda(th, t, a=None):
+    """Titik sasaran di benda: tengahnya pada ketinggian yang terjangkau tangan tokoh."""
+    p = th.mid(t)
+    z0 = th.z(t)
+    zt = z0 + min(th.h, 2.2) * 0.75
+    if a is not None:
+        zt = max(_z_pinggang(a, -0.25), min(_z_bahu(a, 0.35), zt))
+    return Vector((p.x, p.y, zt))
+
+
+def ia_raih(t, u, r, a, P, actors, act):
+    th = THINGS.get(act.get("_benda") or "")
+    if th is None:
+        return {}
+    W = _titik_benda(th, t, a)
+    k = smooth(u / 0.4)
+    dekat = _ke_dada(a, P, Vector((a.pos(t).x, a.pos(t).y, _z_pinggang(a, 0.05))) + _maju(P["heading"]).to_3d() * (0.15 * a.s))
+    tgt = dekat.lerp(_ke_dada(a, P, W), k)
+    P_ = _ik_arm(r, "R", tgt, W.z > _z_bahu(a))
+    P_.update(lean=D2R(10) * k, nod=D2R(8), wRx=D2R(-10))
+    return P_
+
+
+def ia_tunjuk(t, u, r, a, P, actors, act):
+    if act.get("_mitra") in actors:
+        b = actors[act["_mitra"]]
+        W = Vector((b.pos(t).x, b.pos(t).y, _z_bahu(b, 0.2)))
+    elif act.get("_benda") in THINGS:
+        W = _titik_benda(THINGS[act["_benda"]], t)
+    else:
+        return {}
+    bahu = Vector((-abs(r["armx"]["L"]), 0.0, SHOULDER))
+    arah = _ke_dada(a, P, W) - bahu
+    if arah.length < 1e-4:
+        return {}
+    jangkau = r.get("upper", L_UPPER) + r.get("fore", L_FORE)
+    P_ = _ik_arm(r, "R", bahu + arah.normalized() * (0.9 * jangkau), arah.z > 0)
+    P_.update(wRx=D2R(-5), lean=D2R(4), nod=D2R(-2))
+    return P_
+
+
+def g_tendang(t, u):
+    """Menendang dengan kaki kanan: ancang-ancang ke belakang, mengayun cepat (mengenai benda di U_TENDANG), lanjut
+    ke atas, lalu kembali. Kaki kiri menumpu dengan lutut sedikit menekuk; lengan mengimbangi."""
+    if u < 0.36:
+        k = smooth(u / 0.36)
+        h, kn, f = lerp(0, 38, k), lerp(8, 92, k), lerp(0, 25, k)
+    elif u < 0.52:
+        k = (u - 0.36) / 0.16                       # ayunan cepat (tanpa perlambatan di tengah)
+        h, kn, f = lerp(38, -62, k ** 1.2), lerp(92, 8, min(1.0, k * 1.25)), 30
+    elif u < 0.68:
+        k = smooth((u - 0.52) / 0.16)
+        h, kn, f = lerp(-62, -72, k), lerp(8, 18, k), lerp(30, 15, k)
+    else:
+        k = smooth((u - 0.68) / 0.32)
+        h, kn, f = lerp(-72, 0, k), lerp(18, 6, k), lerp(15, 0, k)
+    ayun = smooth((u - 0.36) / 0.2)
+    return dict(hRx=D2R(h), kR=D2R(kn), fR=D2R(f), hLx=D2R(-6), kL=D2R(16),
+                lean=D2R(lerp(6, -12, ayun)), aLy=D2R(48), aLx=D2R(lerp(10, -30, ayun)), eLx=D2R(30),
+                aRy=D2R(22), aRx=D2R(lerp(-25, 30, ayun)), eRx=D2R(35), twist=D2R(lerp(-10, 12, ayun)),
+                ctw=D2R(lerp(8, -10, ayun)), nod=D2R(14), brow=-0.3)
+
+
+IA = {"bersalaman": ia_salaman, "tos": ia_tos, "berpelukan": ia_pelukan, "memberi": ia_memberi,
+      "menerima": ia_memberi, "menepuk_bahu": ia_tepuk_bahu, "meraih": ia_raih, "tunjuk": ia_tunjuk}
+
+
+def _kosong_sejak(a, s):
+    """Detik paling akhir sebelum s yang sudah tidak dipakai aksi lain tokoh a (selain bicara/hadap)."""
+    t0 = 0.0
+    for x in a.aksi:
+        if x.get("jenis") in ("bicara", "hadap") or x.get("_sintetis"):
+            continue
+        xe = float(x.get("selesai", 0))
+        if float(x.get("mulai", 0)) < s and xe <= s + 1e-6:
+            t0 = max(t0, xe)
+    return t0
+
+
+def _atur_waktu(a, act, mulai):
+    """Aksi interaksi dimulai pada `mulai` dengan lamanya yang utuh (paling singkat IA_MIN); aksi tokoh ini yang
+    sesudahnya ikut bergeser supaya tidak bertumpuk (dipadatkan kalau melewati akhir adegan)."""
+    s, e = float(act["mulai"]), float(act["selesai"])
+    lama = max(e - s, IA_MIN.get(act.get("jenis"), 1.0))
+    akhir = _DUR[0] or 1e9
+    mulai = max(s, mulai)
+    if mulai + lama > akhir:
+        lama = max(IA_MIN.get(act.get("jenis"), 1.0), akhir - mulai)
+    act["mulai"], act["selesai"] = round(mulai, 3), round(mulai + lama, 3)
+    batas = act["selesai"] + JEDA_IA
+    for x in sorted(a.aksi, key=lambda q: float(q.get("mulai", 0))):
+        if x is act or x.get("jenis") in ("bicara", "hadap") or x.get("_sintetis") or float(x.get("mulai", 0)) < s:
+            continue
+        xs, xe = float(x.get("mulai", 0)), float(x.get("selesai", 0))
+        if xs < batas:
+            geser = batas - xs
+            xs, xe = xs + geser, xe + geser
+            if xe > akhir:   # dipadatkan sampai akhir adegan (tetap sedikitnya separuh lama paling singkatnya)
+                xe = max(akhir, xs + 0.5 * IA_MIN.get(x.get("jenis"), 1.0))
+            x["mulai"], x["selesai"] = round(xs, 3), round(xe, 3)
+        batas = max(batas, float(x["selesai"]) + (JEDA_IA if x.get("jenis") in INTERAKSI_SEMUA else 0.0))
+
+
+def _dekati(a, act, titik, cepat=1.1, siap=-0.2):
+    """Sisipkan langkah menuju `titik` sebelum aksi interaksi (kalau tokohnya belum di sana). Mengembalikan detik
+    tibanya. Kalau waktunya kurang, tokoh melangkah lebih cepat (tetap berjalan); kalau masih kurang, aksinya mulai
+    `siap` detik sesudah tiba (negatif = tangan sudah terulur pada langkah terakhir) dengan lamanya yang utuh, dan
+    aksi sesudahnya ikut bergeser."""
+    s, e = float(act["mulai"]), float(act["selesai"])
+    p = a.pos(s)
+    jauh = (titik - p).length
+    if jauh < 0.12 * a.s:
+        return s
+    kosong = _kosong_sejak(a, s)
+    sk = max(a.s, 0.4)
+    lama = jauh / (cepat * sk) + 0.35
+    if kosong + lama > s - siap:      # waktunya kurang: langkah dipercepat sampai jalan cepat (bukan berlari)
+        ada = max(0.65, s - siap - kosong)
+        cepat = min(1.7, max(cepat, jauh / (max(ada - 0.35, 0.3) * sk)))
+        lama = jauh / (cepat * sk) + 0.35
+    t0 = max(kosong, s - lama)
+    t1 = t0 + lama
+    langkah = {"jenis": "jalan", "mulai": round(t0, 3), "selesai": round(t1, 3), "ke": [titik.x, titik.y],
+               "_sintetis": True}
+    a.aksi = sorted(a.aksi + [langkah], key=lambda x: float(x.get("mulai", 0)))
+    a.walks = [x for x in a.aksi if x.get("jenis") in ("jalan", "lari") and x.get("ke") is not None]
+    if t1 > s - siap:
+        _atur_waktu(a, act, t1 + siap)
+    CLEAR.append((p, titik, 0.9))
+    return t1
+
+
+def siapkan_interaksi(actors, dur=0.0):
+    """Setelah tokoh dibuat: sasaran tiap aksi interaksi dicari, tokoh didekatkan ke sasarannya, mitra yang belum
+    punya aksi pasangannya diberi, benda yang ditendang diberi lintasan melambung, serah-terima benda dicatat."""
+    _DUR[0] = float(dur or 0.0)
+    for a in list(actors.values()):
+        for act in sorted(a.aksi, key=lambda q: float(q.get("mulai", 0))):
+            kind, sas = act.get("jenis"), str(act.get("sasaran") or "")
+            if not sas or kind not in INTERAKSI_SEMUA or act.get("_siap"):
+                continue
+            act["_siap"] = True
+            _atur_waktu(a, act, float(act["mulai"]))   # lamanya utuh, tidak bertumpuk dengan aksi sesudahnya
+            if sas in actors and sas != a.id:
+                b = actors[sas]
+                act["_mitra"] = b.id
+                if kind in JARAK_MITRA:
+                    s = float(act["mulai"])
+                    pb = b.pos(s)
+                    arah = (a.pos(s) - pb)
+                    arah = arah.normalized() if arah.length > 1e-3 else _kanan(0.0) * -1
+                    jarak = JARAK_MITRA[kind] * 0.5 * (a.s + b.s)
+                    _dekati(a, act, pb + arah * jarak)
+                pas = PASANGAN.get(kind)
+                if pas and not any(x.get("jenis") == pas and x.get("sasaran") == a.id
+                                   and abs(float(x.get("mulai", 0)) - float(act["mulai"])) < 1.0 for x in b.aksi):
+                    b.aksi = sorted(b.aksi + [{"jenis": pas, "sasaran": a.id, "mulai": act["mulai"],
+                                               "selesai": act["selesai"], "_siap": True, "_mitra": a.id,
+                                               "_balas": True}],
+                                    key=lambda x: float(x.get("mulai", 0)))
+                else:
+                    for x in b.aksi:   # pasangan yang sudah ditulis: waktunya disamakan
+                        if x.get("jenis") == pas and x.get("sasaran") == a.id:
+                            x["mulai"], x["selesai"], x["_siap"], x["_mitra"] = act["mulai"], act["selesai"], True, a.id
+                            x["_balas"] = True
+                if kind == "memberi" and a.held:
+                    s, e = float(act["mulai"]), float(act["selesai"])
+                    SERAH.append((a, b, s + U_SERAH * (e - s)))
+            elif sas in THINGS:
+                th = THINGS[sas]
+                act["_benda"] = sas
+                s = float(act["mulai"])
+                pb = th.mid(s)
+                if kind == "menendang":
+                    tuju = v2(act["ke"]) if len(act.get("ke") or []) >= 2 else None
+                    arah = (tuju - pb) if tuju is not None else (pb - a.pos(s))
+                    arah = arah.normalized() if arah.length > 1e-3 else Vector((0.0, 1.0))
+                    h = math.atan2(arah.x, -arah.y)
+                    rb = max(0.04, min(th.h, 2 * th.r) / 2)
+                    berdiri = pb - arah * (0.2 * a.s + 0.6 * rb) - _kanan(h) * (abs(a.rig["legx"]["L"]) * a.s)
+                    _dekati(a, act, berdiri, cepat=1.6, siap=0.35)   # sempat berhenti & membidik dulu
+                    s, e = float(act["mulai"]), float(act["selesai"])
+                    tc = s + U_TENDANG * (e - s)
+                    jarak = (tuju - pb).length if tuju is not None else 7.0
+                    jarak = max(1.0, min(25.0, jarak))
+                    akhir = pb + arah * jarak
+                    th.acts = sorted(th.acts + [{"jenis": "melambung", "mulai": round(tc, 3),
+                                                 "selesai": round(tc + 0.6 + jarak / 5.0, 3), "ke": [akhir.x, akhir.y],
+                                                 "tinggi": float(act.get("tinggi") or min(2.5, 0.25 + 0.12 * jarak)),
+                                                 "arah": [arah.x, arah.y], "jari": rb}],
+                                     key=lambda x: float(x.get("mulai", 0)))
+                    act["_arah"] = h
+                elif kind == "meraih":
+                    arah = a.pos(s) - pb
+                    arah = arah.normalized() if arah.length > 1e-3 else Vector((0.0, -1.0))
+                    _dekati(a, act, pb + arah * (th.r + 0.38 * a.s))
+            else:
+                warn(f"aksi '{kind}' tokoh '{a.id}': sasaran '{sas}' tidak ada di adegan — dikerjakan tanpa sasaran")
+
+
+INTERAKSI_SEMUA = set(IA) | {"menendang"}
+
+
+def hadap_interaksi(a, t, actors):
+    """Arah hadap tokoh selama interaksi berlangsung (menghadap mitranya / bendanya), atau None."""
+    for act in a.aksi:
+        if not act.get("_siap"):
+            continue
+        s, e = float(act.get("mulai", 0)), float(act.get("selesai", 0))
+        if not (s - 0.6 <= t <= e + 0.2):
+            continue
+        if act.get("_arah") is not None:
+            return act["_arah"]
+        if act.get("_mitra") in actors:
+            return _arah_ke(a.pos(t), actors[act["_mitra"]].pos(t))
+        if act.get("_benda") in THINGS:
+            return _arah_ke(a.pos(t), THINGS[act["_benda"]].mid(t))
+    return None
+
+
+def _salin_pohon(ob, parent=None):
+    """Salin benda beserta anak-anaknya (data bentuknya dipakai bersama)."""
+    c = ob.copy()
+    COLL.objects.link(c)
+    c.parent = parent if parent is not None else ob.parent
+    if parent is not None:
+        c.matrix_parent_inverse = ob.matrix_parent_inverse.copy()
+    for k in [x for x in bpy.data.objects if x.parent is ob]:
+        _salin_pohon(k, c)
+    return c
+
+
+def _pohon(ob):
+    out, st_ = [], [ob]
+    while st_:
+        x = st_.pop()
+        out.append(x)
+        st_ += [k for k in bpy.data.objects if k.parent is x]
+    return out
+
+
+def serah_terima(fps, nframes):
+    """Benda genggam pindah dari tangan pemberi ke tangan penerima tepat saat kedua tangan bertemu."""
+    for a, b, ts in SERAH:
+        ob = (a.held or {}).get("ob")
+        if ob is None:
+            continue
+        f = max(1, min(nframes, int(round(ts * fps)) + 1))
+        c = _salin_pohon(ob, None)
+        c.parent = b.rig["hand"]["R"]
+        c.location = (0, 0, 0)
+        k = 1.0 / max(b.s, 0.3)
+        c.scale = (k, k, k)
+        c.rotation_euler = ob.rotation_euler.copy()
+        for x, tampak_awal in [(y, True) for y in _pohon(ob)] + [(y, False) for y in _pohon(c)]:
+            for fr, vis in ((1, tampak_awal), (f - 1, tampak_awal), (f, not tampak_awal)):
+                if fr < 1:
+                    continue
+                x.hide_render = x.hide_viewport = not vis
+                x.keyframe_insert("hide_render", frame=fr)
+                x.keyframe_insert("hide_viewport", frame=fr)
+        if b.rig.get("kind") == "manusia":
+            O.fingers(b.rig, "R", 0.85)
+
+
+# --- gerak bebas: gerakan yang ditulis sebagai urutan pose (pustaka studio3d/gerak/<id>.json)
+POSE_KANAL = {   # nama di berkas gerak -> (kunci pose, pengali); sudut dalam derajat
+    "badan_condong": ("lean", 1), "badan_miring": ("tilt", -1), "badan_putar": ("twist", -1),
+    "dada_putar": ("ctw", -1), "dada_miring": ("ctilt", -1),
+    "kepala_angguk": ("nod", 1), "kepala_toleh": ("hturn", -1), "kepala_miring": ("htilt", -1),
+    "lengan_kanan_depan": ("aRx", -1), "lengan_kanan_samping": ("aRy", 1), "siku_kanan": ("eRx", 1),
+    "siku_kanan_putar": ("eRy", 1), "pergelangan_kanan": ("wRx", 1),
+    "lengan_kiri_depan": ("aLx", -1), "lengan_kiri_samping": ("aLy", 1), "siku_kiri": ("eLx", 1),
+    "siku_kiri_putar": ("eLy", 1), "pergelangan_kiri": ("wLx", 1),
+    "paha_kanan": ("hRx", -1), "lutut_kanan": ("kR", 1), "telapak_kanan": ("fR", 1),
+    "paha_kiri": ("hLx", -1), "lutut_kiri": ("kL", 1), "telapak_kiri": ("fL", 1),
+}
+POSE_NILAI = {"lompat": "jump", "senyum": "smile", "mulut": "mouth", "mata": "eye", "alis": "brow"}   # bukan sudut
+POSE_TANGAN = {"tangan_kanan_ke": "R", "tangan_kiri_ke": "L"}
+
+
+def gerak_pustaka(gid):
+    gid = str(gid or "")
+    if gid in _GERAK_CACHE:
+        return _GERAK_CACHE[gid]
+    data = None
+    if re.match(r"^[a-z0-9_]{1,60}$", gid):
+        f = GERAK_DIR / f"{gid}.json"
+        if f.is_file():
+            try:
+                data = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as e:
+                warn(f"gerak '{gid}' tidak terbaca: {e}")
+    _GERAK_CACHE[gid] = data
+    return data
+
+
+def _halus_kunci(pts, u):
+    """Nilai halus pada u dari titik-titik (u, nilai) berurutan (Catmull-Rom; ujung-ujungnya ditahan)."""
+    if not pts:
+        return None
+    if u <= pts[0][0]:
+        return pts[0][1]
+    if u >= pts[-1][0]:
+        return pts[-1][1]
+    for i in range(len(pts) - 1):
+        u0, v0 = pts[i]
+        u1, v1 = pts[i + 1]
+        if u0 <= u <= u1:
+            vm = pts[i - 1][1] if i > 0 else v0
+            vp = pts[i + 2][1] if i + 2 < len(pts) else v1
+            x = (u - u0) / max(u1 - u0, 1e-6)
+            x2, x3 = x * x, x * x * x
+            m0, m1 = (v1 - vm) * 0.5, (vp - v0) * 0.5
+            return ((2 * x3 - 3 * x2 + 1) * v0 + (x3 - 2 * x2 + x) * m0 + (-2 * x3 + 3 * x2) * v1 + (x3 - x2) * m1)
+    return pts[-1][1]
+
+
+def _gerak_rapi(data):
+    """Kunci-kunci gerak -> {kanal: [(u, nilai)]}, tangan -> {sisi: [(u, Vector)]} (sekali per gerak)."""
+    if "_kanal" in data:
+        return data["_kanal"], data["_tangan"]
+    # tiap kunci = pose LENGKAP: sendi yang tidak ditulis di sebuah kunci = 0 (berdiri tegak) pada kunci itu.
+    # Titik tangan hanya berlaku di antara kunci pertama & terakhir yang menuliskannya (di luar itu: sudut lengan).
+    kanal, tangan, nilai = {}, {}, []
+    keys = sorted([k for k in data.get("kunci") or [] if isinstance(k, dict)], key=lambda k: float(k.get("u", 0)))
+    for k in keys:
+        try:
+            u = min(1.0, max(0.0, float(k.get("u", 0))))
+        except (TypeError, ValueError):
+            continue
+        row = {}
+        for nama, val in (k.get("pose") or {}).items():
+            if nama in POSE_KANAL and isinstance(val, (int, float)):
+                key, sg = POSE_KANAL[nama]
+                row[key] = D2R(max(-180.0, min(180.0, float(val)))) * sg
+            elif nama in POSE_NILAI and isinstance(val, (int, float)):
+                row[POSE_NILAI[nama]] = max(-1.0, min(1.5, float(val)))
+            elif nama in POSE_TANGAN and isinstance(val, (list, tuple)) and len(val) == 3 \
+                    and all(isinstance(v, (int, float)) for v in val):
+                tangan.setdefault(POSE_TANGAN[nama], []).append((u, Vector([float(v) for v in val])))
+        nilai.append((u, row))
+    for key in {kk for _, row in nilai for kk in row}:
+        kanal[key] = [(u, row.get(key, 0.0)) for u, row in nilai]
+    data["_kanal"], data["_tangan"] = kanal, tangan
+    return kanal, tangan
+
+
+def _gerak_bebas(data):
+    """Fungsi pose (t, u, rangka) untuk satu gerak bebas: nilai tiap sendi dihaluskan di antara kunci-kuncinya;
+    tangan yang diberi titik (meter tokoh dewasa standar, dari tanah di antara kedua kaki: x kanan, y depan, z atas;
+    tokoh yang lebih kecil/besar ikut berskala) dicapai lewat IK."""
+    def fn(t, u, r, ulang=1):
+        kanal, tangan = _gerak_rapi(data)
+        uu = (u * ulang) % 1.0 if ulang > 1 and u < 1.0 else u
+        P_ = {}
+        for key, pts in kanal.items():
+            P_[key] = _halus_kunci(pts, uu)
+        if tangan:
+            s = r["s"]
+            lean, tilt, twist = P_.get("lean", 0.0), P_.get("tilt", 0.0), P_.get("twist", 0.0)
+            lt, ls = r.get("thigh", L_THIGH), r.get("shin", L_SHIN)
+            turun = 0.0
+            if any(k in P_ for k in ("hLx", "hRx", "kL", "kR")):
+                drop = max(lt * math.cos(P_.get("hLx", 0.0)) + ls * math.cos(P_.get("hLx", 0.0) + P_.get("kL", 0.0)),
+                           lt * math.cos(P_.get("hRx", 0.0)) + ls * math.cos(P_.get("hRx", 0.0) + P_.get("kR", 0.0)))
+                turun = drop - lt - ls
+            for side, pts in tangan.items():
+                n = len(pts)
+                if n > 1 and not (pts[0][0] - 1e-6 <= uu <= pts[-1][0] + 1e-6):
+                    continue
+                W = Vector((_halus_kunci([(u_, p.x) for u_, p in pts], uu), _halus_kunci([(u_, p.y) for u_, p in pts], uu),
+                            _halus_kunci([(u_, p.z) for u_, p in pts], uu))) if n > 1 else pts[0][1]
+                q = Vector((-W.x, -W.y, W.z))     # meter tokoh dewasa standar (kanan, depan, atas) = satuan rangka
+                q = q - Vector((0.0, 0.0, r.get("hip", HIP) + turun))
+                q = Euler((lean * 0.38, tilt * 0.5, twist)).to_matrix().inverted() @ q
+                q = q - Vector((0.0, 0.0, WAIST))
+                q = Euler((lean * 0.62, tilt * 0.5 + P_.get("ctilt", 0.0), P_.get("ctw", 0.0))).to_matrix().inverted() @ q
+                P_.update(_ik_arm(r, side, q, q.z > SHOULDER - 0.05))
+        return P_
+    return fn
+
+
+def gerak_bebas_fn(act):
+    data = gerak_pustaka(act.get("gerak"))
+    if not data:
+        return None
+    fn = _gerak_bebas(data)
+    try:
+        dur = max(0.3, float(data.get("durasi") or 2.0))
+    except (TypeError, ValueError):
+        dur = 2.0
+    lama = max(0.1, float(act.get("selesai", 0)) - float(act.get("mulai", 0)))
+    if data.get("ulang"):
+        ulang = max(1, int(round(lama / dur)))
+        return lambda t, u, r: fn(t, u, r, ulang)
+    k = lama / dur      # sekali jalan: kecepatan aslinya (aksi yang jauh lebih lama menahan pose terakhir)
+    return lambda t, u, r: fn(t, min(1.0, u * k) if k > 1.25 else u, r)
+
+
+GEST_BARU_TAMBAH = {"menendang": g_tendang}
+
+GEST_BARU.update(GEST_BARU_TAMBAH)
+
+
+# ------------------------------------------------------------------ membawa benda: cara pegang, berat, angkat, taruh
+# Benda yang dibawa tidak lagi selalu tergantung di tangan kanan: tiap cara membawa punya letak benda sendiri
+# (di samping badan, di depan perut, di bahu, di atas kepala, di punggung, diseret) dan tangan yang memegangnya
+# DIHITUNG (IK) supaya benar-benar memegang benda itu. Benda berat mengubah sikap badan (condong menjauhi beban,
+# lutut menekuk, wajah menahan). Tokoh bisa mengangkat benda dari tanah (`angkat_benda`), mengganti cara membawa
+# di tengah adegan (`bawa`), dan menaruhnya (`taruh`). Semua ini hanya aktif kalau naskah memakainya: film lama
+# (hanya `pegang`) tetap memakai cara lama, sama persis.
+CARA_TANGAN = {"genggam": 1, "jinjing": 1, "kepit": 1, "panggul": 1, "seret": 1, "dua_tangan": 2, "peluk": 2,
+               "gendong": 2, "angkat_tinggi": 2, "junjung": 0, "punggung": 0}
+BERAT_K = {"ringan": 0.0, "sedang": 0.5, "berat": 1.0}
+AKSI_BAWA = ("bawa", "angkat_benda", "taruh")
+IA_MIN.update({"angkat_benda": 1.7, "taruh": 1.5, "bawa": 0.6})
+SIKU_ATAS = {"panggul", "angkat_tinggi", "junjung"}        # siku terangkat ke depan/atas saat memegang
+TR_BAWA = 0.75                                              # lama peralihan cara membawa (detik), berat: lebih lama
+U_GENGGAM = 0.42                                            # angkat_benda: saat benda mulai terangkat (pecahan aksi)
+U_LEPAS = 0.58                                              # taruh: saat benda dilepas (pecahan aksi)
+
+
+def _mw(ob):
+    """Matriks dunia sebuah objek dari nilai lokasi/putaran/skala yang BARU diisi (tanpa menunggu depsgraph)."""
+    M = ob.matrix_basis.copy()
+    while ob.parent is not None:
+        M = ob.parent.matrix_basis @ ob.matrix_parent_inverse @ M
+        ob = ob.parent
+    return M
+
+
+def _mat_dada(a, P):
+    """Dada tokoh -> dunia (kebalikan _ke_dada): satuan tokoh di dalam, meter di luar."""
+    r = a.rig
+    M = (Matrix.Translation((P["x"], P["y"], P.get("jump", 0.0))) @ Matrix.Rotation(P["heading"], 4, "Z")
+         @ Matrix.Rotation(P.get("fall", 0.0), 4, "X") @ Matrix.Scale(a.s, 4)
+         @ Matrix.Translation((P.get("dx", 0.0), 0.0, r.get("hip", HIP) + a.st.get("bz_akhir", 0.0)))
+         @ Euler((P["lean"] * 0.38, P["tilt"] * 0.5, P["twist"])).to_matrix().to_4x4()
+         @ Matrix.Translation((0.0, 0.0, WAIST)))
+    return M @ Euler((P["lean"] * 0.62, P["tilt"] * 0.5 + P["ctilt"], P.get("ctw", 0.0))).to_matrix().to_4x4()
+
+
+def _fk_tangan(r, P, side):
+    """Letak & arah titik genggam tangan `side` di ruang dada (dari sudut lengan pada pose P)."""
+    rest = D2R(7)
+    if side == "L":
+        ra, re, rw = (P["aLx"], -(rest + P["aLy"]), 0.0), (-P["eLx"], -P["eLy"], 0.0), (-P["wLx"], -P["wLy"], 0.0)
+    else:
+        ra, re, rw = (P["aRx"], rest + P["aRy"], 0.0), (-P["eRx"], P["eRy"], 0.0), (-P["wRx"], P["wRy"], 0.0)
+    M = Matrix.Translation((r["armx"][side], 0.0, SHOULDER + P.get("sh" + side, 0.0))) @ Euler(ra).to_matrix().to_4x4()
+    for ob, rot in ((r["elbow"][side], re), (r["wrist"][side], rw)):
+        M = M @ ob.matrix_parent_inverse @ Matrix.Translation(ob.location) @ Euler(rot).to_matrix().to_4x4()
+    h = r["hand"][side]
+    return M @ h.matrix_parent_inverse @ Matrix.Translation(h.location) @ h.rotation_euler.to_matrix().to_4x4()
+
+
+def _sumbu(ukuran, ke):
+    """Putaran benda -> dada: sumbu benda terpendek/tengah/terpanjang diarahkan ke sumbu dada `ke` (3 huruf dari
+    'xyz', urutan pendek, tengah, panjang). Hasilnya putaran sejati (tanpa cermin)."""
+    urut = sorted(range(3), key=lambda i: ukuran[i])
+    M = Matrix(((0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)))
+    for i_benda, huruf in zip(urut, ke):
+        M[" xyz".index(huruf) - 1][i_benda] = 1.0
+    if M.determinant() < 0:
+        j = urut[1]
+        for baris in range(3):
+            M[baris][j] *= -1.0
+    return M.to_quaternion()
+
+
+class Bawaan:
+    """Satu benda yang dibawa seorang tokoh: objeknya, ukurannya, dan riwayat cara membawanya sepanjang adegan."""
+
+    def __init__(self, a, ob, side, berat, thing=None):
+        self.a, self.ob, self.side, self.thing = a, ob, side, thing
+        self.sx = 1.0 if side == "L" else -1.0               # sumbu x dada: +x = kiri tokoh
+        self.b = BERAT_K.get(berat or "", 0.35)
+        x0, x1, y0, y1, top = extent(ob)                     # meter, sumbu benda (sudah termasuk skala benda)
+        self.uk = Vector(((x1 - x0) / 2, (y1 - y0) / 2, max(top, 0.02) / 2))
+        sk = Vector(ob.scale)
+        self.s0 = sk
+        # titik tengah benda di ruang benda sendiri (belum diskala), dan puncaknya
+        self.c = Vector(((x0 + x1) / 2 / max(abs(sk.x), 1e-6), (y0 + y1) / 2 / max(abs(sk.y), 1e-6),
+                         top / 2 / max(abs(sk.z), 1e-6)))
+        self.tl = []           # [(mulai, lama, cara | ("dunia", M) | ("angkat", ...) | ("taruh", ...))]
+        self.dunia0 = None     # letak benda di dunia sebelum diangkat (benda adegan) -> Matrix
+        self.dunia1 = None     # letak benda setelah ditaruh -> Matrix
+        self.cache = {}
+        self.grab = None       # (t, Matrix letak benda di ruang dada saat digenggam, titik genggam di ruang benda)
+        self.prev_eul = None
+        self.gagal = set()
+
+    # ---- letak benda untuk satu cara membawa: (posisi pusat di ruang dada, putaran, {sisi: titik genggam dada}, dict)
+    def tata(self, cara):
+        if cara in self.cache:
+            return self.cache[cara]
+        a, r, sx, s = self.a, self.a.rig, self.sx, self.a.s
+        uk = self.uk
+        ax_ = abs(r["armx"]["L"])
+        lu, lf = r.get("upper", L_UPPER), r.get("fore", L_FORE)
+        reach = lu + lf + 0.03
+        tanah = -(r.get("hip", HIP) + WAIST)
+        pinggul = abs(r["legx"]["L"]) / 0.078 * 0.144 + 0.02
+        depan = r.get("_dada_y", -0.12)
+        hb = r.get("neck", NECK)
+        top = r.get("top")
+        kepala_t = hb + (top.z if top is not None else 0.6)
+        kepala_c = hb + 0.5 * (top.z if top is not None else 0.6)
+        kepala_h = 0.5 * (top.z if top is not None else 0.6)
+        kepala_r = r.get("R", 0.3)
+
+        def lebar_kepala(z0, z1):
+            w = 0.0
+            for k in range(7):
+                z = lerp(z0, z1, k / 6)
+                q = (z - kepala_c) / max(kepala_h, 1e-3)
+                w = max(w, kepala_r * math.sqrt(max(0.0, 1.0 - q * q)))
+            return w
+
+        tegak = Quaternion()
+        rot, grip, info_ = tegak, {}, {}
+        if cara == "jinjing":
+            if uk.z >= 0.6 * max(uk.x, uk.y):
+                rot = tegak
+            else:   # benda pipih/lebar dijinjing di tepinya: sisi tipis ke samping, sisi panjang ke depan-belakang
+                rot = _sumbu(uk, "xzy")
+            E = Vector([abs(v) for v in (rot.to_matrix() @ uk)]) / s
+            zg = max(SHOULDER - reach * 0.97, tanah + 0.05 + 2 * E.z)
+            if zg > 0.02:   # tangan sudah setinggi pinggang pun benda masih menyentuh tanah
+                return self._ganti(cara, self.cadangan(1), "terlalu tinggi untuk dijinjing (menyentuh tanah)")
+            cx = sx * max(ax_ + 0.03, pinggul + E.x + 0.012)
+            pos = Vector((cx, -0.02, zg - 0.015 - E.z))
+            grip[self.side] = Vector((cx, -0.02, zg))
+            info_["ayun"] = Vector((cx, -0.02, zg))
+        elif cara == "kepit":
+            rot = _sumbu(uk, "xzy")
+            E = Vector([abs(v) for v in (rot.to_matrix() @ uk)]) / s
+            cx = sx * (0.17 + E.x + 0.004)
+            cz = min(0.05, SHOULDER - 0.075 - E.z)
+            pos = Vector((cx, -0.015, cz))
+            grip[self.side] = Vector((cx + sx * 0.01, -0.015 - E.y * 0.7, cz - E.z * 0.6))
+        elif cara in ("dua_tangan", "peluk"):
+            rot = tegak
+            E = uk / s
+            peluk = cara == "peluk"
+            cy = depan - E.y - (0.008 if peluk else 0.03)
+            atas = hb - 0.03 - E.z
+            bawah = tanah + 0.06 + E.z
+            cz = max(bawah, min(-0.03 if not peluk else 0.03, atas))
+            pos = Vector((0.0, cy, cz))
+            if peluk:
+                gx, gy, gz = 0.6 * E.x, cy - 0.7 * E.y, cz + 0.15 * E.z
+            elif E.x > 0.3:   # benda lebar: diangkat dari sudut bawahnya
+                gx, gy, gz = 0.8 * E.x, cy - 0.2 * E.y, cz - E.z - 0.01
+            else:
+                gx, gy, gz = E.x + 0.012, cy, cz - 0.15 * E.z
+            for sd, sg in (("R", -1.0), ("L", 1.0)):
+                grip[sd] = Vector((sg * gx, gy, gz))
+        elif cara == "gendong":
+            rot = _sumbu(uk, "zyx")       # sisi terpanjang melintang di depan dada, sisi pendek tegak
+            E = Vector([abs(v) for v in (rot.to_matrix() @ uk)]) / s
+            cy = depan - E.y - 0.02
+            cz = 0.0 + 0.2 * E.z
+            pos = Vector((0.0, cy, cz))
+            for sd, sg in (("R", -1.0), ("L", 1.0)):
+                grip[sd] = Vector((sg * 0.42 * E.x, cy - 0.15 * E.y, cz - E.z - 0.012))
+            info_["timang"] = True
+        elif cara == "panggul":
+            rot = _sumbu(uk, "xzy")       # sisi terpanjang searah depan-belakang, berbaring di atas bahu
+            E = Vector([abs(v) for v in (rot.to_matrix() @ uk)]) / s
+            cz = SHOULDER + 0.045 + E.z
+            w = lebar_kepala(cz - E.z, cz + E.z)
+            cx = sx * max(ax_ + 0.02, w + E.x - 0.035)
+            pos = Vector((cx, 0.015, cz))
+            grip[self.side] = Vector((cx - sx * 0.25 * E.x, 0.015 - 0.55 * E.y, cz - 0.8 * E.z))
+            info_["toleh"] = True
+        elif cara == "junjung":
+            rot = tegak
+            E = uk / s
+            pos = Vector((0.0, -0.01, kepala_t + E.z - 0.012))
+        elif cara == "angkat_tinggi":
+            rot = tegak
+            E = uk / s
+            bahu = Vector((ax_, 0.0, SHOULDER))
+            zt = SHOULDER + reach * 0.93
+            gx = max(E.x + 0.012, ax_ - 0.02)
+            cz = zt - 0.02 + 0.6 * E.z
+            cy = -0.06
+            if cz - E.z < kepala_t + 0.01 and lebar_kepala(cz - E.z, cz + E.z) > gx - E.x:
+                # lengan pendek & kepala besar: benda tidak bisa lewat atas kepala -> diangkat di depan atas wajah
+                cy = -(kepala_r * 0.9 + E.y + 0.03)
+                zt = SHOULDER + math.sqrt(max(0.0, (reach * 0.95) ** 2 - cy * cy - (gx - ax_) ** 2))
+                cz = max(zt - 0.02 + 0.6 * E.z, kepala_c + 0.2 * kepala_h + E.z)
+            pos = Vector((0.0, cy, cz))
+            for sd, sg in (("R", -1.0), ("L", 1.0)):
+                grip[sd] = Vector((sg * gx, cy, cz - 0.6 * E.z))
+            info_["gemetar"] = True
+            del bahu
+        elif cara == "punggung":
+            rot = tegak
+            E = uk / s
+            pos = Vector((0.0, -depan * 0.92 + E.y + 0.012, SHOULDER - 0.05 - 0.3 * E.z))
+            info_["tali"] = True
+        elif cara == "seret":
+            E0 = uk / s
+            zg = SHOULDER - reach * 0.95
+            gpt = Vector((sx * (ax_ + 0.05), 0.09, zg))
+            L = 2 * E0.z
+            jatuh = zg - tanah
+            alpha = math.acos(max(-1.0, min(1.0, jatuh / max(L, 1e-3)))) if L > jatuh else 0.0
+            rot = Quaternion((1.0, 0.0, 0.0), alpha)
+            ujung = rot.to_matrix() @ Vector((0.0, 0.0, E0.z))     # pusat -> puncak benda
+            pos = gpt - ujung
+            grip[self.side] = gpt
+        else:   # genggam: mengikuti tangan (lihat letak())
+            pos, rot = Vector((0.0, 0.0, 0.0)), tegak
+        hasil = (pos, rot, grip, info_)
+        self.cache[cara] = hasil
+        return hasil
+
+    def pipih(self):
+        u = sorted(self.uk)
+        return u[0] < 0.4 * u[2]
+
+    def cadangan(self, tangan):
+        """Cara membawa pengganti yang memakai paling banyak `tangan` tangan (0, 1 atau 2)."""
+        if tangan >= 2:
+            return "dua_tangan"
+        if tangan == 1:
+            return "kepit" if (self.pipih() and min(self.uk) / self.a.s < 0.16) else "panggul"
+        return "kepit" if (self.pipih() and min(self.uk) / self.a.s < 0.16) else "punggung"
+
+    def nyata(self, cara):
+        """Cara yang benar-benar dipakai (setelah pengganti untuk cara yang tidak mungkin, mis. menjinjing benda
+        yang lebih tinggi dari tangan)."""
+        if cara is None or cara == "genggam":
+            return cara
+        self.tata(cara)
+        return self.cache.get("_nyata_" + cara, cara)
+
+    def tangan(self, cara):
+        """Tangan yang dipakai cara itu (kepit: lengan menjepit, tangan boleh dipakai benda lain)."""
+        cara = self.nyata(cara)
+        n = CARA_TANGAN.get(cara or "", 0)
+        if n == 2:
+            return {"R", "L"}
+        if n == 1 and cara != "kepit":
+            return {self.side}
+        return set()
+
+    def _ganti(self, cara, lain, alasan):
+        if cara not in self.gagal:
+            self.gagal.add(cara)
+            warn(f"tokoh '{self.a.id}': '{self.ob.name}' {alasan} — dibawa dengan cara '{lain}'")
+        hasil = self.tata(lain)
+        self.cache[cara] = hasil
+        self.cache["_nyata_" + cara] = self.nyata(lain)
+        return hasil
+
+    # ---- matriks benda di ruang dada untuk pusat `pos` dan putaran `rot`
+    def mat(self, pos, rot):
+        sk = self.s0 / self.a.s
+        M = Matrix.Translation(pos) @ rot.to_matrix().to_4x4() @ Matrix.Diagonal((sk.x, sk.y, sk.z, 1.0))
+        return M @ Matrix.Translation(-self.c)
+
+    def pusat(self, M):
+        """Matriks letak -> (pusat benda, putaran) di ruang yang sama."""
+        loc, q, _sc = M.decompose()
+        return M @ self.c, q
+
+    def ke_benda(self, M, titik):
+        """Titik di ruang dada -> ruang benda (supaya genggaman ikut bergeser bersama benda saat peralihan)."""
+        return M.inverted_safe() @ titik
+
+    def mode(self, cara, P, t):
+        """(matriks benda di ruang dada, {sisi: titik genggam di ruang benda}) untuk cara membawa pada pose P."""
+        if cara == "genggam":
+            M = _fk_tangan(self.a.rig, P, self.side) @ Matrix.Diagonal(
+                (self.s0.x / self.a.s, self.s0.y / self.a.s, self.s0.z / self.a.s, 1.0))
+            return M, {}
+        pos, rot, grip, info_ = self.tata(cara)
+        if info_.get("ayun"):   # menjinjing: benda berayun kecil seperti bandul mengikuti langkah
+            st = self.a.st
+            ang = 0.22 * (st.get("thR", 0.0) - st.get("thL", 0.0)) * st.get("amp", 0.0) * (1.0 - 0.5 * self.b)
+            ang += D2R(1.5) * math.sin(2 * math.pi * 0.7 * t + self.a.seed)
+            piv = info_["ayun"]
+            q = Quaternion((1.0, 0.0, 0.0), ang)
+            pos = piv + q.to_matrix() @ (pos - piv)
+            rot = q @ rot
+        if info_.get("timang"):   # menggendong: diayun pelan
+            q = Quaternion((0.0, 1.0, 0.0), D2R(3.0) * math.sin(2 * math.pi * 0.45 * t + self.a.seed))
+            rot = q @ rot
+        if info_.get("gemetar"):  # beban berat di atas kepala: bergetar menahan
+            pos = pos + Vector((0.004 * _noise(t, 3.1, 4.0), 0.0, 0.006 * self.b * _noise(t, 5.7, 3.3)))
+        M = self.mat(pos, rot)
+        return M, {sd: self.ke_benda(M, g) for sd, g in grip.items()}
+
+
+def _campur_mat(M0, M1, k, angkat=0.0):
+    """Campur dua letak benda (posisi lurus + busur naik, putaran slerp)."""
+    l0, q0, s0 = M0.decompose()
+    l1, q1, s1 = M1.decompose()
+    if q0.dot(q1) < 0:
+        q1 = -q1
+    loc = l0.lerp(l1, k) + Vector((0.0, 0.0, angkat * math.sin(math.pi * k)))
+    return Matrix.LocRotScale(loc, q0.slerp(q1, k), s0.lerp(s1, k))
+
+
+def bawaan_aktif(a):
+    return [it for it in (getattr(a, "bawa", None) or [])]
+
+
+def _state_bawa(it, P, t):
+    """Letak benda pada detik t: ('dada', M) atau ('dunia', M) atau ('campur', Mdada, Mdunia, k), genggam
+    {sisi: (titik ruang benda, bobot)}, dan bobot jongkok/membungkuk."""
+    a = it.a
+    cur = None          # cara saat ini (string) atau "dunia"
+    out = None
+    grips = {}
+    tunduk = 0.0        # 0..1 membungkuk/jongkok untuk mengangkat/menaruh
+    tinggi_raih = None  # tinggi titik raih (meter dari tanah) saat membungkuk
+    for (s, lama, isi) in it.tl:
+        if t < s:
+            break
+        cur = (s, lama, isi)
+    if cur is None:
+        if it.dunia0 is not None:
+            return ("dunia", it.dunia0), {}, 0.0, None
+        cur = (-1e9, 0.0, "genggam")
+    s, lama, isi = cur
+    if isinstance(isi, str):   # cara membawa biasa (dengan peralihan dari cara sebelumnya)
+        M1, g1 = it.mode(isi, P, t)
+        k = smooth((t - s) / max(lama, 1e-3)) if lama > 0 else 1.0
+        if k >= 1.0 or it.prev_of(cur) is None:
+            return ("dada", M1), {sd: (g, 1.0) for sd, g in g1.items()}, 0.0, None
+        sebelum = it.prev_of(cur)
+        M0, g0 = it.mode(sebelum, P, t) if isinstance(sebelum, str) else (it.dada_dari_dunia(sebelum, P), {})
+        M = _campur_mat(M0, M1, k, angkat=0.06)
+        g = {}
+        for sd in set(g0) | set(g1):
+            if sd in g0 and sd in g1:
+                g[sd] = (g0[sd].lerp(g1[sd], k), 1.0)
+            elif sd in g1:
+                g[sd] = (g1[sd], k)
+            else:
+                g[sd] = (g0[sd], 1.0 - k)
+        return ("dada", M), g, 0.0, None
+    jenis = isi[0]
+    if jenis == "angkat":
+        _j, cara, tg, te, gw = isi             # gw: {sisi: titik genggam di ruang benda}
+        Mw = it.dunia0
+        if t < tg:   # meraih benda yang masih di tanah: badan membungkuk, tangan menuju titik genggam
+            k = smooth((t - s) / max(tg - s, 1e-3))
+            return ("dunia", Mw), {sd: (g, k) for sd, g in gw.items()}, k, (Mw @ it.c).z
+        if it.grab is None or it.grab[0] != tg:
+            it.grab = (tg, it.dada_dari_dunia(Mw, P))
+        M1, g1 = it.mode(cara, P, t)
+        k = smooth((t - tg) / max(te - tg, 1e-3))
+        M = _campur_mat(it.grab[1], M1, k, angkat=0.04)
+        g = {}
+        for sd in set(gw) | set(g1):
+            if sd in gw and sd in g1:
+                g[sd] = (gw[sd].lerp(g1[sd], k), 1.0)
+            elif sd in g1:
+                g[sd] = (g1[sd], max(k, 0.0) if sd not in gw else 1.0)
+            else:
+                g[sd] = (gw[sd], 1.0 - k)
+        return ("dada", M), g, 1.0 - k, (Mw @ it.c).z
+    if jenis == "taruh":
+        _j, sebelum, tr, te, Mw, gw = isi
+        M0, g0 = it.mode(sebelum, P, t) if isinstance(sebelum, str) else (it.dada_dari_dunia(sebelum, P), {})
+        if t < tr:
+            k = smooth((t - s) / max(tr - s, 1e-3))
+            gab = {}
+            for sd in set(g0) | set(gw):
+                if sd in g0 and sd in gw:
+                    gab[sd] = (g0[sd].lerp(gw[sd], k), 1.0)
+                elif sd in gw:
+                    gab[sd] = (gw[sd], k)
+                else:
+                    gab[sd] = (g0[sd], 1.0 - k)
+            return ("campur", M0, Mw, k), gab, k, (Mw @ it.c).z
+        k = smooth((t - tr) / max(te - tr, 1e-3))
+        return ("dunia", Mw), {sd: (g, 1.0 - k) for sd, g in gw.items()}, 1.0 - k, (Mw @ it.c).z
+    return ("dada", it.mode("genggam", P, t)[0]), {}, 0.0, None
+
+
+def _prev_of(self, cur):
+    """Isi riwayat sebelum `cur` (cara string, atau matriks dunia kalau benda tadinya tergeletak)."""
+    sebelum = None
+    for x in self.tl:
+        if x is cur:
+            break
+        isi = x[2]
+        if isinstance(isi, str):
+            sebelum = isi
+        elif isi[0] == "angkat":
+            sebelum = isi[1]
+        elif isi[0] == "taruh":
+            sebelum = isi[4]
+    return sebelum
+
+
+def _dada_dari_dunia(self, Mw, P):
+    return _mat_dada(self.a, P).inverted_safe() @ Mw
+
+
+Bawaan.prev_of = _prev_of
+Bawaan.dada_dari_dunia = _dada_dari_dunia
+
+
+def _sisi_sibuk(a, t):
+    """Tangan yang sedang memegang benda bawaan (bobot > 0.5) pada detik t."""
+    out = set()
+    for it in getattr(a, "_bawa_now", {}).values():
+        for sd, (_g, w) in it.items():
+            if w > 0.5:
+                out.add(sd)
+    return out
+
+
+def _tukar_sisi(vals):
+    """Isyarat tangan kanan dikerjakan tangan kiri (tangan kanan sedang membawa benda)."""
+    out = {}
+    for k, v in vals.items():
+        if len(k) == 3 and k[0] in "aew" and k[1] in "RL":
+            k = k[0] + ("L" if k[1] == "R" else "R") + k[2]
+        elif k in ("shR", "shL"):
+            k = "shL" if k == "shR" else "shR"
+        out[k] = v
+    return out
+
+
+def bawa_sebelum_pegas(a, P, t):
+    """Bagian 1 (sebelum peredam pegas): sikap badan karena beban, membungkuk/jongkok saat mengangkat/menaruh,
+    raut wajah menahan beban. Hasil letak & genggaman disimpan untuk bagian 2."""
+    a._bawa_now = {}
+    a._bawa_letak = []
+    if not getattr(a, "bawa", None):
+        return
+    tunduk_max, raih_z = 0.0, None
+    for it in a.bawa:
+        letak, grips, tunduk, rz = _state_bawa(it, P, t)
+        a._bawa_now[id(it)] = grips
+        a._bawa_letak.append((it, letak))
+        if tunduk > tunduk_max:
+            tunduk_max, raih_z = tunduk, rz
+        cara = it.cara_pada(t)
+        b = it.b * (1.0 if letak[0] != "dunia" else 0.0)
+        if b <= 0.0 or cara is None:
+            continue
+        sx = it.sx
+        if cara in ("jinjing", "seret"):
+            P["tilt"] += -sx * D2R(9) * b
+            lain = "L" if it.side == "R" else "R"
+            P["a" + lain + "y"] += D2R(22) * b
+            P["sh" + it.side] -= 0.014 * b
+        if cara == "seret":
+            P["lean"] += D2R(16) * b
+        if cara == "panggul":
+            P["tilt"] += -sx * D2R(6) * b
+            P["sh" + it.side] += 0.012
+        if cara in ("dua_tangan", "peluk", "gendong"):
+            P["lean"] -= D2R(6) * b
+        if cara == "punggung":
+            P["lean"] += D2R(11) * b
+            P["nod"] -= D2R(6) * b
+        if cara in ("dua_tangan", "peluk", "panggul", "angkat_tinggi", "punggung", "jinjing", "junjung"):
+            for kk in ("kL", "kR"):
+                P[kk] += D2R(8) * b
+            for hk in ("hLx", "hRx"):
+                P[hk] -= D2R(4) * b
+        if b >= 0.45:
+            P["brow"] = min(P.get("brow", 0.0), -0.5 * b)
+            P["eye"] = min(P.get("eye", 1.0), 1.0 - 0.25 * b)
+            P["grin"] = max(P.get("grin", 0.0), 0.35 * b)
+    for it in a.bawa:   # kepala menjauhi benda di bahu (kepala kartun besar), dari mana pun bebannya
+        cara = it.cara_pada(t)
+        if cara == "panggul" and a._bawa_letak and dict(a._bawa_letak).get(it, ("dunia",))[0] != "dunia":
+            P["htilt"] += -it.sx * D2R(13)
+    if tunduk_max > 0.0:
+        # mengambil / menaruh benda rendah: jongkok (lutut menekuk, badan condong); benda setinggi pinggang: membungkuk
+        z = raih_z if raih_z is not None else 0.0
+        hip_m = a.rig.get("hip", HIP) * a.s
+        rendah = max(0.0, min(1.0, (hip_m * 1.05 - z) / max(hip_m * 0.8, 1e-3)))
+        k = smooth(tunduk_max)
+        jk = dict(hLx=D2R(-75), hRx=D2R(-75), kL=D2R(112), kR=D2R(112), lean=D2R(24))
+        for key, val in jk.items():
+            P[key] = lerp(P[key], val, k * rendah)
+        P["lean"] += D2R(16) * k * (1.0 - rendah)
+        P["nod"] += D2R(14) * k
+
+
+def bawa_sesudah_pegas(a, P, t):
+    """Bagian 2 (sesudah peredam pegas): lengan yang memegang dihitung tepat ke titik genggamnya (IK), sehingga
+    tangan tidak pernah lepas dari benda; tangan bebas saat membawa di punggung memegang tali."""
+    if not getattr(a, "bawa", None):
+        return
+    r = a.rig
+    Mdada = None
+    for it, letak in a._bawa_letak:
+        grips = a._bawa_now.get(id(it), {})
+        if letak[0] == "dada":
+            M = letak[1]
+        elif letak[0] == "dunia":
+            Mdada = Mdada or _mat_dada(a, P).inverted_safe()
+            M = Mdada @ letak[1]
+        else:
+            Mdada = Mdada or _mat_dada(a, P).inverted_safe()
+            M = _campur_mat(letak[1], Mdada @ letak[2], letak[3])
+        cara = it.cara_pada(t)
+        atas = cara in SIKU_ATAS
+        for sd, (g, w) in grips.items():
+            if w <= 0.0 or (cara == "kepit" and any(
+                    sd in a._bawa_now.get(id(x), {}) and a._bawa_now[id(x)][sd][1] > 0.0 for x in a.bawa if x is not it)):
+                continue
+            tgt = M @ g
+            if cara == "angkat_tinggi":
+                tgt = tgt + Vector((0.0, 0.0, 0.004 * it.b * _noise(t, 7.7 + (sd == "L"), 5.0)))
+            ik = _ik_arm(r, sd, tgt, atas if tgt.z > SHOULDER - 0.05 else False)
+            for key, val in ik.items():
+                P[key] = lerp(P[key], val, min(1.0, w))
+            P["w" + sd + "x"] = lerp(P["w" + sd + "x"], D2R(-10 if atas else 8), min(1.0, w))
+            P["w" + sd + "y"] = lerp(P["w" + sd + "y"], 0.0, min(1.0, w))
+        if cara == "punggung" and letak[0] == "dada":
+            for sd, sg in (("R", -1.0), ("L", 1.0)):
+                if any(sd in (a._bawa_now.get(id(x), {})) for x in a.bawa if x is not it):
+                    continue
+                ik = _ik_arm(r, sd, Vector((sg * 0.075, r.get("_dada_y", -0.12) - 0.035, SHOULDER - 0.06)), False)
+                for key, val in ik.items():
+                    P[key] = val
+    P["_bawa"] = [(it, letak) for it, letak in a._bawa_letak]
+
+
+def bawa_kunci(a, P, f):
+    """Tulis letak benda bawaan di dunia untuk frame f (dari rangka yang baru diatur _apply)."""
+    if not P.get("_bawa"):
+        return
+    Mc = _mw(a.rig["chest"])
+    for it, letak in P["_bawa"]:
+        if letak[0] == "dada":
+            Mw = Mc @ letak[1]
+        elif letak[0] == "dunia":
+            Mw = letak[1]
+        else:
+            Mw = _campur_mat(Mc @ letak[1], letak[2], letak[3])
+        loc, q, sc = Mw.decompose()
+        ob = it.ob
+        ob.location = loc
+        e = q.to_euler("XYZ", it.prev_eul) if it.prev_eul is not None else q.to_euler("XYZ")
+        it.prev_eul = e
+        ob.rotation_euler = e
+        ob.scale = sc
+        ob.keyframe_insert("location", frame=f)
+        ob.keyframe_insert("rotation_euler", frame=f)
+        ob.keyframe_insert("scale", frame=f)
+
+
+def _cara_pada(self, t):
+    cara = None
+    for (s, _lama, isi) in self.tl:
+        if t < s:
+            break
+        if isinstance(isi, str):
+            cara = isi
+        elif isi[0] == "angkat":
+            cara = isi[1]
+        elif isi[0] == "taruh":
+            cara = isi[1] if (isinstance(isi[1], str) and t < isi[2]) else None
+    if cara is None and not self.tl and self.dunia0 is None:
+        cara = "genggam"
+    return cara
+
+
+Bawaan.cara_pada = _cara_pada
+
+
+def _ukur_dada(r):
+    """Permukaan depan dada (y terkecil benda-benda yang menempel langsung di dada), satuan tokoh."""
+    import numpy as np
+    y = -0.11
+    for o in bpy.data.objects:
+        if o.parent is not r["chest"] or o.type != "MESH" or not len(o.data.vertices):
+            continue
+        co = np.empty(len(o.data.vertices) * 3, dtype=np.float32)
+        o.data.vertices.foreach_get("co", co)
+        co = co.reshape(-1, 3)
+        M = o.matrix_parent_inverse @ o.matrix_basis
+        zs = co[:, 2] + M.translation.z
+        sel = co[(zs > -0.06) & (zs < SHOULDER)]
+        if len(sel):
+            y = min(y, float(sel[:, 1].min() * M.to_scale().y + M.translation.y))
+    return max(y, -0.3)
+
+
+def _matriks_dunia_awal(ob):
+    return _mw(ob)
+
+
+def siapkan_bawa(actors, data_by_id, seed):
+    """Setelah tokoh & benda adegan dibuat: siapkan benda bawaan tiap tokoh yang memakai cara membawa baru."""
+    for a in actors.values():
+        data = data_by_id.get(a.id) or {}
+        acts = [x for x in a.aksi if x.get("jenis") in AKSI_BAWA]
+        cara0 = data.get("cara_pegang") or ""
+        kedua = data.get("pegang_kedua") or ""
+        if not (acts or (cara0 and cara0 != "genggam") or kedua):
+            continue
+        if GERAK_LAMA or a.rig.get("kind") == "manusia" or a.id.startswith("fig"):
+            if acts or cara0 or kedua:
+                warn(f"tokoh '{a.id}': cara membawa hanya untuk tokoh kartun bergerak halus — dipakai cara lama")
+            continue
+        r = a.rig
+        r["_dada_y"] = _ukur_dada(r)
+        a.bawa = []
+        if a.held and a.held.get("ob") is not None:
+            ob = a.held["ob"]
+            mw0 = ob.matrix_world.copy()
+            ob.parent = None
+            ob.matrix_parent_inverse = Matrix()
+            ob.scale = (1.0, 1.0, 1.0)
+            ob.rotation_euler = (0.0, 0.0, 0.0)
+            del mw0
+            it = Bawaan(a, ob, "R", data.get("berat_pegang"))
+            it.id = data.get("pegang")
+            it.tl.append((-1e9, 0.0, cara0 if cara0 in CARA_TANGAN else "genggam"))
+            a.bawa.append(it)
+            a.held = None
+        if kedua:
+            fn = prop_builder(kedua)
+            if fn:
+                ob = fn(f"{a.id}.{kedua}.2", random.Random(seed + 77), 1.0, None, {})
+                c2 = data.get("cara_pegang_kedua") or "jinjing"
+                it = Bawaan(a, ob, "L", data.get("berat_pegang_kedua") or data.get("berat_pegang"))
+                it.id = kedua
+                it.tl.append((-1e9, 0.0, c2 if c2 in CARA_TANGAN else "jinjing"))
+                a.bawa.append(it)
+            else:
+                warn(f"benda bawaan kedua '{kedua}' belum ada di koleksi — dilewati")
+        sibuk = {it.side for it in a.bawa}
+        for act in sorted(acts, key=lambda q: float(q.get("mulai", 0))):
+            kind = act["jenis"]
+            cara = act.get("cara") if act.get("cara") in CARA_TANGAN else None
+            if kind == "angkat_benda":
+                sas = str(act.get("sasaran") or "")
+                th = THINGS.get(sas)
+                if th is None:
+                    warn(f"tokoh '{a.id}': benda '{sas}' yang mau diangkat tidak ada di adegan — dilewati")
+                    continue
+                if getattr(th, "dibawa", None) is not None:
+                    continue
+                side = "R" if "R" not in sibuk else "L"
+                sibuk.add(side)
+                it = Bawaan(a, th.ob, side, act.get("berat") or data.get("berat_pegang") or "sedang", thing=th)
+                it.id = sas
+                it.dunia0 = _matriks_dunia_awal(th.ob)
+                a.bawa.append(it)
+                s = float(act["mulai"])
+                pb = th.mid(s)
+                arah = a.pos(s) - pb
+                arah = arah.normalized() if arah.length > 1e-3 else Vector((0.0, -1.0))
+                _dekati(a, act, pb + arah * (th.r + 0.3 * a.s + 0.06))
+                act["_benda"] = sas
+                act["_siap"] = True
+                _atur_waktu(a, act, float(act["mulai"]))
+                s, e = float(act["mulai"]), float(act["selesai"])
+                tg = s + U_GENGGAM * (e - s)
+                # titik genggam di benda (ruang benda): sisi kiri-kanan benda menurut arah tokoh saat meraih
+                h = math.atan2(-arah.x, arah.y)
+                cara = cara or ("dua_tangan" if (it.b >= 0.4 or max(it.uk) > 0.18) else "genggam")
+                gw = it.genggam_dunia(h, cara)
+                it.tl.append((s, e - s, ("angkat", cara, tg, e, gw)))
+                th.dibawa = it
+                it.t_angkat = tg
+            elif kind == "bawa":
+                it = it_for(a, act)
+                if it is None or cara is None:
+                    continue
+                s, e = float(act["mulai"]), float(act["selesai"])
+                it.tl.append((s, min(max(e - s, 0.3), TR_BAWA * (1.0 + 0.5 * it.b)), cara))
+            elif kind == "taruh":
+                it = it_for(a, act)
+                if it is None:
+                    continue
+                s, e = float(act["mulai"]), float(act["selesai"])
+                sas = str(act.get("sasaran") or "")
+                th = THINGS.get(sas) if sas else None
+                if th is not None and th is not it.thing:
+                    pb = th.mid(s)
+                    arah = a.pos(s) - pb
+                    arah = arah.normalized() if arah.length > 1e-3 else Vector((0.0, -1.0))
+                    _dekati(a, act, pb + arah * (th.r + 0.28 * a.s + it.uk.y))
+                    act["_benda"] = sas
+                    act["_siap"] = True
+                    s, e = float(act["mulai"]), float(act["selesai"])
+                _atur_waktu(a, act, float(act["mulai"]))
+                s, e = float(act["mulai"]), float(act["selesai"])
+                tr = s + U_LEPAS * (e - s)
+                Mw, h = it.letak_taruh(a, s, th)
+                gw = it.genggam_dunia(h, None, Mw)
+                sebelum = it.cara_pada(s - 1e-3) or "genggam"
+                it.tl.append((s, e - s, ("taruh", sebelum, tr, e, Mw, gw)))
+                it.dunia1 = Mw
+                if it.thing is not None:
+                    it.t_taruh = tr
+        for it in a.bawa:
+            it.tl.sort(key=lambda x: x[0])
+        # "mengangkat_tinggi" sambil membawa benda: bendanya diangkat tinggi dengan dua tangan, lalu kembali
+        for act in a.aksi:
+            if act.get("jenis") != "mengangkat_tinggi":
+                continue
+            s, e = float(act["mulai"]), float(act["selesai"])
+            for it in a.bawa:
+                cara = it.cara_pada(s)
+                if cara is None:
+                    continue
+                tr = min(0.8, 0.4 * (e - s))
+                it.tl += [(s, tr, "angkat_tinggi"), (e - tr, tr, cara)]
+                it.tl.sort(key=lambda x: x[0])
+                act["_abaikan"] = True
+                break
+        if len(a.bawa) > 1:
+            _bagi_tangan(a)
+        if a.bawa:
+            a._langkah_berat = max([it.b for it in a.bawa if it.cara_pada(1e9) or it.dunia0 is None] + [0.0])
+
+
+def _bagi_tangan(a):
+    """Dua benda tidak boleh memakai tangan yang sama: benda pertama didahulukan, benda berikutnya pindah ke cara
+    lain yang tangannya masih bebas (mis. kompor dikepit / dipanggul di bahu kiri), tepat saat cara berganti."""
+    titik = sorted({s for it in a.bawa for (s, _l, _i) in it.tl if s > -1e8} | {-1.0})
+    for t in titik:
+        dipakai = set()
+        for it in a.bawa:
+            cara = it.cara_pada(t + 1e-3)
+            if cara is None:
+                continue
+            perlu = it.tangan(cara)
+            if perlu & dipakai:
+                bebas = 2 - len(dipakai) if it.side not in dipakai else 0
+                lain = it.cadangan(min(1, bebas))
+                if it.tangan(lain) & dipakai:
+                    lain = it.cadangan(0)
+                masuk = next((x for x in it.tl if abs(x[0] - t) < 1e-6 and isinstance(x[2], str)), None)
+                if masuk is not None:
+                    it.tl[it.tl.index(masuk)] = (masuk[0], masuk[1], lain)
+                else:
+                    lama = next((x[1] for x2 in a.bawa for x in x2.tl if abs(x[0] - t) < 1e-6), TR_BAWA)
+                    it.tl.append((t if t > -1.0 else -1e9, lama if t > -1.0 else 0.0, lain))
+                    it.tl.sort(key=lambda x: x[0])
+                info(f"tokoh '{a.id}': '{getattr(it, 'id', '')}' dibawa dengan cara '{lain}' mulai {max(t, 0.0):.1f} dtk "
+                     "(tangannya sedang memegang benda lain)")
+                perlu = it.tangan(lain)
+            dipakai |= perlu
+
+
+def it_for(a, act):
+    """Benda bawaan yang dimaksud aksi (kolom `benda`; kosong = benda pertama yang sedang dibawa)."""
+    ingin = str(act.get("benda") or "")
+    for it in getattr(a, "bawa", []):
+        if ingin and getattr(it, "id", "") == ingin:
+            return it
+    for it in getattr(a, "bawa", []):
+        if it.cara_pada(float(act.get("mulai", 0))) is not None:
+            return it
+    return (getattr(a, "bawa", None) or [None])[0]
+
+
+def _genggam_dunia(self, h, cara, Mw=None):
+    """Titik genggam (ruang benda) untuk benda yang tergeletak: kiri & kanan benda dilihat dari tokoh yang menghadap
+    arah h (benda kecil/ringan: satu tangan di puncaknya)."""
+    Mw = Mw if Mw is not None else self.dunia0
+    inv = Mw.inverted_safe()
+    kanan = Vector((-math.cos(h), -math.sin(h), 0.0))
+    maju = Vector((math.sin(h), -math.cos(h), 0.0))
+    pusat = Mw @ self.c
+    # setengah lebar benda searah kanan tokoh (dari kotak pembatasnya)
+    R = Mw.to_3x3().normalized()
+    ex = sum(abs((R @ Vector(ax)).dot(kanan)) * u for ax, u in zip(((1, 0, 0), (0, 1, 0), (0, 0, 1)), self.uk))
+    ez = sum(abs((R @ Vector(ax)).z) * u for ax, u in zip(((1, 0, 0), (0, 1, 0), (0, 0, 1)), self.uk))
+    dua = (cara is None and self.b >= 0.4) or CARA_TANGAN.get(cara or "", 1) == 2 or (cara is None and ex > 0.2)
+    if not dua:
+        return {self.side: inv @ (pusat + Vector((0.0, 0.0, ez + 0.012)))}
+    z = pusat.z + 0.1 * ez
+    return {"R": inv @ (pusat + kanan * (ex + 0.012) + Vector((0, 0, z - pusat.z)) - maju * 0.0),
+            "L": inv @ (pusat - kanan * (ex + 0.012) + Vector((0, 0, z - pusat.z)))}
+
+
+def _letak_taruh(self, a, s, th):
+    """Letak benda setelah ditaruh: di atas benda sasaran (meja) atau di tanah di depan tokoh; tegak, menghadap
+    arah tokoh."""
+    p = a.pos(s)
+    h = a.st["heading"] if (a.st and a.st.get("heading") is not None) else 0.0
+    if th is not None:
+        q = th.mid(s)
+        d = q - p
+        h = math.atan2(d.x, -d.y) if d.length > 1e-3 else h
+        z = th.z(s) + th.h
+        tempat = Vector((q.x, q.y)) - (q - p).normalized() * min(th.r * 0.4, 0.2) if d.length > 1e-3 else q
+    else:
+        maju = Vector((math.sin(h), -math.cos(h)))
+        tempat = p + maju * (0.32 * a.s + self.uk.y + 0.04)
+        z = 0.0
+    R = Matrix.Rotation(h, 4, "Z")
+    sk = self.s0
+    M = Matrix.Translation((tempat.x, tempat.y, z)) @ R @ Matrix.Diagonal((sk.x, sk.y, sk.z, 1.0))
+    # alas benda tepat di permukaan: titik asal benda di dasar (benda dibangun berdiri di z = 0)
+    return M, h
+
+
+Bawaan.genggam_dunia = _genggam_dunia
+Bawaan.letak_taruh = _letak_taruh
+
+
+def _thing_dibawa(th, t):
+    """Benda adegan yang sedang dibawa tokoh: posisinya (untuk kamera & penghalang) mengikuti pembawanya."""
+    it = th.dibawa
+    if it is None:
+        return None
+    ta = getattr(it, "t_angkat", None)
+    tt = getattr(it, "t_taruh", None)
+    if ta is None or t < ta:
+        return None
+    if tt is not None and t >= tt and it.dunia1 is not None:
+        loc = it.dunia1.translation
+        return Vector((loc.x, loc.y, loc.z)), 0.0, 0.0, 1.0, 0.0
+    p = it.a.pos(t)
+    return Vector((p.x, p.y, 0.55 * it.a.h)), 0.0, 0.0, 1.0, 0.0
+
+
 def _pose_baru(a, t, st, dt, actors, cam_xy):
     """Pose lengkap tokoh pada detik t — GERAK HALUS (bawaan). Bedanya dengan _pose_lama:
 
@@ -4654,9 +6075,14 @@ def _pose_baru(a, t, st, dt, actors, cam_xy):
                 for key, val in tgt.items():
                     P[key] = lerp(P[key], val, _blend(t, s, e, 0.25, LAG.get(key, (0.0, 0.0))[0], 0.0))
             continue
+        if act.get("_abaikan") or kind in AKSI_BAWA:   # dikerjakan bagian membawa benda (bawa_sebelum_pegas)
+            continue
         ik = GEST_IK.get(kind)
+        ia = IA.get(kind) if (act.get("_mitra") or act.get("_benda")) else None   # interaksi dengan sasarannya
+        if kind == "gerak_bebas":
+            ik = gerak_bebas_fn(act)
         fn = GEST_BARU.get(kind) or GEST.get(kind)
-        if fn is None and ik is None:
+        if fn is None and ik is None and ia is None:
             continue
         ramp = (0.22 if kind in HOLD else 0.34) * a.k_ramp
         k0 = window(t, s, e, ramp)
@@ -4667,10 +6093,17 @@ def _pose_baru(a, t, st, dt, actors, cam_xy):
             continue
         u = (t - s) / max(e - s, 1e-3)
         uu = min(1.0, max(0.0, u))
-        vals = ik(st["gt"], uu, r) if ik else fn(st["gt"], uu)   # ik: tangan dihitung supaya sampai ke sasarannya
+        if ia is not None:     # interaksi: titik sasaran di dunia, waktu adegan yang sama untuk kedua tokoh
+            vals = ia(t, uu, r, a, P, actors, act)
+        else:
+            vals = ik(st["gt"], uu, r) if ik else fn(st["gt"], uu)   # ik: tangan dihitung supaya sampai ke sasarannya
         if kind in ("memegang", "menulis") and a.held and a.held["wide"]:
             # benda lebar dipegang rendah (lengan bawah mendatar setinggi perut), wajah tetap terlihat
             vals = dict(aRx=D2R(-14), eRx=D2R(76), aRy=D2R(8), nod=D2R(8 if kind == "memegang" else 16))
+        if getattr(a, "bawa", None) and ia is None:
+            sibuk = _sisi_sibuk(a, t)
+            if "R" in sibuk and "L" not in sibuk:   # tangan kanan membawa benda: isyaratnya dikerjakan tangan kiri
+                vals = _tukar_sisi(vals)
         if kind in RIGID:
             calm = max(calm, 1.0 if done else k0)
         for key, val in vals.items():
@@ -4678,13 +6111,14 @@ def _pose_baru(a, t, st, dt, actors, cam_xy):
                 k = 1.0
             elif kind in RIGID or key not in LAG:
                 k = k0
-            elif ik:
+            elif ik or ia is not None:
                 k = _blend(t, s, e, ramp, 0.0, 0.0)           # lengan satu kesatuan (bahu + siku) menuju sasaran
             else:
                 k = _blend(t, s, e, ramp, LAG[key][0], 0.0)   # tanpa "lewat sasaran" buatan: pegas yang mengerjakannya
             if k:
                 base = 1.0 if key in ("eye", "smile") else 0.0
                 P[key] = lerp(P.get(key, base), val, k)
+    bawa_sebelum_pegas(a, P, t)   # beban: sikap badan, membungkuk/jongkok mengangkat & menaruh, raut menahan
     st["calm"] = calm
     st["speaking"] = speaking
     st["mouth"] += (talk - st["mouth"]) * min(1.0, 24 * dt)
@@ -4732,6 +6166,7 @@ def _pose_baru(a, t, st, dt, actors, cam_xy):
         if f is None:
             f = flt[key] = G.Pegas(P[key])
         P[key] = f.step(P[key], dt, hz * stiff * a.k_pegas, z)
+    bawa_sesudah_pegas(a, P, t)   # lengan yang memegang benda bawaan: tepat sampai ke titik genggamnya
     st["tilt_f"] = P["tilt"]
     air = min(1.0, P["jump"] / 0.12)       # di udara: ujung kaki menjuntai
     P["fL"] += D2R(22) * air
@@ -4740,6 +6175,7 @@ def _pose_baru(a, t, st, dt, actors, cam_xy):
     drop = [lt * math.cos(P[hk]) + ls * math.cos(P[hk] + P[kk]) for hk, kk in (("hLx", "kL"), ("hRx", "kR"))]
     P["bz"] = max(drop[0] * math.cos(P["rollL"]) + feet["L"].lift / a.s - P["hzL"],
                   drop[1] * math.cos(P["rollR"]) + feet["R"].lift / a.s - P["hzR"]) - lt - ls
+    st["bz_akhir"] = P["bz"]
     return P
 
 
@@ -4809,6 +6245,7 @@ def _apply(a, P, f, light=False):
         b.rotation_euler = (rot0[0], rot0[1] + sx * (-0.42 * angry + 0.38 * P["sad"]), rot0[2])
         b.keyframe_insert("location", frame=f)
         b.keyframe_insert("rotation_euler", frame=f)
+    bawa_kunci(a, P, f)
 
 
 def animate(actors, cam_track, fps, nframes):
@@ -4828,6 +6265,8 @@ def animate(actors, cam_track, fps, nframes):
         if a.rig.get("gerak"):   # tokoh luwes: panjang langkah menurut pengaturannya, gerak dihitung lebih rapat
             plan.pendek *= a.rig["gerak"]["langkah"]
             a.sub = 6
+        if getattr(a, "_langkah_berat", 0.0):   # membawa beban berat: langkah lebih pendek
+            plan.pendek *= 1.0 - 0.25 * a._langkah_berat
         a.st.update(kaki=plan, pel=G.Pegas(a.rig.get("hip", HIP)), dxp=G.Pegas(0.0), f={}, tilt_f=0.0, calm=0.0, gt=a.toff * a.rate,
                     look=0.0, speaking=False, asym=math.sin(a.seed * 5.1), thL=0.0, thR=0.0, sw=0.0)
     live = [a for a in actors.values() if a.sub]
@@ -4993,8 +6432,21 @@ BIDIKAN = {
     "medium": dict(atas=0.16, bawah=0.10, samping=1.5, tepi=0.45),                 # seluruh badan, rapat
     "full": dict(atas=0.34, bawah=0.28, samping=1.95, tepi=0.9),                  # seluruh badan + sedikit lingkungan
     "lebar": dict(atas=0.8, bawah=0.6, samping=2.7, tepi=1.8),                    # target + lingkungan
+    "detail": dict(atas=0.05, bawah=0.04, samping=1.12, tepi=0.12),               # wajah / benda memenuhi layar
 }
-PITCH = {"rendah": -9, "normal": 5, "tinggi": 22, "burung": 52}
+PITCH = {"rendah": -9, "normal": 5, "tinggi": 22, "burung": 52, "tanah": -15}
+# film baru (naskah kamera versi 2): bingkai lebih rapat, tanah & langit kosong di sekitar tokoh lebih sedikit;
+# maket isometrik boleh berputar dan dilihat dari ketinggian lain. Film lama tetap seperti semula.
+KAMERA_V2 = int(SPEC.get("kamera_v") or 1) >= 2
+BIDIKAN2 = dict(BIDIKAN, full=dict(atas=0.24, bawah=0.18, samping=1.7, tepi=0.65),
+                lebar=dict(atas=0.6, bawah=0.42, samping=2.3, tepi=1.4))
+# gerak kamera yang posisinya ditentukan tokoh (bukan dicari dari sudut yang tidak terhalang)
+KAMERA_TOKOH = ("pov", "bahu", "kejar")
+_LENSA = [35.0]       # lensa hasil _shot_cam terakhir (zoom & vertigo mengubahnya tiap frame)
+_MIRING = [0.0]       # kemiringan kamera (radian) hasil _shot_cam terakhir
+ROLL = []             # kemiringan kamera tiap frame (diisi camera_track)
+SHOT_FRAME = []       # shot yang dipakai tiap frame (dipakai iso_track)
+ACTORS_CAM = {}       # tokoh adegan, untuk kamera sudut pandang tokoh
 
 
 def _frame(targets, times, kind, ang, lens, pitch=0.0):
@@ -5004,13 +6456,18 @@ def _frame(targets, times, kind, ang, lens, pitch=0.0):
     hanya tingginya. Layar mendatar 16:9: biasanya tinggi target yang menentukan; di bawah kaki disisakan sedikit
     tanah supaya teks di tepi bawah tidak menutupi kaki tokoh.
     """
-    B = BIDIKAN.get(kind, BIDIKAN["full"])
+    B = (BIDIKAN2 if KAMERA_V2 else BIDIKAN).get(kind, BIDIKAN["full"])
     with_actor = any(isinstance(x, Actor) for x in targets)
     dmin = 1.0   # jarak kamera terdekat; aset kecil milik pengguna (produk) boleh dibidik lebih dekat (lihat Thing.dekat)
     if targets and not with_actor and all(getattr(x, "dekat", None) for x in targets):
         dmin = min(x.dekat for x in targets)
+    kepala = kind == "detail" and with_actor   # bidikan detail tokoh: wajah memenuhi layar
+    if kind == "detail":
+        dmin = min(dmin, 0.3)
 
     def ext(x):
+        if kepala and isinstance(x, Actor):
+            return 0.8 * x.w, 0.46 * x.h
         if isinstance(x, Thing):
             if with_actor:   # benda besar bersama tokoh: sebagian benda boleh di luar layar, tokoh tidak
                 return min(x.w, 5.0), min(x.h, 3.4)
@@ -5021,7 +6478,10 @@ def _frame(targets, times, kind, ang, lens, pitch=0.0):
     pts = []   # (posisi, target) untuk tiap waktu contoh: tokoh yang berjalan tetap di dalam bingkai
     for t in times:
         for x in targets:
-            pts.append((x.mid(t) if (isinstance(x, Thing) and not with_actor) else x.pos(t), x, x.z(t)))
+            if kepala and not isinstance(x, Actor):
+                continue
+            pts.append((x.mid(t) if (isinstance(x, Thing) and not with_actor) else x.pos(t), x,
+                        x.z(t) + (0.54 * x.h if (kepala and isinstance(x, Actor)) else 0.0)))
     acts = [p for p, x, _z in pts if isinstance(x, Actor)]
     if acts and with_actor and len(acts) < len(pts):   # benda ditarik mendekat ke tokoh (untuk hitungan bingkai)
         ac = sum(acts, Vector((0, 0))) / len(acts)
@@ -5076,20 +6536,89 @@ def _frame(targets, times, kind, ang, lens, pitch=0.0):
     return tp, lz, d
 
 
+def _num_sh(sh, key, default=None):
+    """Nilai angka shot (None/""/bukan angka = default)."""
+    v = sh.get(key)
+    try:
+        return float(v) if v not in (None, "") else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _kam_halus(vals, us, u):
+    """Nilai jalur halus (Catmull-Rom) pada u dari titik (us[i], vals[i])."""
+    if len(vals) == 1:
+        return vals[0]
+    if u <= us[0]:
+        return vals[0]
+    if u >= us[-1]:
+        return vals[-1]
+    i = max(0, min(len(us) - 2, next(k for k in range(len(us) - 1) if us[k] <= u <= us[k + 1])))
+    k = (u - us[i]) / max(us[i + 1] - us[i], 1e-6)
+    p0, p1, p2, p3 = vals[max(i - 1, 0)], vals[i], vals[i + 1], vals[min(i + 2, len(vals) - 1)]
+    return 0.5 * ((2 * p1) + (-p0 + p2) * k + (2 * p0 - 5 * p1 + 4 * p2 - p3) * k * k + (-p0 + 3 * p1 - 3 * p2 + p3) * k ** 3)
+
+
+def _jalur(sh):
+    """Titik-titik jalur kamera bebas, urut menurut u: [(u, sudut, elevasi, jarak, lensa, miring)]."""
+    pts = []
+    for p in sh.get("jalur") or []:
+        if not isinstance(p, dict):
+            continue
+        pts.append((min(1.0, max(0.0, _num_sh(p, "u", 0.0))), _num_sh(p, "sudut", 0.0),
+                    _num_sh(p, "elevasi", 8.0), max(0.15, _num_sh(p, "jarak", 1.0)), _num_sh(p, "lensa", 0.0) or 0.0,
+                    _num_sh(p, "miring", 0.0)))
+    pts.sort(key=lambda q: q[0])
+    return pts
+
+
+def _arah_tokoh(a, t, lain=None):
+    """Arah pandang tokoh (radian, rumus arah hadap) untuk kamera sudut pandangnya: ke `lain` kalau ada, arah
+    jalannya kalau sedang berjalan, arah hadapnya, atau ke tengah adegan."""
+    p = a.pos(t)
+    if lain is not None:
+        q = lain.mid(t) if isinstance(lain, Thing) else lain.pos(t)
+        if (q - p).length > 0.05:
+            return math.atan2((q - p).x, -(q - p).y)
+    w = a.walking(t)
+    if w is not None:
+        d = v2(w["ke"]) - a.pos(float(w["mulai"]))
+        if d.length > 0.05:
+            return math.atan2(d.x, -d.y)
+    h = _resolve_facing(a.hadap if a.hadap != "kamera" else None, p, t, ACTORS_CAM, None)
+    if h is not None:
+        return h
+    d = Vector((0.0, 4.0)) - p
+    return math.atan2(d.x, -d.y) if d.length > 0.05 else 0.0
+
+
 def _shot_cam(sh, t, targets, off=0.0):
-    """Posisi kamera & titik pandang sebuah shot pada detik t (tanpa penghalusan/goyangan)."""
+    """Posisi kamera & titik pandang sebuah shot pada detik t (tanpa penghalusan/goyangan). Lensa dan kemiringan
+    kamera saat itu ditaruh di _LENSA[0] dan _MIRING[0]."""
     t0 = float(sh.get("mulai", 0))
     t1 = float(sh.get("selesai", t0 + 5))
     u = smooth((t - t0) / max(t1 - t0, 1e-3))
+    ul = min(1.0, max(0.0, (t - t0) / max(t1 - t0, 1e-3)))   # tanpa perlambatan (orbit, lintas: laju tetap)
     kind = sh.get("jenis", "ikuti")
-    tt = t0 if kind in ("dorong", "diam", "naik", "turun") else t
+    tt = t0 if kind in ("dorong", "diam", "naik", "turun", "zoom", "vertigo") else t
     lens = float(sh.get("lensa", 35))
-    ang = math.radians(lerp(float(sh.get("sudut", 0)), float(sh.get("sudut_akhir", sh.get("sudut", 0))), u) + off)
+    lens1 = _num_sh(sh, "lensa_akhir")
+    _LENSA[0] = lens if lens1 is None else lerp(lens, lens1, u)
+    m0 = _num_sh(sh, "miring", 0.0)
+    _MIRING[0] = math.radians(lerp(m0, _num_sh(sh, "miring_akhir", m0), u))
+    s0 = float(sh.get("sudut", 0))
+    s1 = float(sh.get("sudut_akhir", s0))
+    ang = math.radians(lerp(s0, s1, ul if kind in ("orbit", "atas") else u) + off)
     pitch_deg = sh.get("_pitch", PITCH.get(sh.get("ketinggian"), 5))
-    if kind in ("naik", "turun") and "_pitch" not in sh:
+    e0 = _num_sh(sh, "elevasi")
+    if e0 is not None and e0 != 0.0:
+        pitch_deg = lerp(e0, _num_sh(sh, "elevasi_akhir", e0) or e0, u)
+    elif kind in ("naik", "turun") and "_pitch" not in sh:
         # derek: kamera naik dari dekat tanah sampai `ketinggian` (naik) atau turun dari sana (turun)
         low = max(pitch_deg - 24, -9)
         pitch_deg = lerp(low, pitch_deg, u) if kind == "naik" else lerp(pitch_deg, low, u)
+    if kind == "atas":
+        pitch_deg = 88.0
     pitch = math.radians(pitch_deg)
     if kind == "diam" and sh.get("posisi"):
         return Vector(sh["posisi"]), Vector(sh.get("lihat") or [0, 0, 0.8]), None
@@ -5097,20 +6626,90 @@ def _shot_cam(sh, t, targets, off=0.0):
         look = Vector((0, 0, 0.9))
         d = lerp(float(sh.get("jarak", 4)), float(sh.get("jarak_akhir", sh.get("jarak", 4))), u)
         return look + Vector((d * math.sin(ang), -d * math.cos(ang), 0.35)), look, None
+    tokoh = [x for x in targets if isinstance(x, Actor)]
+    if kind == "pov" and tokoh:
+        # sudut pandang tokoh: kamera tepat di depan matanya, memandang ke yang dilihatnya (target kedua)
+        a = tokoh[0]
+        lain = next((x for x in targets if x is not a), None)
+        h = _arah_tokoh(a, t, lain)
+        fwd = Vector((math.sin(h), -math.cos(h), 0.0))
+        p = a.pos(t)
+        eye = Vector((p.x, p.y, a.z(t) + 0.8 * a.h)) + fwd * max(0.2 * a.s, 0.55 * a.w)
+        if lain is not None:
+            q = lain.mid(t) if isinstance(lain, Thing) else lain.pos(t)
+            zq = lain.z(t) + 0.6 * lain.h
+            look = Vector((q.x, q.y, zq))
+        else:
+            look = eye + fwd * 3.0 + Vector((0.0, 0.0, -0.5))
+        if _num_sh(sh, "lensa") is None and lens1 is None:
+            _LENSA[0] = 24.0
+        return eye, look, None
+    if kind == "bahu" and tokoh and len(targets) >= 2:
+        # dari balik bahu tokoh pertama ke target kedua: bahu & kepala tokoh pertama kabur di tepi layar
+        a = tokoh[0]
+        lain = next(x for x in targets if x is not a)
+        p = a.pos(t)
+        q = lain.mid(t) if isinstance(lain, Thing) else lain.pos(t)
+        d = (q - p)
+        d = d.normalized() if d.length > 1e-3 else Vector((0.0, 1.0))
+        kanan = Vector((d.y, -d.x))
+        sisi = 1.0 if s0 >= 0 else -1.0
+        cam = p - d * (0.55 * a.s + 0.3 * a.w) + kanan * (sisi * 0.3 * max(a.w, 0.5 * a.s))
+        cam = Vector((cam.x, cam.y, a.z(t) + 0.86 * a.h))
+        look = Vector((q.x, q.y, lain.z(t) + 0.62 * lain.h))
+        if _num_sh(sh, "lensa") is None and lens1 is None:
+            _LENSA[0] = 40.0
+        return cam, look, None
+    if kind == "kejar" and tokoh:
+        a = tokoh[0]
+        ang = _arah_tokoh(a, t) + math.radians(s0)
+        if e0 is None or e0 == 0.0:
+            pitch = math.radians(-4.0)
+        if _num_sh(sh, "lensa") is None and lens1 is None:
+            _LENSA[0] = lens = 24.0
     if sh.get("bidikan") or "jarak" not in sh:
         b0 = sh.get("bidikan") or "full"
         # ikuti: bingkai mengikuti posisi saat ini; dorong/putar: bingkai memuat seluruh gerak selama shot
-        times = [tt] if kind in ("ikuti", "genggam") else [lerp(t0, t1, k) for k in (0.0, 0.25, 0.5, 0.75, 1.0)]
+        times = [tt] if kind in ("ikuti", "genggam", "kejar") else [lerp(t0, t1, k) for k in (0.0, 0.25, 0.5, 0.75, 1.0)]
+        jl = _jalur(sh) if kind == "jalur" else []
+        if jl:
+            us = [q[0] for q in jl]
+            ang = math.radians(_kam_halus([q[1] for q in jl], us, ul) + off)
+            pitch = math.radians(_kam_halus([q[2] for q in jl], us, ul))
+            ln = [q[4] or lens for q in jl]
+            _LENSA[0] = _kam_halus(ln, us, ul)
+            _MIRING[0] = math.radians(_kam_halus([q[5] for q in jl], us, ul))
         tp, lz, d = _frame(targets, times, b0, ang, lens, pitch)
         if sh.get("bidikan_akhir") and sh["bidikan_akhir"] != b0:
             _tp, lz2, d2 = _frame(targets, times, sh["bidikan_akhir"], ang, lens, pitch)
-            lz, d = lerp(lz, lz2, u), lerp(d, d2, u)
+            if kind == "zoom":   # zoom lensa: kamera diam, lensanya yang mendekat
+                _LENSA[0] = lens * lerp(1.0, d / max(d2, 1e-3), u) if lens1 is None else _LENSA[0]
+                lz = lerp(lz, lz2, u)
+            else:
+                lz, d = lerp(lz, lz2, u), lerp(d, d2, u)
+        elif kind == "zoom" and lens1 is None:
+            _LENSA[0] = lens * lerp(1.0, 1.8, u)
         elif kind in ("dorong", "ikuti", "genggam"):
             d *= lerp(1.07, 0.93, u)   # dorongan halus supaya gambar tidak pernah benar-benar diam
         elif kind in ("naik", "turun"):
             d *= lerp(0.95, 1.06, u) if kind == "naik" else lerp(1.06, 0.95, u)   # naik sambil sedikit mundur
+        if kind == "vertigo":   # dolly zoom: kamera maju, lensa melebar, target tetap sebesar itu; latar "melar"
+            k = lerp(1.7, 0.75, u)
+            d *= k
+            _LENSA[0] = max(12.0, lens * k)
+        if jl:
+            d *= _kam_halus([q[3] for q in jl], [q[0] for q in jl], ul)
         offset = Vector((d * math.sin(ang) * math.cos(pitch), -d * math.cos(ang) * math.cos(pitch), d * math.sin(pitch)))
-        return Vector((tp.x, tp.y, lz)) + offset, Vector((tp.x, tp.y, lz)), offset
+        look = Vector((tp.x, tp.y, lz))
+        cam = look + offset
+        if kind == "lintas":   # kamera bergeser menyamping melewati target (paralaks latar depan & belakang)
+            kanan = Vector((math.cos(ang), math.sin(ang), 0.0))
+            geser = lerp(-0.55, 0.55, ul) * d
+            cam = cam + kanan * geser
+            look = look + kanan * (0.35 * geser)
+        if kind == "atas":     # tegak lurus dari atas: arah "atas layar" berputar pelan mengikuti sudut
+            cam = look + Vector((0.02 * math.sin(ang), -0.02 * math.cos(ang), d))
+        return cam, look, offset
     # gaya lama: jarak/tinggi dalam meter
     tp = sum((x.pos(tt) for x in targets), Vector((0, 0))) / len(targets)
     th = sum(x.s for x in targets) / len(targets)
@@ -5166,6 +6765,11 @@ def camera_track(shots, actors, fps, nframes):
     shots = sorted(shots or [{"jenis": "dorong", "bidikan": "full", "target": []}], key=lambda s: float(s.get("mulai", 0)))
     shots = [dict(sh) for sh in shots]
     crowd = [a for a in actors.values() if a.id.startswith("fig")]
+    ACTORS_CAM.clear()
+    ACTORS_CAM.update(actors)
+    for sh in shots:
+        if sh.get("jenis") == "orbit" and float(sh.get("sudut_akhir", sh.get("sudut", 0))) == float(sh.get("sudut", 0)):
+            sh["sudut_akhir"] = float(sh.get("sudut", 0)) + 150.0   # orbit tanpa sudut akhir: mengitari jauh
 
     def _names(sh):
         names = sh.get("target")
@@ -5194,7 +6798,9 @@ def camera_track(shots, actors, fps, nframes):
             targets = principals or [x for k, x in THINGS.items() if not k.startswith("_p")][:1]
         others = [o for o in list(actors.values()) + things if all(o is not x for x in targets)]
         best, best_n = 0.0, None
-        if "figuran" in names and len(crowd) >= 6 and sh.get("bidikan") == "lebar":
+        if sh.get("jenis") in KAMERA_TOKOH + ("jalur", "atas"):
+            best_n = 0   # posisinya ditentukan tokoh / jalurnya sendiri: tidak digeser mencari sudut lain
+        elif "figuran" in names and len(crowd) >= 6 and sh.get("bidikan") == "lebar":
             # layar tegak & sempit: kerumunan yang melebar membuat semua orang kecil. Coba beberapa sudut dan pakai yang
             # paling dekat (kamera memandang sepanjang kerumunan sehingga orang mengisi layar dari bawah ke atas).
             if sh.get("ketinggian") != "burung":
@@ -5217,6 +6823,9 @@ def camera_track(shots, actors, fps, nframes):
     blasts = [(float(e.get("mulai") or 0.0), min(0.05, 0.02 * float(e.get("skala") or 1.0)))
               for e in SPEC.get("efek") or [] if isinstance(e, dict) and e.get("jenis") == "ledakan"]
     track, smooth_off, cur = [], None, None
+    ROLL.clear()
+    SHOT_FRAME.clear()
+    smooth_cam = None
     for f in range(1, nframes + 1):
         t = (f - 1) * dt
         item = plan[0]
@@ -5227,26 +6836,34 @@ def camera_track(shots, actors, fps, nframes):
         if sh is not cur:
             if cur is not None:
                 CUTS.add(f)     # frame pertama shot baru: kamera melompat ke sini (bukan bergerak)
-            cur, smooth_look = sh, None
+            cur, smooth_look, smooth_cam = sh, None, None
         cam, look, offset = _shot_cam(sh, t, targets, off)
+        lens_f, roll_f = _LENSA[0], _MIRING[0]
         if sh.get("jenis", "ikuti") in ("ikuti", "genggam") and offset is not None:   # ikuti: kamera menyusul dengan lembut
             smooth_look = look if smooth_look is None else smooth_look.lerp(look, min(1.0, 11 * dt))
             look, cam = smooth_look, smooth_look + offset
+        elif sh.get("jenis") in KAMERA_TOKOH:   # kamera menempel tokoh: menyusul lembut (tidak ikut tersentak)
+            smooth_look = look if smooth_look is None else smooth_look.lerp(look, min(1.0, 6 * dt))
+            smooth_cam = cam if smooth_cam is None else smooth_cam.lerp(cam, min(1.0, 9 * dt))
+            look, cam = smooth_look, smooth_cam.copy()
         cam.z = max(cam.z, 0.12)
         shake = float(sh.get("goyang", 1.0))
         cam = cam + Vector((0.008 * math.sin(0.9 * t + 0.4) + 0.003 * math.sin(2.3 * t), 0.0,
                             0.006 * math.sin(1.1 * t + 1.1) + 0.002 * math.sin(2.9 * t))) * shake
         dist = (cam - look).length
-        if sh.get("jenis") == "genggam":   # kamera dipanggul: goyangan tangan yang terasa (kejar-kejaran, kepanikan)
-            cam = cam + Vector((_noise(t, 1.3, 0.9), 0.4 * _noise(t, 4.1, 0.7), _noise(t, 2.6, 1.1))) * 0.035
-            look = look + Vector((_noise(t, 5.2, 1.3), 0.0, _noise(t, 6.7, 1.5))) * (0.011 * dist)
+        if sh.get("jenis") in ("genggam", "kejar", "pov"):   # kamera dipanggul: goyangan tangan yang terasa
+            gy = {"genggam": 1.0, "kejar": 0.7, "pov": 0.45}[sh["jenis"]]
+            cam = cam + Vector((_noise(t, 1.3, 0.9), 0.4 * _noise(t, 4.1, 0.7), _noise(t, 2.6, 1.1))) * 0.035 * gy
+            look = look + Vector((_noise(t, 5.2, 1.3), 0.0, _noise(t, 6.7, 1.5))) * (0.011 * dist * gy)
         for ts, amp in blasts:
             if 0.0 <= t - ts < 1.0:
                 k = amp * math.exp(-(t - ts) / 0.2) * dist
                 look = look + Vector((k * math.sin(61.0 * t), 0.0, k * math.sin(83.0 * t + 1.0)))
                 cam = cam + Vector((0.5 * k * math.sin(47.0 * t + 2.0), 0.0, 0.5 * k * math.sin(71.0 * t)))
         cam.z = max(cam.z, 0.12)
-        track.append((cam, look, float(sh.get("lensa", 35)), float(sh.get("blur", 0.5))))
+        track.append((cam, look, lens_f, float(sh.get("blur", 0.5))))
+        ROLL.append(roll_f)
+        SHOT_FRAME.append(sh)
     return track, plan
 
 
@@ -5322,6 +6939,8 @@ def audit(actors, plan, fps, nframes):
         crowd_best = max(crowd_best, fig_n)
         shots.append(rec)
         tgt_actors = [x for x in targets if isinstance(x, Actor) and not x.id.startswith("fig")]
+        if sh.get("jenis") == "pov" and tgt_actors and targets and targets[0] is tgt_actors[0]:
+            tgt_actors = tgt_actors[1:]   # sudut pandang tokoh: target pertama adalah mata kamera, memang tidak terlihat
         label = f"shot {i + 1} ({t0:.1f}-{t1:.1f} dtk, {sh.get('bidikan') or 'full'})"
         for a in tgt_actors:
             st = rec["tokoh"].get(a.id)
@@ -5329,7 +6948,7 @@ def audit(actors, plan, fps, nframes):
                 problem(f"{label}: tokoh target '{a.id}' tidak utuh di layar (terpotong / di luar bingkai)", True)
         main_ = tgt_actors[0] if tgt_actors else None
         st = rec["tokoh"].get(main_.id) if main_ else None
-        if st and sh.get("bidikan") in ("closeup", "medium", "full"):
+        if st and sh.get("bidikan") in ("closeup", "medium", "full") and sh.get("jenis") != "atas":
             for a2 in tgt_actors[:2]:
                 s2 = rec["tokoh"].get(a2.id)
                 if s2 and s2["wajah"] < 0.45:
@@ -5431,6 +7050,8 @@ def build_camera(track):
     prev_q = None
     for f, (pos, look, lens, blur) in enumerate(track, start=1):
         q = (look - pos).to_track_quat("-Z", "Y")
+        if len(ROLL) == len(track) and ROLL[f - 1]:   # kamera dimiringkan (dutch angle)
+            q = q @ Quaternion((0.0, 0.0, 1.0), ROLL[f - 1])
         if prev_q is not None and q.dot(prev_q) < 0:
             q.negate()
         prev_q = q
@@ -9699,10 +11320,29 @@ def iso_track(track):
 
         az = min(kandidat, key=lambda z: (halangan(z), selisih(z, az0)))
         d = arah(az)
-        for cam, look, lens, _blur in seg:
+        sh = SHOT_FRAME[f0 - 1] if len(SHOT_FRAME) >= f0 else {}
+        el = _num_sh(sh or {}, "elevasi")
+        elev = math.radians(min(80.0, max(20.0, el))) if (el is not None and el != 0.0) else None
+        azs = [math.atan2((c - l).y, (c - l).x) for c, l, _z, _b in seg]
+        sapu = max(selisih(x, azs[0]) for x in azs) if azs else 0.0
+        putar = (KAMERA_V2 and (sh or {}).get("jenis") in ("orbit", "putar", "jalur", "atas", "lintas")
+                 and sapu > math.radians(20))
+        if not KAMERA_V2:
+            elev = None
+        elif elev is None and (sh or {}).get("jenis") == "atas":
+            elev = math.radians(80.0)   # "dari atas" di maket isometrik: securam mungkin, tetap kamera sejajar
+        geser = az - azs[0] if azs else 0.0
+        for i, (cam, look, lens, _blur) in enumerate(seg):
             # aset kecil milik pengguna boleh dibidik lebih dekat dari 1 m (lihat Thing.dekat)
             ISO_SKALA.append(max((cam - look).length, 0.25 if ASET else 1.0) * max(SENSOR_W, SENSOR_H) / lens * lebar)
-            out.append((look + d * 150.0, look, lens, 0.0))
+            if putar or elev is not None:
+                # maket berputar (orbit) dan/atau dilihat dari ketinggian lain: tetap kamera sejajar
+                z_ = (azs[i] + geser) if putar else az
+                e_ = elev if elev is not None else ISO_ELEV
+                dd = Vector((math.cos(e_) * math.cos(z_), math.cos(e_) * math.sin(z_), math.sin(e_)))
+                out.append((look + dd * 150.0, look, lens, 0.0))
+            else:
+                out.append((look + d * 150.0, look, lens, 0.0))
     return out
 
 
@@ -10110,6 +11750,7 @@ def main():
         pts = [v2(data.get("posisi", [0, 0]))] + [v2(a["ke"]) for a in (data.get("aksi") or [])
                                                     if a.get("jenis") in ("jalan", "lari") and a.get("ke")]
         paths += list(zip(pts, pts[1:] or pts))
+    SASARAN.update(str(x.get("sasaran")) for d_ in cast for x in (d_.get("aksi") or []) if x.get("sasaran"))
     place_fixed(props, seed, paths)
     aim_sun()
 
@@ -10127,6 +11768,8 @@ def main():
         for p, q in zip(pts, pts[1:] or pts):
             CLEAR.append((p, q, 0.9 if data.get("_lod") else 1.1))
         FOOT.append((pts[-1], 0.3))
+    siapkan_interaksi(actors, dur)   # sasaran interaksi: mendekat, mitra, bola melambung, serah-terima
+    siapkan_bawa(actors, {d.get("id"): d for d in cast}, seed)   # cara membawa benda, angkat & taruh
 
     # 3. kamera -> jalur & garis pandangnya juga bebas benda sebaran
     if KOREO:
@@ -10160,6 +11803,7 @@ def main():
     build_camera(iso_track(track) if iso else track)
     face_camera()
     animate(actors, track, fps, nframes)
+    serah_terima(fps, nframes)
     for th in {id(x): x for x in THINGS.values()}.values():
         th.animate(fps, nframes)
     animate_joints(fps, nframes)

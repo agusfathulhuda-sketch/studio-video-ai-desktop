@@ -45,6 +45,28 @@ Aset realistis yang dibuat dengan gambar acuan kini **mengukur warnanya dari gam
 seperti aslinya (pangkal ke ujung, tengah ke tepi, gelap di kerutan). Aset lama tidak berubah sampai diubah dengan
 **Ubah dengan Claude**, misalnya "samakan warnanya dengan gambar acuan". Penjelasan lengkap: Panduan → Aset realistis.
 
+## Gerak detail dan interaksi (versi 2.35)
+
+Tokoh kini bisa **menendang bola, bersalaman, berpelukan, tos, memberi barang, menepuk bahu**, dan meraih benda; cukup
+tuliskan kegiatannya di cerita. Kegiatan lain yang tidak ada di daftar (mengikat tali sepatu, menyapu, mendayung, ...)
+dirancang Claude sebagai **gerak bebas** (2 panggilan Claude, sekali saja) lalu disimpan untuk film berikutnya.
+Penjelasan lengkap: Panduan → Gerak detail & interaksi.
+
+## Gaya bercerita (versi 2.36)
+
+Cerita tidak harus tokoh yang bercakap-cakap. Minta saja di ceritanya, misalnya "dari POV tokoh utamanya" atau "pakai
+sudut pandang aku", maka narasinya memakai "aku" dan kamera mengikuti tokoh utama dari kejadian ke kejadian. Cerita
+"bagaimana jika…" kini berisi kejadian nyata di tempat yang berganti-ganti. Penjelasan lengkap: Panduan → Cerita /
+topik / bahan.
+
+## Membawa benda dan kamera (versi 2.37)
+
+Tokoh kini membawa benda dengan cara yang sesuai: tabung gas dipanggul, kardus diangkat dua tangan, tas dijinjing,
+bayi digendong, bakul dijunjung, dan benda berat terlihat berat. Tokoh juga bisa mengangkat benda dari tanah dan
+menaruhnya lagi. Kamera film baru lebih rapat dan lebih sering berganti (mengitari, sudut pandang tokoh, dari balik
+bahu, mengejar, zoom, dari atas). Cukup tulis di cerita, misalnya "ia memanggul tabung gas". Penjelasan lengkap:
+Panduan → Membawa benda, dan Kamera & bingkai.
+
 ## Mengisi kunci (sekali saja)
 
 Klik ikon **Atur** (kiri bawah) untuk membuka Pengaturan API. Di halaman itu ada tiga layanan; tanda hijau berarti siap.

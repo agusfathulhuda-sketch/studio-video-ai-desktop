@@ -23,6 +23,9 @@
     <a href="#latar">Jumlah latar minimal</a>
     <a href="#panjang">Video panjang</a>
     <a href="#gerak-tokoh">Gerak tokoh</a>
+    <a href="#gerak-detail">Gerak detail &amp; interaksi</a>
+    <a href="#membawa">Membawa benda</a>
+    <a href="#kamera-bebas">Kamera &amp; bingkai</a>
     <a href="#tata-ulang">Tata ulang</a>
     <a href="#render-ulang">Render ulang</a>
     <a href="#lanjut-otomatis">Lanjut otomatis &amp; Jeda</a>
@@ -97,6 +100,16 @@
       angka-angkanya. Untuk promosi: nama produk, keunggulannya, harga/penawaran, dan ajakan (pesan di mana).
       <b>Claude hanya memakai fakta yang kamu tulis</b>, jadi makin lengkap bahannya makin tepat filmnya.</p>
     <p><b>Nama film</b> boleh dikosongkan: namanya diambil dari baris pertama cerita.</p>
+    <p id="gaya-cerita"><b>Gaya bercerita.</b> Ceritanya tidak harus tokoh yang bercakap-cakap. Claude memilih sendiri
+      gaya yang cocok, atau mengikuti permintaanmu: <b>pencerita</b> ("Pak Darman membuka warungnya…"),
+      <b>aku</b> / sudut pandang tokoh utama (tulis "dari POV tokoh utamanya" atau "pakai sudut pandang aku"), atau
+      <b>kamu</b> ("Bayangkan kamu bangun pagi…"). Dengan "aku" atau "kamu", kamera mengikuti tokoh utama dari satu
+      kejadian ke kejadian berikutnya. Suaranya tetap satu narator: ucapan orang lain diceritakan
+      ("kasirnya cuma menggeleng"), bukan diperankan sebagai dialog.</p>
+    <p>Tokoh tidak lagi diisi berdiri saling berhadapan sambil mengangguk dan menunjuk: setiap adegan memperlihatkan
+      kegiatan dan kejadian nyata. Untuk cerita <b>"bagaimana jika…"</b> atau cerita rekaan (misalnya "Apa yang terjadi
+      kalau pembayaran online tiba-tiba hilang?"), Claude boleh mengarang kejadian sehari-harinya sendiri (di kasir, pom
+      bensin, pasar, antrean ATM), tapi tetap tidak mengarang angka, tanggal, atau nama orang sungguhan.</p>
   </section>
 
   <section class="panel" id="promosi">
@@ -510,6 +523,78 @@
       (figuran) tetap seperti biasa.</p>
     <p>Tokoh dari halaman Aset membawa pengaturan geraknya sendiri (kehalusan, tempo, ayunan lengan, panjang langkah)
       yang bisa kamu geser di halaman asetnya; pengaturan itu yang dipakai, apa pun pilihan filmnya.</p>
+  </section>
+
+  <section class="panel" id="gerak-detail">
+    <h2>🤝 Gerak detail &amp; interaksi</h2>
+    <p>Tokoh memperagakan apa yang diceritakan narasi, termasuk kegiatan yang melibatkan orang lain atau benda.
+      Tidak ada isian khusus: cukup tuliskan kegiatannya di cerita, sutradara (Claude) memilih gerakannya.</p>
+    <ul>
+      <li><b>Interaksi</b>: <b>menendang</b> (bola melambung, memantul, lalu menggelinding), <b>bersalaman</b>,
+        <b>berpelukan</b>, <b>tos</b>, <b>memberi</b> (bendanya benar-benar berpindah ke tangan penerima),
+        <b>menepuk bahu</b>, <b>meraih</b> benda, dan <b>menunjuk</b> ke tokoh atau benda tertentu. Tokohnya
+        berjalan sendiri sampai jaraknya pas dan saling berhadapan; pasangannya ikut membalas (ikut bersalaman, ikut
+        memeluk, menerima barang).</li>
+      <li><b>Gerak bebas</b>: kegiatan yang tidak ada di daftar gerakan bawaan (mengikat tali sepatu, menyapu,
+        mendayung, memalu, menjemur baju, membungkuk hormat, ...). Claude menyusun gerakannya pose demi pose, mesin
+        menghaluskannya, lalu gerakan itu dirender uji dari dua arah dan diperiksa Claude sekali lagi sebelum
+        dipakai.</li>
+      <li><b>Pustaka gerak</b>: setiap gerak bebas yang sudah jadi disimpan (folder <code>studio3d/gerak</code>) dan
+        dipakai lagi di film berikutnya tanpa biaya.</li>
+    </ul>
+    <p><b>Biaya dan waktu:</b> gerak bebas yang <b>baru</b> memakai 2 panggilan Claude dan sekitar 1–2 menit
+      tambahan sebelum render adegannya. Gerak yang sudah ada di pustaka dan semua interaksi di atas tidak memakai
+      panggilan tambahan.</p>
+    <p><b>Batasnya:</b> interaksi dan gerak bebas hanya untuk tokoh utama, bukan kerumunan (figuran). Tokoh
+      &quot;manusia&quot; realistis (rangka manusia sungguhan) tetap memakai gerakan lama: ia mendekat dan menghadap
+      sasarannya, tetapi tidak memperagakan gerak bebas. Kalau gerakan di hasil film kurang pas, tulis di catatan
+      <a href="#tata-ulang">Tata ulang</a>, misalnya: &quot;adegan 3: Budi harus menendang bolanya ke arah
+      rumah&quot;.</p>
+  </section>
+
+  <section class="panel" id="membawa">
+    <h2>🏋️ Membawa benda</h2>
+    <p>Benda yang dibawa tokoh tidak lagi selalu tergantung di satu tangan. Sutradara (Claude) memilih cara
+      membawa yang sesuai bendanya, dan tangan tokoh benar-benar memegang benda itu:</p>
+    <ul>
+      <li><b>Digenggam</b> (ponsel, gelas), <b>dijinjing</b> di samping badan (tas, ember), <b>dikepit</b> di bawah
+        ketiak (map, kompor kecil), <b>diangkat dua tangan</b> di depan perut (kardus, tabung), <b>dipeluk</b>
+        (karung), <b>digendong</b> melintang (bayi, kucing), <b>dipanggul</b> di bahu (tabung gas, karung beras),
+        <b>dijunjung</b> di atas kepala (bakul), <b>diangkat tinggi</b> dengan dua tangan, <b>di punggung</b>
+        (ransel), atau <b>diseret</b> di tanah.</li>
+      <li><b>Berat</b>: benda berat membuat badan condong menahan beban, lutut menekuk, langkah lebih pendek, dan
+        wajah menahan berat.</li>
+      <li><b>Mengangkat dan menaruh</b>: tokoh berjalan ke bendanya, jongkok atau membungkuk, menggenggamnya, lalu
+        mengangkatnya; ia juga bisa menaruhnya kembali di tanah atau di atas meja.</li>
+      <li><b>Berganti cara</b> di tengah adegan, misalnya dari diangkat ke dipanggul, lalu diangkat tinggi-tinggi.
+        Tokoh bisa membawa <b>dua benda</b> sekaligus (tabung dipanggul, kompor dikepit); tiap tangan hanya memegang
+        satu benda.</li>
+    </ul>
+    <p>Cukup tuliskan di cerita, misalnya &quot;panggul tabung gasnya&quot; atau &quot;ia menggendong kucingnya&quot;.
+      Kalau caranya kurang pas, tulis di catatan <a href="#tata-ulang">Tata ulang</a>: &quot;adegan 5: tabungnya
+      dipanggul di bahu kanan, kompornya dikepit&quot;. <b>Batasnya:</b> hanya untuk tokoh utama kartun; kerumunan
+      dan tokoh &quot;manusia&quot; realistis tetap memegang benda dengan satu tangan. Benda yang lebih tinggi dari
+      tangan tokoh tidak bisa dijinjing, jadi dibawa dengan cara lain secara otomatis.</p>
+  </section>
+
+  <section class="panel" id="kamera-bebas">
+    <h2>🎥 Kamera &amp; bingkai</h2>
+    <p>Film baru dibidik rapat dan penuh: lebih banyak bidikan dekat (wajah, tangan yang bekerja, benda yang
+      disebut narasi), latar padat di sekitar tokoh, dan gambar berganti kira-kira tiap 1,5–3 detik. Sutradara
+      memilih sendiri gerak kameranya, tanpa pilihan di formulir:</p>
+    <ul>
+      <li><b>Orbit</b> mengitari tokoh, <b>melintas</b> menyamping, <b>zoom</b> kaget, <b>vertigo</b> (latar
+        &quot;melar&quot; saat tokoh tersadar), <b>dari atas</b> tegak lurus, <b>mengejar</b> tokoh yang berjalan atau
+        berlari, dan <b>jalur bebas</b> yang dirancang Claude titik demi titik.</li>
+      <li><b>Sudut pandang tokoh</b> (POV): kamera di mata tokoh, tangannya sendiri ikut terlihat saat meraih
+        sesuatu; cocok untuk cerita &quot;aku&quot;. <b>Dari balik bahu</b> untuk dua orang yang berhadapan.</li>
+      <li><b>Bidikan detail</b> (makro): benda kecil memenuhi layar, kamera bisa <b>setinggi tanah</b>; kamera juga
+        bisa <b>dimiringkan</b> untuk adegan lucu atau tegang, dan lensanya diganti (lebar atau tele).</li>
+      <li>Gaya <b>isometrik</b> tetap maket dilihat dari atas, tetapi kini bisa berputar dan dilihat dari ketinggian
+        lain.</li>
+    </ul>
+    <p>Film yang sudah ada tidak berubah. Cara bidik baru ini berlaku untuk film yang naskahnya ditulis mulai versi
+      2.37 (film baru, atau <a href="#tata-ulang">Tata ulang</a> yang menulis ulang naskah).</p>
   </section>
 
   <section class="panel" id="tata-ulang">

@@ -104,6 +104,8 @@ def render(scene: dict, out_dir: Path, preview: bool = False, progress=None, log
         raise RuntimeError("Blender belum terpasang. Unduh Blender portable (zip) dan ekstrak ke folder 'blender' "
                            "di proyek ini, atau isi BLENDER_PATH di .env.")
     ensure_props(scene, log=log)  # benda yang belum ada di koleksi dirancang Claude dulu
+    from agents import gerak_agent   # (di sini: gerak_agent memakai modul ini)
+    gerak_agent.ensure_moves(scene, log=log)   # gerak bebas yang belum ada di pustaka gerak dirancang Claude dulu
     out_dir.mkdir(parents=True, exist_ok=True)
     frames = out_dir / "frames"
     shutil.rmtree(frames, ignore_errors=True)
@@ -874,6 +876,7 @@ def ensure_props(scene: dict, context: str = "", log=print) -> list[str]:
     info = scene.get("benda_info") or {}
     wanted = [(it, "jenis", False) for it in scene.get("properti") or []]
     wanted += [(a, "pegang", True) for a in (scene.get("tokoh") or []) + (scene.get("figuran") or []) if a.get("pegang")]
+    wanted += [(a, "pegang_kedua", True) for a in (scene.get("tokoh") or []) if a.get("pegang_kedua")]
     made = []
     for owner, key, held in wanted:
         kind = owner.get(key) or ""
