@@ -1,0 +1,37 @@
+{
+  "id": "penumpang",
+  "nama": "Penumpang",
+  "deskripsi": "Penumpang kereta komuter berkaos dan beransel.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1,
+  "kulit": "#b88660",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#2a2a2a"
+  },
+  "penutup_kepala": {
+    "model": "topi",
+    "warna": "#2c3e50"
+  },
+  "baju": {
+    "warna": "#d9534f",
+    "lengan": "pendek",
+    "motif": "polos",
+    "kancing": false
+  },
+  "aksesori": [
+    "ransel"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#34495e"
+  },
+  "sepatu": "#444444",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

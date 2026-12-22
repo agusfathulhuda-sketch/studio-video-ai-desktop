@@ -1,0 +1,177 @@
+{
+ "id": "kaget_mendekap_bayi",
+ "nama": "Kaget Mendekap Bayi",
+ "deskripsi": "Tokoh tersentak kaget dan mundur setengah langkah dengan bahu terangkat sambil tetap menggendong bayi di depan dada (kepala bayi di lekuk siku kiri), lalu memeluk bayi lebih erat dengan kepala menunduk melindungi.",
+ "durasi": 2.2,
+ "ulang": false,
+ "kunci": [
+  {
+   "u": 0.0,
+   "pose": {
+    "tangan_kiri_ke": [
+     0.18,
+     0.24,
+     0.9
+    ],
+    "tangan_kanan_ke": [
+     -0.14,
+     0.25,
+     0.97
+    ],
+    "kepala_angguk": 12.0,
+    "senyum": 0.2
+   }
+  },
+  {
+   "u": 0.08,
+   "pose": {
+    "tangan_kiri_ke": [
+     0.18,
+     0.25,
+     0.89
+    ],
+    "tangan_kanan_ke": [
+     -0.14,
+     0.26,
+     0.96
+    ],
+    "badan_condong": 3.0,
+    "kepala_angguk": 14.0,
+    "mata": 0.2,
+    "senyum": 0.1
+   }
+  },
+  {
+   "u": 0.2,
+   "pose": {
+    "tangan_kiri_ke": [
+     0.17,
+     0.21,
+     0.97
+    ],
+    "tangan_kanan_ke": [
+     -0.14,
+     0.22,
+     1.03
+    ],
+    "badan_condong": -10.0,
+    "lompat": 0.15,
+    "paha_kanan": -18.0,
+    "lutut_kanan": 12.0,
+    "telapak_kanan": -10.0,
+    "paha_kiri": 4.0,
+    "kepala_angguk": -10.0,
+    "kepala_miring": -4.0,
+    "alis": 1.0,
+    "mata": 0.0,
+    "mulut": 0.6
+   }
+  },
+  {
+   "u": 0.36,
+   "pose": {
+    "tangan_kiri_ke": [
+     0.17,
+     0.21,
+     0.96
+    ],
+    "tangan_kanan_ke": [
+     -0.14,
+     0.22,
+     1.02
+    ],
+    "badan_condong": -6.0,
+    "badan_putar": -4.0,
+    "paha_kanan": -15.0,
+    "lutut_kanan": 8.0,
+    "paha_kiri": 6.0,
+    "lutut_kiri": 10.0,
+    "kepala_angguk": -4.0,
+    "kepala_toleh": -6.0,
+    "alis": 0.9,
+    "mulut": 0.45
+   }
+  },
+  {
+   "u": 0.56,
+   "pose": {
+    "tangan_kiri_ke": [
+     0.18,
+     0.24,
+     0.94
+    ],
+    "tangan_kanan_ke": [
+     -0.15,
+     0.25,
+     1.0
+    ],
+    "badan_condong": 8.0,
+    "dada_putar": -6.0,
+    "badan_putar": -3.0,
+    "paha_kanan": -12.0,
+    "lutut_kanan": 10.0,
+    "paha_kiri": 8.0,
+    "lutut_kiri": 12.0,
+    "kepala_angguk": 22.0,
+    "kepala_miring": -6.0,
+    "alis": 0.6,
+    "mata": 0.3,
+    "mulut": 0.2
+   }
+  },
+  {
+   "u": 0.74,
+   "pose": {
+    "tangan_kiri_ke": [
+     0.19,
+     0.25,
+     0.93
+    ],
+    "tangan_kanan_ke": [
+     -0.16,
+     0.26,
+     0.99
+    ],
+    "badan_condong": 11.0,
+    "dada_putar": -10.0,
+    "dada_miring": -3.0,
+    "badan_putar": -3.0,
+    "paha_kanan": -12.0,
+    "lutut_kanan": 10.0,
+    "paha_kiri": 8.0,
+    "lutut_kiri": 12.0,
+    "kepala_angguk": 26.0,
+    "kepala_miring": -8.0,
+    "alis": 0.5,
+    "mata": 0.5,
+    "mulut": 0.1
+   }
+  },
+  {
+   "u": 1.0,
+   "pose": {
+    "tangan_kiri_ke": [
+     0.19,
+     0.25,
+     0.93
+    ],
+    "tangan_kanan_ke": [
+     -0.15,
+     0.26,
+     0.99
+    ],
+    "badan_condong": 9.0,
+    "dada_putar": -6.0,
+    "badan_putar": -2.0,
+    "paha_kanan": -10.0,
+    "lutut_kanan": 8.0,
+    "paha_kiri": 6.0,
+    "lutut_kiri": 10.0,
+    "kepala_angguk": 24.0,
+    "kepala_miring": -6.0,
+    "alis": 0.5,
+    "mata": 0.35
+   }
+  }
+ ]
+}

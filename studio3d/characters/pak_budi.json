@@ -1,0 +1,37 @@
+{
+  "id": "pak_budi",
+  "nama": "Pak Budi",
+  "deskripsi": "Suami Bu Siti, buruh pabrik berkumis yang berpeci hitam dan membawa tas selempang pulang kerja.",
+  "usia": "dewasa",
+  "badan": "kurus",
+  "tinggi": 1.08,
+  "kulit": "#a8714a",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#1a1a1a"
+  },
+  "penutup_kepala": {
+    "model": "peci",
+    "warna": "#1c1c1c"
+  },
+  "baju": {
+    "warna": "#3b6ea5",
+    "lengan": "pendek",
+    "motif": "kotak",
+    "kancing": true
+  },
+  "aksesori": [
+    "tas"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#4a4a4a"
+  },
+  "sepatu": "#2b2b2b",
+  "wajah": {
+    "kumis": true,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

@@ -1,0 +1,172 @@
+{
+ "id": "squat_beban",
+ "nama": "Squat Memeluk Beban",
+ "deskripsi": "Memeluk beban di depan dada dengan kedua tangan sambil berulang menekuk lutut turun setengah jongkok lalu berdiri lagi seperti latihan squat.",
+ "durasi": 3.0,
+ "ulang": true,
+ "kunci": [
+  {
+   "u": 0.0,
+   "pose": {
+    "badan_condong": 3.0,
+    "kepala_angguk": 2.0,
+    "lengan_kanan_depan": 35.0,
+    "lengan_kiri_depan": 35.0,
+    "lengan_kanan_samping": 8.0,
+    "lengan_kiri_samping": 8.0,
+    "siku_kanan": 112.0,
+    "siku_kiri": 112.0,
+    "siku_kanan_putar": -20.0,
+    "siku_kiri_putar": 20.0,
+    "senyum": 0.2,
+    "alis": 0.1
+   }
+  },
+  {
+   "u": 0.1,
+   "pose": {
+    "badan_condong": 1.0,
+    "kepala_angguk": -3.0,
+    "lengan_kanan_depan": 37.0,
+    "lengan_kiri_depan": 37.0,
+    "lengan_kanan_samping": 8.0,
+    "lengan_kiri_samping": 8.0,
+    "siku_kanan": 114.0,
+    "siku_kiri": 114.0,
+    "siku_kanan_putar": -20.0,
+    "siku_kiri_putar": 20.0,
+    "senyum": 0.1,
+    "alis": 0.3,
+    "mulut": 0.1
+   }
+  },
+  {
+   "u": 0.28,
+   "pose": {
+    "paha_kanan": 32.0,
+    "paha_kiri": 32.0,
+    "lutut_kanan": 45.0,
+    "lutut_kiri": 45.0,
+    "badan_condong": 11.0,
+    "kepala_angguk": -4.0,
+    "lengan_kanan_depan": 36.0,
+    "lengan_kiri_depan": 36.0,
+    "lengan_kanan_samping": 9.0,
+    "lengan_kiri_samping": 9.0,
+    "siku_kanan": 112.0,
+    "siku_kiri": 112.0,
+    "siku_kanan_putar": -20.0,
+    "siku_kiri_putar": 20.0,
+    "alis": -0.2,
+    "mulut": 0.2
+   }
+  },
+  {
+   "u": 0.45,
+   "pose": {
+    "paha_kanan": 60.0,
+    "paha_kiri": 60.0,
+    "lutut_kanan": 90.0,
+    "lutut_kiri": 90.0,
+    "badan_condong": 21.0,
+    "kepala_angguk": -12.0,
+    "kepala_miring": 2.0,
+    "lengan_kanan_depan": 38.0,
+    "lengan_kiri_depan": 38.0,
+    "lengan_kanan_samping": 10.0,
+    "lengan_kiri_samping": 10.0,
+    "siku_kanan": 110.0,
+    "siku_kiri": 110.0,
+    "siku_kanan_putar": -20.0,
+    "siku_kiri_putar": 20.0,
+    "alis": -0.5,
+    "mulut": 0.35,
+    "mata": 0.3
+   }
+  },
+  {
+   "u": 0.55,
+   "pose": {
+    "paha_kanan": 62.0,
+    "paha_kiri": 62.0,
+    "lutut_kanan": 94.0,
+    "lutut_kiri": 94.0,
+    "badan_condong": 23.0,
+    "kepala_angguk": -13.0,
+    "kepala_miring": -2.0,
+    "lengan_kanan_depan": 38.0,
+    "lengan_kiri_depan": 38.0,
+    "lengan_kanan_samping": 10.0,
+    "lengan_kiri_samping": 10.0,
+    "siku_kanan": 110.0,
+    "siku_kiri": 110.0,
+    "siku_kanan_putar": -20.0,
+    "siku_kiri_putar": 20.0,
+    "alis": -0.6,
+    "mulut": 0.15,
+    "mata": 0.4
+   }
+  },
+  {
+   "u": 0.72,
+   "pose": {
+    "paha_kanan": 32.0,
+    "paha_kiri": 32.0,
+    "lutut_kanan": 45.0,
+    "lutut_kiri": 45.0,
+    "badan_condong": 12.0,
+    "kepala_angguk": -6.0,
+    "lengan_kanan_depan": 36.0,
+    "lengan_kiri_depan": 36.0,
+    "lengan_kanan_samping": 9.0,
+    "lengan_kiri_samping": 9.0,
+    "siku_kanan": 114.0,
+    "siku_kiri": 114.0,
+    "siku_kanan_putar": -20.0,
+    "siku_kiri_putar": 20.0,
+    "alis": -0.4,
+    "mulut": 0.5,
+    "mata": 0.1
+   }
+  },
+  {
+   "u": 0.87,
+   "pose": {
+    "paha_kanan": 4.0,
+    "paha_kiri": 4.0,
+    "lutut_kanan": 5.0,
+    "lutut_kiri": 5.0,
+    "badan_condong": 2.0,
+    "kepala_angguk": -2.0,
+    "lengan_kanan_depan": 35.0,
+    "lengan_kiri_depan": 35.0,
+    "lengan_kanan_samping": 8.0,
+    "lengan_kiri_samping": 8.0,
+    "siku_kanan": 113.0,
+    "siku_kiri": 113.0,
+    "siku_kanan_putar": -20.0,
+    "siku_kiri_putar": 20.0,
+    "senyum": 0.3,
+    "alis": 0.2,
+    "mulut": 0.2
+   }
+  },
+  {
+   "u": 1.0,
+   "pose": {
+    "badan_condong": 3.0,
+    "kepala_angguk": 2.0,
+    "lengan_kanan_depan": 35.0,
+    "lengan_kiri_depan": 35.0,
+    "lengan_kanan_samping": 8.0,
+    "lengan_kiri_samping": 8.0,
+    "siku_kanan": 112.0,
+    "siku_kiri": 112.0,
+    "siku_kanan_putar": -20.0,
+    "siku_kiri_putar": 20.0,
+    "senyum": 0.2,
+    "alis": 0.1
+   }
+  }
+ ]
+}

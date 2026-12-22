@@ -1,0 +1,240 @@
+{
+ "id": "menggendong_bicara",
+ "nama": "Menggendong Bayi Sambil Berbicara",
+ "deskripsi": "Menggendong bayi di depan dada dengan kedua lengan dan kepala bayi di lekuk siku kiri, menunduk menatap bayi sambil berbicara lembut, menggeleng pelan, dan badan berayun perlahan.",
+ "durasi": 4.0,
+ "ulang": true,
+ "kunci": [
+  {
+   "u": 0.0,
+   "pose": {
+    "badan_condong": 6.0,
+    "badan_miring": -3.0,
+    "badan_putar": -5.0,
+    "dada_putar": -3.0,
+    "kepala_angguk": 24.0,
+    "kepala_toleh": -12.0,
+    "kepala_miring": -6.0,
+    "lengan_kiri_depan": 40.0,
+    "lengan_kiri_samping": 35.0,
+    "siku_kiri": 110.0,
+    "lengan_kanan_depan": 45.0,
+    "lengan_kanan_samping": 15.0,
+    "siku_kanan": 100.0,
+    "tangan_kiri_ke": [
+     0.06,
+     0.32,
+     0.9
+    ],
+    "tangan_kanan_ke": [
+     0.2,
+     0.3,
+     0.86
+    ],
+    "siku_kiri_putar": 20.0,
+    "siku_kanan_putar": 10.0,
+    "senyum": 0.6,
+    "mulut": 0.2,
+    "alis": 0.4
+   }
+  },
+  {
+   "u": 0.17,
+   "pose": {
+    "badan_condong": 6.0,
+    "badan_miring": -1.0,
+    "badan_putar": -2.0,
+    "dada_putar": -2.0,
+    "kepala_angguk": 25.0,
+    "kepala_toleh": -4.0,
+    "kepala_miring": -4.0,
+    "lengan_kiri_depan": 40.0,
+    "lengan_kiri_samping": 35.0,
+    "siku_kiri": 110.0,
+    "lengan_kanan_depan": 45.0,
+    "lengan_kanan_samping": 15.0,
+    "siku_kanan": 100.0,
+    "tangan_kiri_ke": [
+     0.08,
+     0.32,
+     0.905
+    ],
+    "tangan_kanan_ke": [
+     0.22,
+     0.3,
+     0.865
+    ],
+    "siku_kiri_putar": 20.0,
+    "siku_kanan_putar": 10.0,
+    "senyum": 0.5,
+    "mulut": 0.5,
+    "alis": 0.5
+   }
+  },
+  {
+   "u": 0.33,
+   "pose": {
+    "badan_condong": 6.0,
+    "badan_miring": 1.0,
+    "badan_putar": 2.0,
+    "dada_putar": 0.0,
+    "kepala_angguk": 23.0,
+    "kepala_toleh": -16.0,
+    "kepala_miring": -8.0,
+    "lengan_kiri_depan": 40.0,
+    "lengan_kiri_samping": 35.0,
+    "siku_kiri": 110.0,
+    "lengan_kanan_depan": 45.0,
+    "lengan_kanan_samping": 15.0,
+    "siku_kanan": 100.0,
+    "tangan_kiri_ke": [
+     0.1,
+     0.32,
+     0.9
+    ],
+    "tangan_kanan_ke": [
+     0.24,
+     0.3,
+     0.86
+    ],
+    "siku_kiri_putar": 20.0,
+    "siku_kanan_putar": 10.0,
+    "senyum": 0.6,
+    "mulut": 0.15,
+    "alis": 0.3
+   }
+  },
+  {
+   "u": 0.5,
+   "pose": {
+    "badan_condong": 6.0,
+    "badan_miring": 3.0,
+    "badan_putar": 5.0,
+    "dada_putar": 2.0,
+    "kepala_angguk": 25.0,
+    "kepala_toleh": -5.0,
+    "kepala_miring": -5.0,
+    "lengan_kiri_depan": 40.0,
+    "lengan_kiri_samping": 35.0,
+    "siku_kiri": 110.0,
+    "lengan_kanan_depan": 45.0,
+    "lengan_kanan_samping": 15.0,
+    "siku_kanan": 100.0,
+    "tangan_kiri_ke": [
+     0.11,
+     0.32,
+     0.895
+    ],
+    "tangan_kanan_ke": [
+     0.25,
+     0.3,
+     0.855
+    ],
+    "siku_kiri_putar": 20.0,
+    "siku_kanan_putar": 10.0,
+    "senyum": 0.5,
+    "mulut": 0.55,
+    "alis": 0.5
+   }
+  },
+  {
+   "u": 0.67,
+   "pose": {
+    "badan_condong": 6.0,
+    "badan_miring": 1.0,
+    "badan_putar": 2.0,
+    "dada_putar": 0.0,
+    "kepala_angguk": 24.0,
+    "kepala_toleh": -15.0,
+    "kepala_miring": -7.0,
+    "lengan_kiri_depan": 40.0,
+    "lengan_kiri_samping": 35.0,
+    "siku_kiri": 110.0,
+    "lengan_kanan_depan": 45.0,
+    "lengan_kanan_samping": 15.0,
+    "siku_kanan": 100.0,
+    "tangan_kiri_ke": [
+     0.09,
+     0.32,
+     0.905
+    ],
+    "tangan_kanan_ke": [
+     0.23,
+     0.3,
+     0.865
+    ],
+    "siku_kiri_putar": 20.0,
+    "siku_kanan_putar": 10.0,
+    "senyum": 0.65,
+    "mulut": 0.3,
+    "alis": 0.4
+   }
+  },
+  {
+   "u": 0.83,
+   "pose": {
+    "badan_condong": 6.0,
+    "badan_miring": -1.0,
+    "badan_putar": -2.0,
+    "dada_putar": -2.0,
+    "kepala_angguk": 26.0,
+    "kepala_toleh": -6.0,
+    "kepala_miring": -5.0,
+    "lengan_kiri_depan": 40.0,
+    "lengan_kiri_samping": 35.0,
+    "siku_kiri": 110.0,
+    "lengan_kanan_depan": 45.0,
+    "lengan_kanan_samping": 15.0,
+    "siku_kanan": 100.0,
+    "tangan_kiri_ke": [
+     0.07,
+     0.32,
+     0.9
+    ],
+    "tangan_kanan_ke": [
+     0.21,
+     0.3,
+     0.86
+    ],
+    "siku_kiri_putar": 20.0,
+    "siku_kanan_putar": 10.0,
+    "senyum": 0.5,
+    "mulut": 0.45,
+    "alis": 0.5
+   }
+  },
+  {
+   "u": 1.0,
+   "pose": {
+    "badan_condong": 6.0,
+    "badan_miring": -3.0,
+    "badan_putar": -5.0,
+    "dada_putar": -3.0,
+    "kepala_angguk": 24.0,
+    "kepala_toleh": -12.0,
+    "kepala_miring": -6.0,
+    "lengan_kiri_depan": 40.0,
+    "lengan_kiri_samping": 35.0,
+    "siku_kiri": 110.0,
+    "lengan_kanan_depan": 45.0,
+    "lengan_kanan_samping": 15.0,
+    "siku_kanan": 100.0,
+    "tangan_kiri_ke": [
+     0.06,
+     0.32,
+     0.9
+    ],
+    "tangan_kanan_ke": [
+     0.2,
+     0.3,
+     0.86
+    ],
+    "siku_kiri_putar": 20.0,
+    "siku_kanan_putar": 10.0,
+    "senyum": 0.6,
+    "mulut": 0.2,
+    "alis": 0.4
+   }
+  }
+ ]
+}

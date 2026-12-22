@@ -1,0 +1,158 @@
+{
+ "id": "mengangkat_beban_berat",
+ "nama": "Mengangkat Beban Berat",
+ "deskripsi": "Dari jongkok kedua tangan menyelip di bawah benda besar di depan kaki, lalu berdiri perlahan dengan susah payah sambil mengangkatnya ke depan perut, lengan menekuk menopang beban dan punggung sedikit condong ke belakang.",
+ "durasi": 3.6,
+ "ulang": false,
+ "kunci": [
+  {
+   "u": 0.0,
+   "pose": {
+    "paha_kanan": 90.0,
+    "paha_kiri": 90.0,
+    "lutut_kanan": 120.0,
+    "lutut_kiri": 120.0,
+    "badan_condong": 35.0,
+    "kepala_angguk": 20.0,
+    "tangan_kanan_ke": [
+     0.2,
+     0.3,
+     0.12
+    ],
+    "tangan_kiri_ke": [
+     -0.2,
+     0.3,
+     0.12
+    ]
+   }
+  },
+  {
+   "u": 0.14,
+   "pose": {
+    "paha_kanan": 95.0,
+    "paha_kiri": 95.0,
+    "lutut_kanan": 126.0,
+    "lutut_kiri": 126.0,
+    "badan_condong": 40.0,
+    "kepala_angguk": 15.0,
+    "tangan_kanan_ke": [
+     0.22,
+     0.32,
+     0.08
+    ],
+    "tangan_kiri_ke": [
+     -0.22,
+     0.32,
+     0.08
+    ],
+    "alis": -0.3,
+    "mulut": 0.15
+   }
+  },
+  {
+   "u": 0.3,
+   "pose": {
+    "paha_kanan": 88.0,
+    "paha_kiri": 88.0,
+    "lutut_kanan": 116.0,
+    "lutut_kiri": 116.0,
+    "badan_condong": 34.0,
+    "kepala_angguk": 5.0,
+    "tangan_kanan_ke": [
+     0.21,
+     0.31,
+     0.16
+    ],
+    "tangan_kiri_ke": [
+     -0.21,
+     0.31,
+     0.16
+    ],
+    "alis": -0.6,
+    "mata": 0.6,
+    "mulut": 0.4
+   }
+  },
+  {
+   "u": 0.55,
+   "pose": {
+    "paha_kanan": 55.0,
+    "paha_kiri": 55.0,
+    "lutut_kanan": 75.0,
+    "lutut_kiri": 75.0,
+    "badan_condong": 24.0,
+    "badan_miring": 2.0,
+    "kepala_angguk": -5.0,
+    "lengan_kanan_depan": 45.0,
+    "lengan_kiri_depan": 45.0,
+    "lengan_kanan_samping": 8.0,
+    "lengan_kiri_samping": 8.0,
+    "siku_kanan": 45.0,
+    "siku_kiri": 45.0,
+    "alis": -0.6,
+    "mata": 0.5,
+    "mulut": 0.35
+   }
+  },
+  {
+   "u": 0.75,
+   "pose": {
+    "paha_kanan": 18.0,
+    "paha_kiri": 18.0,
+    "lutut_kanan": 24.0,
+    "lutut_kiri": 24.0,
+    "badan_condong": 3.0,
+    "badan_miring": -2.0,
+    "kepala_angguk": -5.0,
+    "lengan_kanan_depan": 35.0,
+    "lengan_kiri_depan": 35.0,
+    "lengan_kanan_samping": 8.0,
+    "lengan_kiri_samping": 8.0,
+    "siku_kanan": 75.0,
+    "siku_kiri": 75.0,
+    "alis": -0.4,
+    "mata": 0.3,
+    "mulut": 0.3
+   }
+  },
+  {
+   "u": 0.88,
+   "pose": {
+    "paha_kanan": 6.0,
+    "paha_kiri": 6.0,
+    "lutut_kanan": 12.0,
+    "lutut_kiri": 12.0,
+    "badan_condong": -11.0,
+    "kepala_angguk": -8.0,
+    "lengan_kanan_depan": 25.0,
+    "lengan_kiri_depan": 25.0,
+    "lengan_kanan_samping": 8.0,
+    "lengan_kiri_samping": 8.0,
+    "siku_kanan": 92.0,
+    "siku_kiri": 92.0,
+    "alis": 0.1,
+    "mulut": 0.4
+   }
+  },
+  {
+   "u": 1.0,
+   "pose": {
+    "paha_kanan": 5.0,
+    "paha_kiri": 5.0,
+    "lutut_kanan": 8.0,
+    "lutut_kiri": 8.0,
+    "badan_condong": -8.0,
+    "kepala_angguk": -4.0,
+    "lengan_kanan_depan": 28.0,
+    "lengan_kiri_depan": 28.0,
+    "lengan_kanan_samping": 8.0,
+    "lengan_kiri_samping": 8.0,
+    "siku_kanan": 88.0,
+    "siku_kiri": 88.0,
+    "alis": 0.3,
+    "mulut": 0.25,
+    "senyum": 0.2
+   }
+  }
+ ]
+}

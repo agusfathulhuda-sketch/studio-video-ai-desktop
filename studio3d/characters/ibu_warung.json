@@ -1,0 +1,37 @@
+{
+  "id": "ibu_warung",
+  "nama": "Bu Imah",
+  "deskripsi": "Ibu pemilik warung yang ramah, gemuk, berhijab hijau dan bercelemek.",
+  "usia": "dewasa",
+  "badan": "gemuk",
+  "tinggi": 0.95,
+  "kulit": "#b97a50",
+  "rambut": {
+    "model": "sanggul",
+    "warna": "#1a1a1a"
+  },
+  "penutup_kepala": {
+    "model": "hijab",
+    "warna": "#2e8b57"
+  },
+  "baju": {
+    "warna": "#c2703a",
+    "lengan": "panjang",
+    "motif": "batik",
+    "kancing": false
+  },
+  "aksesori": [
+    "celemek"
+  ],
+  "bawahan": {
+    "model": "rok_panjang",
+    "warna": "#5a3e2b"
+  },
+  "sepatu": "#6b4a2b",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}

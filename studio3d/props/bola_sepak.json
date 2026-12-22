@@ -1,0 +1,10 @@
+{
+ "id": "bola_sepak",
+ "nama": "Bola sepak",
+ "deskripsi": "Bola sepak ukuran 5 berdiameter 22 cm, putih dengan 12 petak hitam.",
+ "versi": 2,
+ "kode": "b = K.bola(0.11, segi=64)\nb.cat(\"#f4f4f0\")\nf = 1.618\nfor a in (-1, 1):\n    for c in (-1, 1):\n        b.sisi(\"#141414\", arah=(0, a, c * f), kuat=8, tajam=60)\n        b.sisi(\"#141414\", arah=(a, c * f, 0), kuat=8, tajam=60)\n        b.sisi(\"#141414\", arah=(c * f, 0, a), kuat=8, tajam=60)\nb.geser(0, 0, 0.11)\nK.bagian(b, \"#f4f4f0\", bahan=\"plastik\", kilap=0.25)\n",
+ "lebar": 0.22,
+ "tinggi": 0.22,
+ "warna_v": 2
+}

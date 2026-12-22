@@ -1,0 +1,37 @@
+{
+  "id": "bu_warung",
+  "nama": "Bu Warung",
+  "deskripsi": "Ibu pemilik warung yang ramah berhijab merah dan bercelemek.",
+  "usia": "dewasa",
+  "badan": "gemuk",
+  "tinggi": 0.95,
+  "kulit": "#b97f52",
+  "rambut": {
+    "model": "sanggul",
+    "warna": "#1a1a1a"
+  },
+  "penutup_kepala": {
+    "model": "hijab",
+    "warna": "#c0392b"
+  },
+  "baju": {
+    "warna": "#8e5a2b",
+    "lengan": "panjang",
+    "motif": "batik",
+    "kancing": false
+  },
+  "aksesori": [
+    "celemek"
+  ],
+  "bawahan": {
+    "model": "rok_panjang",
+    "warna": "#3b2a1e"
+  },
+  "sepatu": "#4a3020",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}

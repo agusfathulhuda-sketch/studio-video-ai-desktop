@@ -1,0 +1,134 @@
+{
+ "id": "menggeliat_bangun",
+ "nama": "Menggeliat Bangun",
+ "deskripsi": "Berdiri sambil merentangkan kedua tangan tinggi ke atas dan menguap lebar dengan mata terpejam, lalu menurunkan tangan perlahan lewat samping dengan lega.",
+ "durasi": 4.2,
+ "ulang": false,
+ "kunci": [
+  {
+   "u": 0.0,
+   "pose": {
+    "mata": 0.3
+   }
+  },
+  {
+   "u": 0.12,
+   "pose": {
+    "badan_condong": 6.0,
+    "kepala_angguk": 12.0,
+    "lengan_kanan_depan": 10.0,
+    "lengan_kiri_depan": 10.0,
+    "lengan_kanan_samping": 10.0,
+    "lengan_kiri_samping": 10.0,
+    "siku_kanan": 20.0,
+    "siku_kiri": 20.0,
+    "mata": 0.5,
+    "lutut_kanan": 6.0,
+    "lutut_kiri": 6.0,
+    "paha_kanan": 4.0,
+    "paha_kiri": 4.0
+   }
+  },
+  {
+   "u": 0.3,
+   "pose": {
+    "badan_condong": -4.0,
+    "kepala_angguk": -10.0,
+    "lengan_kanan_depan": 25.0,
+    "lengan_kiri_depan": 25.0,
+    "lengan_kanan_samping": 120.0,
+    "lengan_kiri_samping": 120.0,
+    "siku_kanan": 30.0,
+    "siku_kiri": 30.0,
+    "mulut": 0.5,
+    "mata": 0.7,
+    "alis": 0.3
+   }
+  },
+  {
+   "u": 0.45,
+   "pose": {
+    "badan_condong": -12.0,
+    "kepala_angguk": -22.0,
+    "lengan_kanan_depan": 12.0,
+    "lengan_kiri_depan": 12.0,
+    "lengan_kanan_samping": 158.0,
+    "lengan_kiri_samping": 158.0,
+    "siku_kanan": 8.0,
+    "siku_kiri": 8.0,
+    "pergelangan_kanan": -20.0,
+    "pergelangan_kiri": -20.0,
+    "mulut": 1.0,
+    "mata": 1.0,
+    "alis": 0.7,
+    "telapak_kanan": -8.0,
+    "telapak_kiri": -8.0
+   }
+  },
+  {
+   "u": 0.6,
+   "pose": {
+    "badan_condong": -10.0,
+    "badan_miring": 7.0,
+    "dada_miring": 4.0,
+    "kepala_angguk": -18.0,
+    "kepala_miring": 8.0,
+    "lengan_kanan_depan": 12.0,
+    "lengan_kiri_depan": 12.0,
+    "lengan_kanan_samping": 155.0,
+    "lengan_kiri_samping": 160.0,
+    "siku_kanan": 10.0,
+    "siku_kiri": 8.0,
+    "pergelangan_kanan": -15.0,
+    "pergelangan_kiri": -15.0,
+    "mulut": 0.9,
+    "mata": 1.0,
+    "alis": 0.6,
+    "telapak_kanan": -5.0,
+    "telapak_kiri": -5.0
+   }
+  },
+  {
+   "u": 0.75,
+   "pose": {
+    "badan_condong": -3.0,
+    "badan_miring": 2.0,
+    "kepala_angguk": -5.0,
+    "kepala_miring": 3.0,
+    "lengan_kanan_depan": 20.0,
+    "lengan_kiri_depan": 20.0,
+    "lengan_kanan_samping": 95.0,
+    "lengan_kiri_samping": 95.0,
+    "siku_kanan": 15.0,
+    "siku_kiri": 15.0,
+    "mulut": 0.3,
+    "mata": 0.8,
+    "alis": 0.2
+   }
+  },
+  {
+   "u": 0.88,
+   "pose": {
+    "badan_condong": 2.0,
+    "kepala_angguk": 6.0,
+    "lengan_kanan_depan": 8.0,
+    "lengan_kiri_depan": 8.0,
+    "lengan_kanan_samping": 35.0,
+    "lengan_kiri_samping": 35.0,
+    "siku_kanan": 12.0,
+    "siku_kiri": 12.0,
+    "mulut": 0.05,
+    "mata": 0.5,
+    "senyum": 0.2
+   }
+  },
+  {
+   "u": 1.0,
+   "pose": {
+    "kepala_angguk": 2.0,
+    "mata": 0.2,
+    "senyum": 0.3
+   }
+  }
+ ]
+}

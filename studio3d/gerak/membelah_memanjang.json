@@ -1,0 +1,172 @@
+{
+ "id": "membelah_memanjang",
+ "nama": "Membelah Memanjang",
+ "deskripsi": "Badan condong ke depan di atas meja, tangan kiri menahan benda sementara tangan kanan menekan pisau lalu menggesernya maju-mundur memanjang dari ujung ke ujung benda.",
+ "durasi": 2.2,
+ "ulang": true,
+ "kunci": [
+  {
+   "u": 0.0,
+   "pose": {
+    "badan_condong": 22.0,
+    "badan_putar": -4.0,
+    "dada_putar": -3.0,
+    "kepala_angguk": 30.0,
+    "kepala_toleh": -3.0,
+    "kepala_miring": -3.0,
+    "tangan_kiri_ke": [
+     -0.17,
+     0.5,
+     0.8
+    ],
+    "tangan_kanan_ke": [
+     0.07,
+     0.38,
+     0.86
+    ],
+    "alis": -0.2,
+    "senyum": 0.1
+   }
+  },
+  {
+   "u": 0.14,
+   "pose": {
+    "badan_condong": 24.0,
+    "badan_putar": -4.0,
+    "dada_putar": -3.0,
+    "kepala_angguk": 32.0,
+    "kepala_toleh": -2.0,
+    "kepala_miring": -3.0,
+    "tangan_kiri_ke": [
+     -0.17,
+     0.5,
+     0.79
+    ],
+    "tangan_kanan_ke": [
+     0.06,
+     0.38,
+     0.79
+    ],
+    "alis": -0.3,
+    "senyum": 0.1
+   }
+  },
+  {
+   "u": 0.36,
+   "pose": {
+    "badan_condong": 27.0,
+    "badan_putar": -6.0,
+    "dada_putar": -5.0,
+    "kepala_angguk": 33.0,
+    "kepala_toleh": -1.0,
+    "kepala_miring": -2.0,
+    "tangan_kiri_ke": [
+     -0.17,
+     0.5,
+     0.79
+    ],
+    "tangan_kanan_ke": [
+     0.05,
+     0.58,
+     0.775
+    ],
+    "alis": -0.3,
+    "senyum": 0.1,
+    "mulut": 0.1
+   }
+  },
+  {
+   "u": 0.56,
+   "pose": {
+    "badan_condong": 23.0,
+    "badan_putar": -3.0,
+    "dada_putar": -2.0,
+    "kepala_angguk": 31.0,
+    "kepala_toleh": -3.0,
+    "kepala_miring": -3.0,
+    "tangan_kiri_ke": [
+     -0.17,
+     0.5,
+     0.79
+    ],
+    "tangan_kanan_ke": [
+     0.06,
+     0.38,
+     0.785
+    ],
+    "alis": -0.3,
+    "senyum": 0.1
+   }
+  },
+  {
+   "u": 0.76,
+   "pose": {
+    "badan_condong": 27.0,
+    "badan_putar": -6.0,
+    "dada_putar": -5.0,
+    "kepala_angguk": 33.0,
+    "kepala_toleh": -1.0,
+    "kepala_miring": -2.0,
+    "tangan_kiri_ke": [
+     -0.17,
+     0.5,
+     0.79
+    ],
+    "tangan_kanan_ke": [
+     0.05,
+     0.59,
+     0.77
+    ],
+    "alis": -0.3,
+    "senyum": 0.15,
+    "mulut": 0.1
+   }
+  },
+  {
+   "u": 0.9,
+   "pose": {
+    "badan_condong": 23.0,
+    "badan_putar": -4.0,
+    "dada_putar": -3.0,
+    "kepala_angguk": 31.0,
+    "kepala_toleh": -3.0,
+    "kepala_miring": -3.0,
+    "tangan_kiri_ke": [
+     -0.17,
+     0.5,
+     0.8
+    ],
+    "tangan_kanan_ke": [
+     0.07,
+     0.42,
+     0.83
+    ],
+    "alis": -0.2,
+    "senyum": 0.15
+   }
+  },
+  {
+   "u": 1.0,
+   "pose": {
+    "badan_condong": 22.0,
+    "badan_putar": -4.0,
+    "dada_putar": -3.0,
+    "kepala_angguk": 30.0,
+    "kepala_toleh": -3.0,
+    "kepala_miring": -3.0,
+    "tangan_kiri_ke": [
+     -0.17,
+     0.5,
+     0.8
+    ],
+    "tangan_kanan_ke": [
+     0.07,
+     0.38,
+     0.86
+    ],
+    "alis": -0.2,
+    "senyum": 0.1
+   }
+  }
+ ]
+}

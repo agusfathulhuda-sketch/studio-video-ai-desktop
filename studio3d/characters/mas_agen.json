@@ -1,0 +1,35 @@
+{
+  "id": "mas_agen",
+  "nama": "Mas Agen",
+  "deskripsi": "Pemuda kurus penjaga agen gas bertopi biru dan berkaos biru.",
+  "usia": "dewasa",
+  "badan": "kurus",
+  "tinggi": 1.05,
+  "kulit": "#a8703f",
+  "rambut": {
+    "model": "cepak",
+    "warna": "#151515"
+  },
+  "penutup_kepala": {
+    "model": "topi",
+    "warna": "#1f4fa0"
+  },
+  "baju": {
+    "warna": "#2f7fd0",
+    "lengan": "pendek",
+    "motif": "polos",
+    "kancing": false
+  },
+  "aksesori": [],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#3b3b3b"
+  },
+  "sepatu": "#202020",
+  "wajah": {
+    "kumis": true,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}

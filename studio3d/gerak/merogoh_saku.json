@@ -1,0 +1,199 @@
+{
+ "id": "merogoh_saku",
+ "nama": "Merogoh Saku Kosong",
+ "deskripsi": "Tokoh memasukkan kedua tangan ke saku celana kiri dan kanan, merogoh-rogoh dengan cemas sambil menunduk, lalu menarik keluar kedua saku yang ternyata kosong dengan wajah bingung.",
+ "durasi": 3.4,
+ "ulang": false,
+ "kunci": [
+  {
+   "u": 0.0,
+   "pose": {
+    "alis": 0.2
+   }
+  },
+  {
+   "u": 0.1,
+   "pose": {
+    "tangan_kanan_ke": [
+     0.24,
+     0.13,
+     0.7
+    ],
+    "tangan_kiri_ke": [
+     -0.24,
+     0.13,
+     0.7
+    ],
+    "badan_condong": 3.0,
+    "kepala_angguk": 10.0,
+    "alis": 0.5,
+    "mata": 0.1
+   }
+  },
+  {
+   "u": 0.22,
+   "pose": {
+    "tangan_kanan_ke": [
+     0.2,
+     0.05,
+     0.54
+    ],
+    "tangan_kiri_ke": [
+     -0.2,
+     0.05,
+     0.54
+    ],
+    "badan_condong": 7.0,
+    "kepala_angguk": 16.0,
+    "alis": 0.6,
+    "mulut": 0.1
+   }
+  },
+  {
+   "u": 0.32,
+   "pose": {
+    "tangan_kanan_ke": [
+     0.19,
+     0.08,
+     0.47
+    ],
+    "tangan_kiri_ke": [
+     -0.22,
+     0.02,
+     0.6
+    ],
+    "badan_condong": 9.0,
+    "badan_miring": 6.0,
+    "dada_putar": 5.0,
+    "kepala_angguk": 18.0,
+    "kepala_toleh": 14.0,
+    "kepala_miring": 6.0,
+    "alis": 0.7,
+    "mulut": 0.15
+   }
+  },
+  {
+   "u": 0.42,
+   "pose": {
+    "tangan_kanan_ke": [
+     0.22,
+     0.02,
+     0.6
+    ],
+    "tangan_kiri_ke": [
+     -0.19,
+     0.08,
+     0.47
+    ],
+    "badan_condong": 9.0,
+    "badan_miring": -6.0,
+    "dada_putar": -5.0,
+    "kepala_angguk": 18.0,
+    "kepala_toleh": -14.0,
+    "kepala_miring": -6.0,
+    "alis": 0.8,
+    "mulut": 0.2
+   }
+  },
+  {
+   "u": 0.52,
+   "pose": {
+    "tangan_kanan_ke": [
+     0.19,
+     0.07,
+     0.48
+    ],
+    "tangan_kiri_ke": [
+     -0.19,
+     0.07,
+     0.49
+    ],
+    "badan_condong": 11.0,
+    "badan_miring": 2.0,
+    "kepala_angguk": 20.0,
+    "kepala_toleh": 4.0,
+    "alis": 0.9,
+    "mulut": 0.25
+   }
+  },
+  {
+   "u": 0.6,
+   "pose": {
+    "tangan_kanan_ke": [
+     0.2,
+     0.04,
+     0.53
+    ],
+    "tangan_kiri_ke": [
+     -0.2,
+     0.04,
+     0.53
+    ],
+    "badan_condong": 10.0,
+    "kepala_angguk": 18.0,
+    "alis": 0.9,
+    "mulut": 0.1
+   }
+  },
+  {
+   "u": 0.7,
+   "pose": {
+    "tangan_kanan_ke": [
+     0.33,
+     0.17,
+     0.64
+    ],
+    "tangan_kiri_ke": [
+     -0.33,
+     0.17,
+     0.64
+    ],
+    "badan_condong": 4.0,
+    "kepala_angguk": 22.0,
+    "alis": 1.0,
+    "mulut": 0.45
+   }
+  },
+  {
+   "u": 0.84,
+   "pose": {
+    "tangan_kanan_ke": [
+     0.36,
+     0.2,
+     0.7
+    ],
+    "tangan_kiri_ke": [
+     -0.36,
+     0.2,
+     0.7
+    ],
+    "badan_condong": -2.0,
+    "kepala_angguk": 2.0,
+    "kepala_miring": 8.0,
+    "alis": 1.0,
+    "mulut": 0.35,
+    "dada_miring": 2.0
+   }
+  },
+  {
+   "u": 1.0,
+   "pose": {
+    "tangan_kanan_ke": [
+     0.34,
+     0.18,
+     0.67
+    ],
+    "tangan_kiri_ke": [
+     -0.34,
+     0.18,
+     0.67
+    ],
+    "badan_condong": 0.0,
+    "kepala_angguk": 0.0,
+    "kepala_miring": 12.0,
+    "alis": 0.8,
+    "mulut": 0.2
+   }
+  }
+ ]
+}

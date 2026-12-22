@@ -1,0 +1,166 @@
+{
+ "id": "pegang_perut_lapar",
+ "nama": "Pegang Perut Lapar",
+ "deskripsi": "Tokoh memegang perut dengan kedua tangan, sedikit membungkuk dan menunduk lesu sambil mengusap perut karena kelaparan.",
+ "durasi": 3.6,
+ "ulang": false,
+ "kunci": [
+  {
+   "u": 0.0,
+   "pose": {}
+  },
+  {
+   "u": 0.1,
+   "pose": {
+    "badan_condong": -3.0,
+    "kepala_angguk": -5.0,
+    "alis": 0.3,
+    "lengan_kanan_depan": 10.0,
+    "lengan_kiri_depan": 10.0,
+    "siku_kanan": 20.0,
+    "siku_kiri": 20.0,
+    "mulut": 0.15
+   }
+  },
+  {
+   "u": 0.28,
+   "pose": {
+    "badan_condong": 15.0,
+    "kepala_angguk": 12.0,
+    "kepala_miring": -4.0,
+    "tangan_kanan_ke": [
+     0.1,
+     0.2,
+     0.82
+    ],
+    "tangan_kiri_ke": [
+     -0.1,
+     0.2,
+     0.74
+    ],
+    "alis": 0.5,
+    "mulut": 0.3,
+    "lutut_kanan": 8.0,
+    "lutut_kiri": 8.0,
+    "paha_kanan": 5.0,
+    "paha_kiri": 5.0
+   }
+  },
+  {
+   "u": 0.42,
+   "pose": {
+    "badan_condong": 22.0,
+    "kepala_angguk": 18.0,
+    "kepala_miring": 5.0,
+    "badan_miring": -3.0,
+    "tangan_kanan_ke": [
+     0.08,
+     0.22,
+     0.78
+    ],
+    "tangan_kiri_ke": [
+     -0.11,
+     0.21,
+     0.76
+    ],
+    "alis": 0.7,
+    "mulut": 0.45,
+    "mata": 0.3,
+    "lutut_kanan": 12.0,
+    "lutut_kiri": 12.0,
+    "paha_kanan": 7.0,
+    "paha_kiri": 7.0
+   }
+  },
+  {
+   "u": 0.56,
+   "pose": {
+    "badan_condong": 20.0,
+    "kepala_angguk": 16.0,
+    "kepala_miring": -4.0,
+    "badan_miring": 2.0,
+    "tangan_kanan_ke": [
+     0.11,
+     0.21,
+     0.8
+    ],
+    "tangan_kiri_ke": [
+     -0.08,
+     0.22,
+     0.74
+    ],
+    "alis": 0.6,
+    "mulut": 0.25,
+    "mata": 0.2,
+    "lutut_kanan": 10.0,
+    "lutut_kiri": 10.0,
+    "paha_kanan": 6.0,
+    "paha_kiri": 6.0
+   }
+  },
+  {
+   "u": 0.7,
+   "pose": {
+    "badan_condong": 23.0,
+    "kepala_angguk": 19.0,
+    "kepala_miring": 4.0,
+    "badan_miring": -2.0,
+    "tangan_kanan_ke": [
+     0.08,
+     0.21,
+     0.77
+    ],
+    "tangan_kiri_ke": [
+     -0.1,
+     0.21,
+     0.77
+    ],
+    "alis": 0.7,
+    "mulut": 0.35,
+    "mata": 0.35,
+    "lutut_kanan": 12.0,
+    "lutut_kiri": 12.0,
+    "paha_kanan": 7.0,
+    "paha_kiri": 7.0
+   }
+  },
+  {
+   "u": 0.84,
+   "pose": {
+    "badan_condong": 16.0,
+    "kepala_angguk": 14.0,
+    "kepala_miring": 2.0,
+    "tangan_kanan_ke": [
+     0.12,
+     0.19,
+     0.78
+    ],
+    "tangan_kiri_ke": [
+     -0.12,
+     0.19,
+     0.76
+    ],
+    "alis": 0.6,
+    "mulut": 0.2,
+    "mata": 0.25,
+    "lutut_kanan": 8.0,
+    "lutut_kiri": 8.0,
+    "paha_kanan": 5.0,
+    "paha_kiri": 5.0
+   }
+  },
+  {
+   "u": 1.0,
+   "pose": {
+    "badan_condong": 3.0,
+    "kepala_angguk": 6.0,
+    "lengan_kanan_depan": 5.0,
+    "lengan_kiri_depan": 5.0,
+    "siku_kanan": 10.0,
+    "siku_kiri": 10.0,
+    "alis": 0.3,
+    "mulut": 0.05
+   }
+  }
+ ]
+}

@@ -1,0 +1,207 @@
+{
+ "id": "memanggul_tabung",
+ "nama": "Memanggul Tabung",
+ "deskripsi": "Karakter mengangkat benda berat dari depan pinggang dengan dua tangan ke atas bahu kanan, lalu menahannya di bahu dengan badan sedikit miring ke kiri.",
+ "durasi": 2.6,
+ "ulang": false,
+ "kunci": [
+  {
+   "u": 0.0,
+   "pose": {
+    "tangan_kanan_ke": [
+     0.13,
+     0.3,
+     0.72
+    ],
+    "tangan_kiri_ke": [
+     -0.13,
+     0.3,
+     0.72
+    ],
+    "lengan_kanan_depan": 30.0,
+    "lengan_kiri_depan": 30.0,
+    "siku_kanan": 50.0,
+    "siku_kiri": 50.0,
+    "badan_condong": 5.0,
+    "kepala_angguk": 10.0,
+    "alis": -0.2
+   }
+  },
+  {
+   "u": 0.18,
+   "pose": {
+    "tangan_kanan_ke": [
+     0.13,
+     0.34,
+     0.6
+    ],
+    "tangan_kiri_ke": [
+     -0.13,
+     0.34,
+     0.6
+    ],
+    "lengan_kanan_depan": 35.0,
+    "lengan_kiri_depan": 35.0,
+    "siku_kanan": 40.0,
+    "siku_kiri": 40.0,
+    "badan_condong": 18.0,
+    "paha_kanan": 30.0,
+    "lutut_kanan": 45.0,
+    "paha_kiri": 30.0,
+    "lutut_kiri": 45.0,
+    "kepala_angguk": 15.0,
+    "alis": -0.6,
+    "mata": 0.4,
+    "mulut": 0.1
+   }
+  },
+  {
+   "u": 0.4,
+   "pose": {
+    "tangan_kanan_ke": [
+     0.22,
+     0.3,
+     1.0
+    ],
+    "tangan_kiri_ke": [
+     0.02,
+     0.32,
+     0.95
+    ],
+    "lengan_kanan_depan": 70.0,
+    "lengan_kiri_depan": 70.0,
+    "siku_kanan": 90.0,
+    "siku_kiri": 90.0,
+    "badan_condong": -8.0,
+    "badan_putar": 8.0,
+    "dada_putar": 5.0,
+    "kepala_angguk": -10.0,
+    "kepala_toleh": -5.0,
+    "alis": -0.8,
+    "mata": 0.6,
+    "mulut": 0.5
+   }
+  },
+  {
+   "u": 0.58,
+   "pose": {
+    "tangan_kanan_ke": [
+     0.31,
+     0.03,
+     1.1
+    ],
+    "tangan_kiri_ke": [
+     0.13,
+     0.22,
+     1.02
+    ],
+    "lengan_kanan_depan": 60.0,
+    "lengan_kanan_samping": 60.0,
+    "siku_kanan": 140.0,
+    "lengan_kiri_depan": 75.0,
+    "siku_kiri": 120.0,
+    "badan_condong": -4.0,
+    "badan_miring": -12.0,
+    "badan_putar": 5.0,
+    "kepala_miring": -12.0,
+    "kepala_toleh": -15.0,
+    "kepala_angguk": -5.0,
+    "alis": -0.7,
+    "mata": 0.5,
+    "mulut": 0.4
+   }
+  },
+  {
+   "u": 0.72,
+   "pose": {
+    "tangan_kanan_ke": [
+     0.3,
+     0.03,
+     1.06
+    ],
+    "tangan_kiri_ke": [
+     0.13,
+     0.22,
+     0.98
+    ],
+    "lengan_kanan_depan": 60.0,
+    "lengan_kanan_samping": 60.0,
+    "siku_kanan": 140.0,
+    "lengan_kiri_depan": 75.0,
+    "siku_kiri": 120.0,
+    "badan_condong": 4.0,
+    "badan_miring": -15.0,
+    "paha_kanan": 22.0,
+    "lutut_kanan": 35.0,
+    "paha_kiri": 22.0,
+    "lutut_kiri": 35.0,
+    "kepala_miring": -14.0,
+    "kepala_toleh": -12.0,
+    "kepala_angguk": 5.0,
+    "alis": -0.5,
+    "mata": 0.3,
+    "mulut": 0.2
+   }
+  },
+  {
+   "u": 0.86,
+   "pose": {
+    "tangan_kanan_ke": [
+     0.3,
+     0.03,
+     1.08
+    ],
+    "tangan_kiri_ke": [
+     0.13,
+     0.22,
+     1.0
+    ],
+    "lengan_kanan_depan": 60.0,
+    "lengan_kanan_samping": 60.0,
+    "siku_kanan": 140.0,
+    "lengan_kiri_depan": 75.0,
+    "siku_kiri": 120.0,
+    "badan_condong": 1.0,
+    "badan_miring": -11.0,
+    "paha_kanan": 8.0,
+    "lutut_kanan": 12.0,
+    "paha_kiri": 8.0,
+    "lutut_kiri": 12.0,
+    "kepala_miring": -10.0,
+    "kepala_toleh": -10.0,
+    "alis": -0.2,
+    "senyum": 0.2
+   }
+  },
+  {
+   "u": 1.0,
+   "pose": {
+    "tangan_kanan_ke": [
+     0.3,
+     0.03,
+     1.08
+    ],
+    "tangan_kiri_ke": [
+     0.13,
+     0.22,
+     1.0
+    ],
+    "lengan_kanan_depan": 60.0,
+    "lengan_kanan_samping": 60.0,
+    "siku_kanan": 140.0,
+    "lengan_kiri_depan": 75.0,
+    "siku_kiri": 120.0,
+    "badan_condong": 2.0,
+    "badan_miring": -12.0,
+    "paha_kanan": 8.0,
+    "lutut_kanan": 12.0,
+    "paha_kiri": 8.0,
+    "lutut_kiri": 12.0,
+    "kepala_miring": -10.0,
+    "kepala_toleh": -8.0,
+    "alis": 0.1,
+    "senyum": 0.35
+   }
+  }
+ ]
+}

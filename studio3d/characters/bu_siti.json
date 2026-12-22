@@ -1,0 +1,37 @@
+{
+  "id": "bu_siti",
+  "nama": "Bu Siti",
+  "deskripsi": "Ibu rumah tangga desa yang ramah, berhijab marun dan bercelemek, selalu sibuk di kebun dan dapur.",
+  "usia": "dewasa",
+  "badan": "sedang",
+  "tinggi": 1,
+  "kulit": "#c68a5e",
+  "rambut": {
+    "model": "sanggul",
+    "warna": "#1e1410"
+  },
+  "penutup_kepala": {
+    "model": "hijab",
+    "warna": "#9c3b5e"
+  },
+  "baju": {
+    "warna": "#e3b04b",
+    "lengan": "panjang",
+    "motif": "batik",
+    "kancing": false
+  },
+  "aksesori": [
+    "celemek"
+  ],
+  "bawahan": {
+    "model": "rok_panjang",
+    "warna": "#6b3f2a"
+  },
+  "sepatu": "#5a3b26",
+  "wajah": {
+    "kumis": false,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": true
+  }
+}

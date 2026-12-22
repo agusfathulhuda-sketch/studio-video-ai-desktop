@@ -1,0 +1,37 @@
+{
+  "id": "bos",
+  "nama": "Pak Bos",
+  "deskripsi": "Bos kantor kurus berkacamata, berkemeja putih dan berdasi merah.",
+  "usia": "dewasa",
+  "badan": "kurus",
+  "tinggi": 1.05,
+  "kulit": "#e0b48a",
+  "rambut": {
+    "model": "botak_tepi",
+    "warna": "#444444"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#f4f4f4",
+    "lengan": "panjang",
+    "motif": "polos",
+    "kancing": true
+  },
+  "aksesori": [
+    "dasi"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#222831"
+  },
+  "sepatu": "#111111",
+  "wajah": {
+    "kumis": true,
+    "jenggot": false,
+    "kacamata": true,
+    "pipi_merah": false
+  }
+}

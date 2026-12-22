@@ -1,0 +1,37 @@
+{
+  "id": "jali",
+  "nama": "Bang Jali",
+  "deskripsi": "Pegawai kantoran kurus berkumis yang lagi berjuang mengurangi rokok dengan cara paling nyeleneh.",
+  "usia": "dewasa",
+  "badan": "kurus",
+  "tinggi": 1,
+  "kulit": "#c68e5f",
+  "rambut": {
+    "model": "pendek",
+    "warna": "#1a1a1a"
+  },
+  "penutup_kepala": {
+    "model": "tidak_ada",
+    "warna": "#000000"
+  },
+  "baju": {
+    "warna": "#4a78c2",
+    "lengan": "panjang",
+    "motif": "garis",
+    "kancing": true
+  },
+  "aksesori": [
+    "dasi"
+  ],
+  "bawahan": {
+    "model": "celana",
+    "warna": "#2f2f3a"
+  },
+  "sepatu": "#222222",
+  "wajah": {
+    "kumis": true,
+    "jenggot": false,
+    "kacamata": false,
+    "pipi_merah": false
+  }
+}
