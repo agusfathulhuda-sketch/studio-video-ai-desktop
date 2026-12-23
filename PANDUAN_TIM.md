@@ -151,11 +151,15 @@ Jangan mematikan komputer atau membiarkannya tidur selama film sedang dirender.
 Admin akan mengirim berkas `Pembaruan-….zip`. Tutup aplikasinya, ekstrak zip itu **ke dalam folder aplikasi** dan
 pilih *Ganti/Replace* untuk semua berkas, lalu buka lagi. Kunci dan video kamu tidak ikut tertimpa.
 
+Kalau saat dibuka muncul pesan "versi lama masih berjalan di latar belakang", pilih **Ya**: versi lama ditutup dan
+versi baru dibuka. Tanpa itu, halaman baru (misalnya Aset atau Produk) bisa tampil "404 Not Found".
+
 ## Kalau ada masalah
 
 | Gejala | Yang dicoba |
 |---|---|
 | Jendela tidak muncul | Tunggu 30 detik lalu buka lagi. Masih tidak muncul: pakai berkas `(cadangan).bat` |
+| Sesudah pembaruan, halaman Aset/Produk "404 Not Found" | Versi lama masih berjalan. Tutup aplikasinya, buka lagi, lalu pilih **Ya** di pesan "versi lama". Tidak ada pesan itu: mulai ulang komputer |
 | Unduh MP4 | Muncul kotak *Simpan sebagai* (mulai di folder Downloads): pilih tempat dan klik Simpan |
 | "Semua kunci … gagal dipakai" | Buka **Atur** (Pengaturan API), klik **Tes** di tiap kunci, baca keterangannya (kuota habis, kunci ditolak), lalu lapor admin |
 | Claude tertulis "belum login" | Klik **Login** di baris Claude, selesaikan di browser, lalu **↻ Muat ulang** |
